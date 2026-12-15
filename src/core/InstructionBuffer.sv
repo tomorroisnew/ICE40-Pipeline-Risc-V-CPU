@@ -16,7 +16,7 @@ module InstructionBuffer(
     input logic rst,
     input logic flush,
 
-    // 3 Read Ports to Decoder/Dispatcher
+    // 2 Read Ports to Decoder/Dispatcher
     output logic [31:0] entry0_instruction,
     output logic [31:0] entry0_address,
     output logic [31:0] entry1_instruction,
@@ -31,7 +31,7 @@ module InstructionBuffer(
     logic [3:0] count;
     integer i;
 
-    // Output bottom 3 to dispatcher
+    // Output bottom 2 to dispatcher
     assign entry0_instruction = instructionBuffer[0][31:0];
     assign entry0_address     = instructionBuffer[0][63:32];
     assign entry1_instruction = instructionBuffer[1][31:0];
@@ -39,7 +39,11 @@ module InstructionBuffer(
     assign entry_count        = count;
 
     // Stall logic
-    assign stall = (count + instructionA_valid + instructionB_valid - pop0 - pop1) >= 4;
+    // Stall when there is no room for a full fetch pair after this cycle's pops.
+    // Must NOT depend on instructionA_valid/instructionB_valid: the fetcher gates
+    // those with stall, so that would form a combinational loop.
+    // Written as a + b > c + d (no subtraction) so it can't underflow.
+    assign stall = ({1'b0, count} + 5'd2) > (5'd4 + pop0 + pop1);
 
     always_ff @( posedge clk ) begin
         if (rst || flush) begin

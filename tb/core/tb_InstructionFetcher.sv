@@ -59,7 +59,7 @@ module tb_InstructionFetcher;
 
     // Main test sequence
     initial begin
-        $dumpfile("InstructionFetcher.vcd");
+        $dumpfile("dump.vcd");
         $dumpvars(0);
         // Initialize memory
         mem[0] = 64'h11111111_00000000;

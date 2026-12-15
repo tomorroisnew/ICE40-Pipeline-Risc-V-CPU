@@ -11,21 +11,37 @@ MODULE    ?= RegisterFile
 IVERILOG   = iverilog
 VVP        = vvp
 GTKWAVE    = gtkwave
+# Open the waveform after `make test`; use `make test WAVES=0` to skip it
+WAVES     ?= 1
 
 NEXTPNR    = nextpnr-ice40
 PCF        = pins.pcf
 DEVICE     = up5k
 PACKAGE    = sg48
+# Use the pin file if it exists, otherwise let nextpnr place the IOs anywhere
+PCF_ARGS   = $(if $(wildcard $(PCF)),--pcf $(PCF),--pcf-allow-unconstrained)
+
+# All core sources except the utilisation harness (top.sv), so every module is
+# compiled exactly once no matter which MODULE is tested or synthesized
+SRC_FILES  = $(filter-out $(SRC_DIR)/top.sv,$(wildcard $(SRC_DIR)/*.sv))
+
+# --- Windows: run recipes with Git's sh + coreutils -------------------------
+# Lets `make` work from PowerShell or cmd, not just Git Bash. The PATH change
+# only applies to commands make runs, not to your system PATH.
+ifeq ($(OS),Windows_NT)
+GIT_ROOT := $(subst /mingw64/libexec/git-core,,$(shell git --exec-path))
+ifeq ($(GIT_ROOT),)
+$(error Git for Windows not found: install it (it provides the sh/mkdir/rm this Makefile uses))
+endif
+export PATH := $(GIT_ROOT)/usr/bin;$(GIT_ROOT)/bin;$(PATH)
+SHELL := sh.exe
+endif
 
 # --- Synthesis Target ---
 synth:
 	@mkdir -p $(synth_DIR)
 	@echo "--- Synthesizing Module: $(MODULE) ---"
-	@echo "read_verilog -sv $(SRC_DIR)/$(MODULE).sv" > $(synth_DIR)/$(MODULE).ys
-	@echo "hierarchy -top $(MODULE)" >> $(synth_DIR)/$(MODULE).ys
-	@echo "proc; opt; fsm; opt" >> $(synth_DIR)/$(MODULE).ys
-	@echo "memory_dff; memory_collect" >> $(synth_DIR)/$(MODULE).ys
-	@echo "memory_bram -rules +/ice40/brams.txt; memory_map" >> $(synth_DIR)/$(MODULE).ys
+	@echo "read_verilog -sv $(SRC_FILES)" > $(synth_DIR)/$(MODULE).ys
 	@echo "synth_ice40 -top $(MODULE) -json $(synth_DIR)/$(MODULE).json" >> $(synth_DIR)/$(MODULE).ys
 	@echo "stat" >> $(synth_DIR)/$(MODULE).ys
 	$(YOSYS) -s $(synth_DIR)/$(MODULE).ys
@@ -34,20 +50,19 @@ synth:
 test:
 	@mkdir -p $(BUILD_DIR)
 	@echo "--- Simulating Module: $(MODULE) ---"
-	$(IVERILOG) -g2012 -o $(BUILD_DIR)/$(MODULE)_sim.out $(SRC_DIR)/$(MODULE).sv $(TB_DIR)/tb_$(MODULE).sv $(SRC_DIR)/BranchPredictor.sv $(SRC_DIR)/InstructionFetcher.sv
+	$(IVERILOG) -g2012 -o $(BUILD_DIR)/$(MODULE)_sim.out $(SRC_FILES) $(TB_DIR)/tb_$(MODULE).sv
 	$(VVP) $(BUILD_DIR)/$(MODULE)_sim.out
-	gtkwave dump.vcd
+ifeq ($(WAVES),1)
+	$(GTKWAVE) dump.vcd
+else
 	@echo "To view waves: $(GTKWAVE) dump.vcd"
+endif
 
 pnr:
 	@mkdir -p $(synth_DIR)
 	@echo "--- Synth + PnR Module: $(MODULE) ---"
 
-	@echo "read_verilog -sv src/core/*.sv" > $(synth_DIR)/$(MODULE)_pnr.ys
-	@echo "hierarchy -top $(MODULE)" >> $(synth_DIR)/$(MODULE)_pnr.ys
-	@echo "proc; opt; fsm; opt" >> $(synth_DIR)/$(MODULE)_pnr.ys
-	@echo "memory_dff; memory_collect" >> $(synth_DIR)/$(MODULE)_pnr.ys
-	@echo "memory_bram -rules +/ice40/brams.txt; memory_map" >> $(synth_DIR)/$(MODULE)_pnr.ys
+	@echo "read_verilog -sv $(wildcard $(SRC_DIR)/*.sv)" > $(synth_DIR)/$(MODULE)_pnr.ys
 	@echo "synth_ice40 -top $(MODULE) -json $(synth_DIR)/$(MODULE).json" >> $(synth_DIR)/$(MODULE)_pnr.ys
 
 	$(YOSYS) -s $(synth_DIR)/$(MODULE)_pnr.ys
@@ -55,6 +70,7 @@ pnr:
 	@echo "--- Running nextpnr ---"
 	$(NEXTPNR) --$(DEVICE) --package $(PACKAGE) \
 		--json $(synth_DIR)/$(MODULE).json \
+		$(PCF_ARGS) \
 		--report $(synth_DIR)/$(MODULE)_util.txt
 
 clean:
@@ -62,4 +78,4 @@ clean:
 	rm -rf $(synth_DIR)
 	rm -rf *.vcd
 
-.PHONY: synth test clean
+.PHONY: synth test pnr clean

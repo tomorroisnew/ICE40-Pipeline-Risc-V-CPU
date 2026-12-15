@@ -53,6 +53,12 @@ module InstructionFetcher(
         .instrBSkipped(instrBSkipped)
     );
 
+    // Only act on a prediction when the pair is real (not a bubble / wrong-path
+    // data) and is actually being handed to the buffer this cycle. While stalled,
+    // the pair is replayed later and the prediction is made then.
+    logic predict_taken;
+    assign predict_taken = take_branch && fetch_buf_valid && !stall;
+
     // Update PC logic
     always_ff @( posedge clk ) begin
         if (reset) begin
@@ -60,7 +66,7 @@ module InstructionFetcher(
         end else if (branchTaken) begin
             pc <= branchTarget;
         end else if (!stall) begin
-            if (take_branch) begin
+            if (predict_taken) begin
                 pc <= target;
             end else begin
                 pc <= (pc[2]) ? (pc + 32'd4) : (pc + 32'd8);
@@ -71,22 +77,32 @@ module InstructionFetcher(
     // Delay Control Signals Because I-Cache have one cycle latency
     always_ff @( posedge clk ) begin
         if (reset) begin
-            delayed_pc2     <= 0;
-            fetch_buf_valid <= 0;
-            delayed_stall   <= 0;
-            delayed_pc      <= 0;
+            delayed_pc2      <= 0;
+            fetch_buf_valid  <= 0;
+            delayed_stall    <= 0;
+            delayed_pc       <= 0;
             savedInstruction <= 0;
-        end else if (branchTaken) begin
-            fetch_buf_valid <= 0;
-        end else if (take_branch) begin
-            fetch_buf_valid <= 0;
-        end else if (!stall) begin
-            delayed_pc2     <= branchTaken ? branchTarget[2] : pc[2];
-            fetch_buf_valid <= 1;
+        end else begin
+            delayed_stall <= stall;
+
+            // Capture the pair being presented on the FIRST stall cycle only, and
+            // keep it until it is handed off. Re-capturing on later stall cycles
+            // would overwrite it with the next pair (lost + duplicated pair).
+            if (!delayed_stall) begin
+                savedInstruction <= fetchedInstruction;
+            end
+
+            if (branchTaken) begin
+                fetch_buf_valid <= 0;
+            end else if (!stall) begin
+                // The pair at pc is consumed: its data arrives next cycle.
+                // While stalled, keep the metadata of the pair being held.
+                delayed_pc      <= pc;
+                delayed_pc2     <= pc[2];
+                // A predicted-taken branch makes the next arriving pair wrong-path.
+                fetch_buf_valid <= !predict_taken;
+            end
         end
-        delayed_pc       <= pc;
-        savedInstruction <= fetchedInstruction;
-        delayed_stall    <= stall;
     end
 
     // Memory Alignment logic

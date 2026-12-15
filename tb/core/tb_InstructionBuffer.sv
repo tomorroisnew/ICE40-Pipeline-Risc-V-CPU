@@ -137,11 +137,26 @@ module tb_InstructionBuffer();
     initial begin
         $dumpfile("dump.vcd");
         $dumpvars(0);
+
+        // Initialize memory (it was never initialized, so every fetch was X)
+        mem[0] = 64'h11111111_00000000;
+        mem[1] = 64'h33333333_22222222;
+        mem[2] = 64'h55555555_44444444;
+        mem[3] = 64'h77777777_66666666;
+        mem[4] = 64'h99999999_88888888;
+        mem[5] = 64'hBBBBBBBB_AAAAAAAA;
+        mem[6] = 64'hFE0000E3_CCCCCCCC;
+        mem[7] = 64'hFFFFFFFF_EEEEEEEE;
+
         clk = 0;
+        rst = 1;
+        flush = 0;
+        branchTaken = 0;
+        branchTarget = 0;
         #10;
         clk = 0;
-        pop0 = 0;
-        pop1 = 0;
+        // pop0/pop1 are driven by the always_comb above; assigning them here
+        // too is a multiple-driver error.
         // instructionA_valid = 0;
         // instructionB_valid = 0;
         // addressA = 32'h0;

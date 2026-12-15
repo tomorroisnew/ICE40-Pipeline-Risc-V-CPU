@@ -66,7 +66,7 @@ module tb_BranchPredictor;
 
     // --- Main Test Sequence ---
     initial begin
-        $dumpfile("branch_predictor.vcd");
+        $dumpfile("dump.vcd");
         $dumpvars(0);
         $display("\n--- Starting Automatic BranchPredictor TB ---");
 
@@ -105,11 +105,19 @@ module tb_BranchPredictor;
         // ==========================================
         // Test Group 3: Edge Case (delayed_pc2 = 1)
         // ==========================================
+        // When delayed_pc2 = 1 the fetch PC points at the upper word itself,
+        // so delayed_pc[2] must be 1 and the target is relative to delayed_pc.
         delayed_pc2 = 1;
+        delayed_pc  = 32'h1004;
 
         instruction_low  = 32'hDEADBEEF; // Garbage
         instruction_high = encode_branch(-20);
-        check("Slot1 Only: Backward (-20)", 1, delayed_pc + 4 - 20, 0);
+        check("Slot1 Only: Backward (-20)", 1, 32'h1004 - 20, 0);
+
+        // A backward branch in the (invalid) low slot must be ignored
+        instruction_low  = encode_branch(-32);
+        instruction_high = NOP;
+        check("Slot1 Only: Low-slot branch ignored", 0, 0, 0);
 
         $display("--- BranchPredictor TB Done ---\n");
         $finish;

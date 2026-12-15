@@ -31,6 +31,14 @@ module BranchPredictor(
     assign predict_1   = is_branch_1 && is_back_1;
     assign imm_1       = {{19{instruction_high[31]}}, instruction_high[31], instruction_high[7], instruction_high[30:25], instruction_high[11:8], 1'b0 };
 
+    // Address of each slot of the 8-byte fetch block. delayed_pc is the fetch
+    // PC, which already points at the upper word when delayed_pc2 is set, so
+    // derive slot addresses from the block base instead of adding +4 to it.
+    logic [31:0] addr_0;
+    logic [31:0] addr_1;
+    assign addr_0 = {delayed_pc[31:3], 3'b000};
+    assign addr_1 = {delayed_pc[31:3], 3'b100};
+
     always_comb begin
         // Default output so it dont latch
         take_branch   = 0;
@@ -41,16 +49,16 @@ module BranchPredictor(
         if (delayed_pc2) begin // Only the second instruction is there
             if (predict_1) begin
                 take_branch = 1;
-                target      = delayed_pc + 4 + imm_1;
+                target      = addr_1 + imm_1;
             end
         end else begin
             if (predict_0) begin
                 take_branch   = 1;
-                target        = delayed_pc + imm_0;
+                target        = addr_0 + imm_0;
                 instrBSkipped = 1;
             end else if (predict_1) begin
                 take_branch = 1;
-                target      = delayed_pc + 4 + imm_1;
+                target      = addr_1 + imm_1;
             end 
         end
     end
