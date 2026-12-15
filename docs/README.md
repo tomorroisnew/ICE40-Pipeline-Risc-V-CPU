@@ -9,8 +9,8 @@ these pages disagree, change one of them so they match again.
 1. **[Overview](overview.md):** the big picture. Block diagram, pipeline
    stages, and how an instruction moves through the core.
 2. **[Conventions](conventions.md):** the rules every module shares.
-   Parameters, tags, the Common Data Bus packet, flush, handshakes and coding
-   rules. Read this before writing a new module.
+   Parameters, tags, the front-end/back-end boundary, the Common Data Bus
+   packet, flush, handshakes and coding rules. Read this before writing a new module.
 3. **[Roadmap](roadmap.md):** what to build next, step by step, and how to
    tell when each step is done.
 4. The **module page** for the unit you're working on (below).

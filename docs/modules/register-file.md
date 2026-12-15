@@ -6,7 +6,9 @@
 The 32 architectural registers, 32 bits each, with **4 read ports**
 (2 instructions × 2 sources) and **1 write port**. In the out-of-order core it
 holds only *committed* values: the [Dispatcher](decoder-dispatcher.md) reads
-it, and only the [ROB](reorder-buffer.md) writes it, at commit.
+it, and only the [ROB](reorder-buffer.md) writes it, at commit. It belongs to
+the [back end](../conventions.md#front-end-and-back-end): each back end reads it
+at a different point.
 
 ## Interface
 

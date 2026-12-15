@@ -24,6 +24,7 @@ Front end
 - [x] [Static Branch Predictor](docs/modules/branch-predictor.md)
 - [ ] [Instruction Buffer](docs/modules/instruction-buffer.md): works, but needs in-order pops before dispatch can be built
 - [x] [Register File](docs/modules/register-file.md) (1 write port)
+- [ ] [`FrontEnd` boundary](docs/conventions.md#front-end-and-back-end): wrapper module, predictions passed to the back end
 
 Back end
 - [ ] [Decoder / Dispatcher](docs/modules/decoder-dispatcher.md)
@@ -51,6 +52,7 @@ Later
 - [ ] FPU (F extension)
 - [ ] Caches (not needed while programs run from on-chip memory)
 - [ ] FPGA bring-up
+- [ ] In-order back end behind the same front end, for comparison
 
 **Next:** [roadmap step 1](docs/roadmap.md#step-1-self-checking-front-end-tests).
 
@@ -60,7 +62,7 @@ The design reference lives in [`docs/`](docs/README.md). It's the place to look
 before building or changing a module:
 
 - [Overview](docs/overview.md): block diagram, pipeline stages, glossary
-- [Conventions](docs/conventions.md): shared parameters, signal formats, flush and handshake rules
+- [Conventions](docs/conventions.md): front-end/back-end boundary, shared parameters, signal formats, flush and handshake rules
 - [Roadmap](docs/roadmap.md): build order, with a *done when* for each step
 - [Decisions](docs/decisions.md): what's decided and why, and what's still open
 - One page per module, in [`docs/modules/`](docs/README.md#module-pages)

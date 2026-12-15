@@ -29,12 +29,13 @@
 
 ## Checking predictions later
 
-The prediction depends only on the instruction, so the
-[Branch Unit](execution-units.md#branch-unit) can recompute it (the
-immediate's sign) to detect a mispredict, without carrying a bit through the
-pipeline. Carrying `pred_taken` in the micro-op is also fine, and becomes
-necessary with a dynamic predictor, whose prediction can't be recomputed
-([conventions](../conventions.md#micro-op)).
+The fetcher passes each instruction's prediction (`pred_taken`,
+`pred_next_pc`) to the buffer, and from there to the back end
+([boundary rules](../conventions.md#boundary-rules)). The
+[Branch Unit](execution-units.md#branch-unit) compares it with the real
+outcome; it never recomputes "backward = taken". So this predictor can be
+replaced (for example with a dynamic one, whose prediction can't be recomputed
+from the instruction) without changing any back end.
 
 ## Later
 

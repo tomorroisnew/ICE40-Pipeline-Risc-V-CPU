@@ -82,7 +82,8 @@ What the dispatcher puts into a reservation station.
 | `src1`, `src2` | operand | Source operands. Unused sources are sent as `ready = 1`. |
 | `imm` | 32 | Decoded, sign-extended immediate |
 | `pc` | 32 | The instruction's address (for `auipc`, branches, `jal`/`jalr`) |
-| `pred_taken` | 1 | Fetch predicted this branch taken. It can also be recomputed (see [Branch Predictor](modules/branch-predictor.md)), but carrying it is required once a dynamic predictor exists. |
+| `pred_taken` | 1 | The front end predicted this instruction taken. Kept for training a dynamic predictor later. |
+| `pred_next_pc` | 32 | Where the front end continued fetching after this instruction (`pc + 4` if not predicted taken). The Branch Unit compares it with the real next PC. |
 
 The destination register (`rd`) isn't in the micro-op: it lives in the ROB
 entry, because only commit writes registers.
@@ -110,9 +111,54 @@ Rules:
   arbiter grants the ports and a unit that isn't granted keeps its result (see
   [execution units](modules/execution-units.md#sharing-the-cdb)).
 
+## Front end and back end
+
+The core is split into two halves with a fixed contract between them, so a
+different back end (for example a simple in-order pipeline) can reuse the front
+end unchanged ([D8](decisions.md#d8-separate-front-end-and-back-end)).
+
+| Part | Contains | Module |
+|---|---|---|
+| Front end | [Instruction Fetcher](modules/instruction-fetcher.md), [Branch Predictor](modules/branch-predictor.md), [Instruction Buffer](modules/instruction-buffer.md) | `FrontEnd` |
+| Back end | Everything after the buffer, **the [Register File](modules/register-file.md) included** | `BackEndOoO` (this design); a `BackEndInOrder` could come later |
+| Shared by back ends | The instruction decoder (unit, op, immediate, sources used) and `cpu_pkg` | `Decoder`, `cpu_pkg` |
+| Top level | One front end + one back end + the two memory ports | `CoreOoO` (later also `CoreInOrder`) |
+
+### Boundary signals
+
+These are the **only** signals between the two halves:
+
+| Signal | Direction | Meaning |
+|---|---|---|
+| Fetch memory port | `FrontEnd` ↔ memory | `instructionAddress` / `fetchedInstruction` ([memory ports](modules/memory-system.md#memory-ports)) |
+| `entry0_*`, `entry1_*`: `instruction`, `address`, `pred_taken`, `pred_next_pc` | `FrontEnd` → `BackEnd` | The two oldest instructions, with the front end's prediction for each |
+| `entry_count` | `FrontEnd` → `BackEnd` | How many of them are valid |
+| `pop0`, `pop1` | `BackEnd` → `FrontEnd` | The [pop contract](#handshakes) |
+| `redirect_valid`, `redirect_pc` | `BackEnd` → `FrontEnd` | Restart fetch at `redirect_pc` and empty the buffer |
+| Data memory port | `BackEnd` ↔ memory | Loads and stores |
+
+Inside `FrontEnd`, `redirect_valid` drives both the fetcher's `branchTaken`
+and the buffer's `flush`, and `redirect_pc` drives `branchTarget`.
+
+### Boundary rules
+
+- **The front end knows nothing about the back end:** no tags, ROB, registers
+  or execution units. The back end knows nothing about how fetching works.
+- **Predictions travel with the instruction.** The back end checks
+  `real next PC == pred_next_pc` and never repeats the predictor's rule. So the
+  predictor can change (predicting `jal`, a dynamic predictor) without touching
+  any back end.
+- **The back end decides when to redirect.** This design redirects at commit;
+  an in-order back end would redirect when the branch executes. The port is the
+  same.
+- **Same memory ports for every core**, so the same testbench and memory model
+  run against `CoreOoO` and `CoreInOrder`.
+- **Plain ports or packed structs** at the boundary. Avoid SystemVerilog
+  `interface`s: Icarus Verilog's support for them is limited.
+
 ## Redirect and flush
 
-Only the ROB starts a redirect, and only at commit. It drives two signals for
+In this back end, only the ROB starts a redirect, and only at commit. It drives two signals for
 one cycle:
 
 - `redirect_valid`: throw away everything in flight

@@ -9,7 +9,7 @@ before it passes its *done when*. Progress is ticked off in the
 | Step | Builds | Status |
 |---|---|---|
 | [1](#step-1-self-checking-front-end-tests) | Self-checking front-end tests | ⬜ |
-| [2](#step-2-instruction-buffer-in-order-pops) | Instruction Buffer: in-order pops | ⬜ |
+| [2](#step-2-front-end-ready-for-a-back-end) | Front end ready for a back end | ⬜ |
 | [3](#step-3-simulation-harness) | Simulation harness: memory, programs, commit trace | ⬜ |
 | [4](#step-4-minimal-out-of-order-core) | Minimal out-of-order core (1-wide, ALU only) | ⬜ |
 | [5](#step-5-branch-unit-and-recovery) | Branch Unit and recovery | ⬜ |
@@ -32,12 +32,20 @@ regression would go unnoticed.
 - **Done when:** `make test` prints PASS/FAIL for every check of all four
   existing modules, and all pass.
 
-## Step 2. Instruction Buffer: in-order pops
+## Step 2. Front end ready for a back end
 
-- **Build:** the [required rework](modules/instruction-buffer.md#rework):
-  pops are none, `pop0`, or `pop0 + pop1`.
-- **Done when:** the step 1 buffer test passes with in-order pops, and no test
-  uses `pop1` alone.
+- **Build:**
+  - The buffer's [required rework](modules/instruction-buffer.md#rework):
+    in-order pops (none, `pop0`, or `pop0 + pop1`), and each entry carries
+    the fetcher's prediction (`pred_taken`, `pred_next_pc`).
+  - The fetcher reports a prediction for each slot
+    ([interface](modules/instruction-fetcher.md#interface)).
+  - A `FrontEnd` module wrapping fetcher and buffer, with exactly the
+    [boundary signals](conventions.md#boundary-signals).
+- **Done when:** the step 1 tests pass with in-order pops, no test uses `pop1`
+  alone, and a `FrontEnd` test checks that each instruction comes out with the
+  right prediction (a backward branch: taken + its target; everything else:
+  `address + 4`).
 
 ## Step 3. Simulation harness
 
@@ -68,8 +76,12 @@ The smallest complete loop: dispatch → wait → execute → broadcast → comm
     entries), one [reservation station](modules/reservation-stations.md),
     [SIU0](modules/execution-units.md#siu0-and-siu1), a 1-port CDB, commit to
     the [Register File](modules/register-file.md).
-  - A top-level `Core` module wiring the front end and back end, with the two
-    memory ports as its ports. Its testbench uses the step 3 memory model.
+  - The decoder as its own `Decoder` module, so a different back end could
+    reuse it.
+  - `BackEndOoO` holding all of the above, and the top level `CoreOoO`:
+    `FrontEnd` + `BackEndOoO`, with the two memory ports as its ports
+    ([boundary](conventions.md#front-end-and-back-end)). Its testbench uses
+    the step 3 memory model.
   - The shared package (`cpu_pkg.sv`), if you use one
     ([conventions](conventions.md#shared-definitions-package)).
 - **Done when:** straight-line ALU programs (dependent and independent
@@ -134,3 +146,5 @@ Pick in any order, each with its own decision entry:
 - Interrupts ([control flow](control-flow.md#not-covered-yet))
 - The F extension ([FPU](modules/execution-units.md#fpu))
 - FPGA bring-up ([FPGA](fpga.md))
+- An in-order back end (`BackEndInOrder`) behind the same front end, to compare
+  against ([D8](decisions.md#d8-separate-front-end-and-back-end))

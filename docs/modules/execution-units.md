@@ -63,15 +63,18 @@ For each branch or jump, compute:
 | Taken? | compare `rs1`, `rs2` (`funct3`: eq, ne, lt, ge, ltu, geu) | always | always |
 | Target | `pc + imm` | `pc + imm` | `(rs1 + imm) & ~1` |
 | Result on CDB (`value`) | none | `pc + 4` | `pc + 4` |
-| Predicted next PC | `pred_taken ? pc + imm : pc + 4` | `pc + 4` (not predicted yet, [D6](../decisions.md#d6-predict-jal-in-fetch)) | `pc + 4` |
 
 - Actual next PC = taken ? target : `pc + 4`.
-- `mispredict = (actual next PC ≠ predicted next PC)`, and
-  `redirect_pc` = actual next PC.
+- `mispredict = (actual next PC ≠ pred_next_pc)`, and
+  `redirect_pc` = actual next PC. `pred_next_pc` comes from the front end with
+  the instruction ([micro-op](../conventions.md#micro-op)); for `jal` and
+  `jalr` it is `pc + 4` until they are predicted
+  ([D6](../decisions.md#d6-predict-jal-in-fetch)), so they always count as
+  mispredicted.
 - If the instruction is taken and the target isn't 4-byte aligned
   (`target[1:0] ≠ 0`), report an exception with cause 0 (instruction address
   misaligned) instead.
-- `pred_taken` for a conditional branch is the static rule: `imm < 0`
+- The Branch Unit doesn't need to know how the front end predicts
   ([Branch Predictor](branch-predictor.md#checking-predictions-later)).
 
 The ROB acts on `mispredict` only at commit

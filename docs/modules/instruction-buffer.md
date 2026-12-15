@@ -18,6 +18,7 @@ dispatch is blocked, and the other way round.
 | `flush` | in | Empty the queue (redirect). Wins over everything else. |
 | `entry0_instruction/address`, `entry1_instruction/address` | out | The two oldest entries |
 | `entry_count[3:0]` | out | How many entries are valid (entry 0 is valid if ≥ 1, entry 1 if ≥ 2) |
+| `entry0/1_pred_taken`, `entry0/1_pred_next_pc` | out | *Planned:* the front end's prediction for each entry ([rework](#rework)) |
 | `stall` | out | No room for a whole pair after this cycle's pops: `count + 2 > 4 + pop0 + pop1` |
 
 ## How it works
@@ -37,12 +38,18 @@ wait for an acknowledgement). Rules for the dispatcher:
 
 ## Rework
 
-**Required before the dispatcher is built** ([roadmap step 2](../roadmap.md#step-2-instruction-buffer-in-order-pops)):
+**Required before the dispatcher is built** ([roadmap step 2](../roadmap.md#step-2-front-end-ready-for-a-back-end)):
 
 - **In-order pops only.** It currently accepts `pop1` without `pop0` (taking
   the younger instruction first). Dispatch must be in order, because ROB tags
   are handed out in program order. Allowed: none, `pop0`, `pop0 + pop1`. The
   simplest form is a 2-bit pop count instead of two separate pops.
+- **Carry the prediction.** Store `pred_taken` and `pred_next_pc` with each
+  entry, as the fetcher reports them, so the back end never repeats the
+  prediction rule ([boundary rules](../conventions.md#boundary-rules)). Each
+  entry grows from 64 to 97 bits. While every prediction's target can be
+  computed from the instruction (`pc + imm`), `pred_taken` alone would do, but
+  `pred_next_pc` is needed once `jalr` is predicted.
 
 **Can wait** ([D4](../decisions.md#d4-instruction-buffer-rework); these matter for
 area and timing on an FPGA):

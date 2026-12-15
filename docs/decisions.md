@@ -13,6 +13,7 @@ to, and record what you chose here when you do.
 | [D5](#d5-where-to-recover-from-mispredicts) | Where to recover from mispredicts | Open: at commit |
 | [D6](#d6-predict-jal-in-fetch) | Predict `jal` in fetch | Open: later |
 | [D7](#d7-simulation-memory-layout) | Simulation memory layout | Open: one RAM for code and data |
+| [D8](#d8-separate-front-end-and-back-end) | Separate front end and back end | Decided |
 
 ## D1. Out-of-order back end, simulation first
 
@@ -59,7 +60,7 @@ benchmark shows commit is the bottleneck.
 ## D4. Instruction Buffer rework
 
 **Recommended:**
-- **Now, before the dispatcher** ([step 2](roadmap.md#step-2-instruction-buffer-in-order-pops)):
+- **Now, before the dispatcher** ([step 2](roadmap.md#step-2-front-end-ready-for-a-back-end)):
   in-order pops only (none, `pop0`, `pop0 + pop1`).
 - **Later:** the circular buffer and a registered `stall`. They mainly matter
   for area and timing on an FPGA ([details](modules/instruction-buffer.md#rework)).
@@ -94,3 +95,24 @@ unconditional jump. `jalr` (returns) would need a return-address stack.
 - **Replaces:** the earlier plan of instruction memory at `0x0000_0000` and
   data RAM at `0x1000_0000`. That split still makes sense on the UP5K, where
   memory ports are limited ([FPGA](fpga.md#memory-on-the-up5k)).
+
+## D8. Separate front end and back end
+
+**Decided 2026-12-16.**
+
+The core is built as a `FrontEnd` and a `BackEndOoO` joined by a fixed
+[boundary contract](conventions.md#front-end-and-back-end), with the Register
+File inside the back end and the decoder as a module any back end can use.
+
+- **Why:** to keep the option of a simple in-order back end later, behind the
+  same front end. Same front end, same tests, two back ends: a direct
+  measurement of what out-of-order execution gains.
+- **Consequences:**
+  - The front end reports its prediction with every instruction
+    (`pred_taken`, `pred_next_pc`). Until now the back end would have had to
+    repeat the "backward branch = taken" rule, tying every back end to one
+    predictor ([Instruction Buffer rework](modules/instruction-buffer.md#rework)).
+  - Top-level modules are named per back end: `CoreOoO` now, `CoreInOrder`
+    possibly later.
+- **Checked:** the existing front end has no out-of-order-specific logic. It
+  needs only pops, a redirect and a memory port, which any back end provides.

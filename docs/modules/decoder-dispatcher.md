@@ -54,6 +54,10 @@ For entry 0 (and then entry 1, once 2-wide):
    station.
 5. **Pop** what was dispatched.
 
+Keep step 1 (decode) in its own `Decoder` module: it is the same for any back
+end ([boundary](../conventions.md#front-end-and-back-end)), while steps 2–5
+are specific to this out-of-order back end.
+
 All of this can happen in one cycle in a first version. A pipeline register
 between decode and dispatch can be added later if timing on an FPGA needs it.
 

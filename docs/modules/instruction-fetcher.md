@@ -6,7 +6,8 @@
 Fetches **8 bytes (two instructions) per cycle** from a memory with a
 **one-cycle read delay**, which is how iCE40 block RAM and SPRAM behave. It
 contains the [Static Branch Predictor](branch-predictor.md) and hands up to two
-instructions per cycle to the [Instruction Buffer](instruction-buffer.md).
+instructions per cycle to the [Instruction Buffer](instruction-buffer.md). It is
+part of the [front end](../conventions.md#front-end-and-back-end).
 
 ## Interface
 
@@ -18,6 +19,7 @@ instructions per cycle to the [Instruction Buffer](instruction-buffer.md).
 | `stall` | in | The buffer can't take a pair this cycle |
 | `branchTaken`, `branchTarget[31:0]` | in | Redirect from the ROB at commit (mispredict or trap). Wins over everything else. The source code comment says "from Branch Unit"; it comes from commit ([conventions](../conventions.md#redirect-and-flush)). |
 | `instructionA/B[31:0]`, `addressA/B[31:0]`, `instructionA/B_valid` | out | Up to 2 instructions, in program order |
+| `predA/B_taken`, `predA/B_next_pc[31:0]` | out | *Planned:* the prediction for each slot: taken + target for the predicted-taken branch, otherwise not taken + `address + 4` ([boundary](../conventions.md#front-end-and-back-end)) |
 
 ## How it works
 
@@ -66,6 +68,9 @@ fixing the fetcher; the tests in the repo don't check them yet.
 
 ## Limits
 
+- **Predictions aren't reported yet.** The fetcher acts on its prediction but
+  doesn't pass it on, so the back end can't check it without repeating the
+  rule ([D8](../decisions.md#d8-separate-front-end-and-back-end)).
 - **`jal` isn't predicted**, although its target is known at fetch. Every
   `jal` currently costs a redirect at commit
   ([D6](../decisions.md#d6-predict-jal-in-fetch)).

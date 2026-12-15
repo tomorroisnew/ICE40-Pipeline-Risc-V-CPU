@@ -85,6 +85,22 @@ flowchart TB
 | **Write-back** | Common Data Bus | The result is broadcast with its tag. Waiting reservation-station entries capture it, and the ROB marks the instruction done. |
 | **Commit** | [ROB](modules/reorder-buffer.md) | The oldest finished instruction retires: it writes the register file, lets a store write memory, or takes a trap or mispredict ([control flow](control-flow.md)). |
 
+## Front end and back end
+
+The core is two halves with a fixed contract between them
+([conventions](conventions.md#front-end-and-back-end)):
+
+- **Front end** (`FrontEnd`): fetcher, branch predictor and instruction
+  buffer. It produces a stream of instructions, each with its prediction, and
+  restarts when told to.
+- **Back end** (`BackEndOoO`): everything else, the Register File included.
+  It takes instructions from the buffer, executes them, and sends a redirect
+  when fetch went the wrong way.
+
+The front end has no out-of-order logic, so a simple in-order back end could
+replace this one behind the same front end
+([D8](decisions.md#d8-separate-front-end-and-back-end)).
+
 ## In order, out of order, in order
 
 Instructions **enter** in program order (fetch → dispatch), **execute** in any
