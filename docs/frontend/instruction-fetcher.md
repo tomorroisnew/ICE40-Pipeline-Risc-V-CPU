@@ -17,7 +17,7 @@ part of the [front end](../conventions.md#front-end-and-back-end).
 | `instructionAddress[31:0]` | out | `{pc[31:3], 3'b000}`, the 8-byte block to read |
 | `fetchedInstruction[63:0]` | in | Data for the address sent one cycle earlier. `[31:0]` is the word at the lower address, `[63:32]` the upper. |
 | `stall` | in | The buffer can't take a pair this cycle |
-| `branchTaken`, `branchTarget[31:0]` | in | Redirect from the ROB at commit (mispredict or trap). Wins over everything else. The source code comment says "from Branch Unit"; it comes from commit ([conventions](../conventions.md#redirect-and-flush)). |
+| `branchTaken`, `branchTarget[31:0]` | in | Redirect from the back end (`redirect_valid`/`redirect_pc`: mispredict or trap). Wins over everything else. The source code comment says "from Branch Unit"; in the out-of-order back ends it comes from commit ([boundary](../conventions.md#boundary-signals)). |
 | `instructionA/B[31:0]`, `addressA/B[31:0]`, `instructionA/B_valid` | out | Up to 2 instructions, in program order |
 | `predA/B_taken`, `predA/B_next_pc[31:0]` | out | *Planned:* the prediction for each slot: taken + target for the predicted-taken branch, otherwise not taken + `address + 4` ([boundary](../conventions.md#front-end-and-back-end)) |
 
@@ -70,13 +70,13 @@ fixing the fetcher; the tests in the repo don't check them yet.
 
 - **Predictions aren't reported yet.** The fetcher acts on its prediction but
   doesn't pass it on, so the back end can't check it without repeating the
-  rule ([D8](../decisions.md#d8-separate-front-end-and-back-end)).
+  rule ([boundary rules](../conventions.md#boundary-rules)).
 - **`jal` isn't predicted**, although its target is known at fetch. Every
   `jal` currently costs a redirect at commit
-  ([D6](../decisions.md#d6-predict-jal-in-fetch)).
+  ([predicting `jal`](branch-predictor.md#later)).
 - **`jalr`** (function returns) would need a return-address stack.
 - **Reset PC is fixed at `0x0`.** A parameter would let tests linked elsewhere
-  run unchanged ([memory system](memory-system.md)).
+  run unchanged ([memory system](../shared/memory-system.md)).
 
 ## Tests to have
 

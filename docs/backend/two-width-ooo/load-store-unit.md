@@ -1,6 +1,6 @@
 # Load/Store Unit (LSU)
 
-**Status:** ⬜ planned · **Roadmap:** [phase 4](../roadmap.md#phase-4-loads-and-stores)
+**Status:** future · **Roadmap:** [phase 3](roadmap.md#phase-3-loads-and-stores)
 
 Executes `lb lh lw lbu lhu` and `sb sh sw`. Memory is the one thing a wrong-path
 instruction could change that a flush can't undo, so the LSU follows one rule
@@ -24,7 +24,7 @@ for this unit.
 ## How it works
 
 1. **Address:** when `base` is ready, compute `addr = base + imm`, check
-   alignment, and ask the [Memory Mapper](memory-system.md#memory-mapper)
+   alignment, and ask the [Memory Mapper](../../shared/memory-system.md#memory-mapper)
    whether the address exists. Report faults now, not when memory is written:
    the ROB has to see the exception before it commits the instruction.
 2. **Stores:** when the address and data are both known (or it faults), send a
@@ -53,28 +53,9 @@ Each level is correct; later ones are faster:
 effects, so they must never run on a wrong path. Run them only when the load is
 the oldest instruction (`tag == rob_head`).
 
-## Byte lanes and alignment
+## Byte lanes, alignment and faults
 
-The data port is 32 bits wide, with a byte-write mask. For address `a`:
-
-| Access | Allowed `a[1:0]` | Write mask | Load result |
-|---|---|---|---|
-| byte | any | `0001 << a[1:0]` | byte at lane `a[1:0]`, sign- (`lb`) or zero-extended (`lbu`) |
-| half | `00`, `10` | `0011 << a[1:0]` | half at `a[1]`, sign- (`lh`) or zero-extended (`lhu`) |
-| word | `00` | `1111` | the word |
-
-For a store, the data is copied into the right lane: `sb` puts `rs2[7:0]` into
-byte `a[1:0]`, `sh` puts `rs2[15:0]` into the half at `a[1]`.
-
-| Fault | Cause |
-|---|---|
-| Misaligned load | 4 |
-| Load from an unmapped address | 5 |
-| Misaligned store | 6 |
-| Store to an unmapped address | 7 |
-
-Raising an exception on misaligned accesses is allowed by the RISC-V spec, and
-much simpler than splitting them in two.
+Shared by every back end: see [loads and stores](../../shared/functional-units.md#loads-and-stores).
 
 ## Tests to have
 

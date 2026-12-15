@@ -1,6 +1,6 @@
 # Reservation stations
 
-**Status:** ⬜ planned · **Roadmap:** [phase 2](../roadmap.md#phase-2-minimal-out-of-order-core)
+**Status:** future · **Roadmap:** [phase 1](roadmap.md#phase-1-minimal-core)
 
 A small buffer (2–4 entries, `RS_SIZE`) in front of each execution unit, where
 instructions wait until their operands are ready. Write **one parameterized
@@ -9,8 +9,8 @@ module** and instantiate it once per unit. The LSU's queue is a variant of it
 
 ## Entry
 
-A valid bit plus one [micro-op](../conventions.md#micro-op): tag, op, two
-[operands](../conventions.md#operand) (each a value or a tag to wait for),
+A valid bit plus one [micro-op](conventions.md#micro-op): tag, op, two
+[operands](conventions.md#operand) (each a value or a tag to wait for),
 immediate, PC.
 
 ## Interface (proposed)
@@ -32,10 +32,10 @@ immediate, PC.
   CDB packet's tag. On a match it takes the value and becomes ready.
 - **Missed wake-up:** an operand being inserted in the same cycle that its tag
   is on the CDB must take the value right away. The dispatcher handles this
-  ([step 3](decoder-dispatcher.md#how-it-works)); if it doesn't, the station
+  ([step 3](dispatcher.md#how-it-works)); if it doesn't, the station
   must, or the entry waits forever.
 - **Select:** among entries with both operands ready, pick the **oldest**
-  (smallest [age](../conventions.md#tags-and-age), not smallest tag) and issue
+  (smallest [age](conventions.md#tags-and-age), not smallest tag) and issue
   it when `unit_ready`. The entry is freed.
 - **Flush:** invalidate everything.
 
@@ -48,7 +48,7 @@ commit.
 Wake-up compares every waiting operand with every CDB port:
 entries × 2 operands × CDB ports comparators, plus a capture multiplexer for
 each. This is why reservation stations get expensive quickly on an FPGA
-([FPGA budget](../fpga.md)).
+([FPGA](../../fpga.md)).
 
 ## Tests to have
 

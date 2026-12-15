@@ -1,7 +1,7 @@
 # Memory system and Memory Mapper
 
 **Status:** ⬜ planned · **Roadmap:** simulation memory in
-[phase 2](../roadmap.md#phase-2-minimal-out-of-order-core), Memory Mapper in
+[phase 2](../roadmap.md#phase-2-minimal-core), Memory Mapper in
 [phase 4](../roadmap.md#phase-4-loads-and-stores)
 
 ## Memory ports
@@ -11,14 +11,13 @@ back on the cycle after the address, like iCE40 block RAM and SPRAM.
 
 | Port | Used by | Width | Signals |
 |---|---|---|---|
-| Fetch | [Instruction Fetcher](instruction-fetcher.md) | 64-bit read | `instructionAddress` (8-byte aligned) → `fetchedInstruction`. Lower address in `[31:0]` (little-endian). |
-| Data | [LSU](load-store-unit.md) via the Memory Mapper | 32-bit read/write | `addr` (word aligned), `we`, `wstrb[3:0]` (byte mask), `wdata` → `rdata` |
+| Fetch | [Instruction Fetcher](../frontend/instruction-fetcher.md) | 64-bit read | `instructionAddress` (8-byte aligned) → `fetchedInstruction`. Lower address in `[31:0]` (little-endian). |
+| Data | The back end's LSU ([one-width-prf](../backend/one-width-prf/load-store-unit.md)) via the Memory Mapper | 32-bit read/write | `addr` (word aligned), `we`, `wstrb[3:0]` (byte mask), `wdata` → `rdata` |
 
 ## Memory map
 
-The plan for simulation ([D7](../decisions.md#d7-simulation-memory-layout)):
-one RAM holds code and data, so a program built by GCC can be loaded as one
-image.
+In simulation, one RAM holds code and data, so a program built by GCC can be
+loaded as one image ([why](#why-one-ram)).
 
 | Region | Address range | Contents |
 |---|---|---|
@@ -34,12 +33,22 @@ image.
 | `0x1000_0004` | `CONSOLE` | The testbench prints the low byte as a character | 0 |
 | later | timer (`mtime`, `mtimecmp`), LEDs, UART | | |
 
+### Why one RAM
+
+GCC and riscv-tests produce one image where data follows code. With one RAM,
+the testbench loads it as is. Separate instruction and data RAMs need a linker
+script that places data at another address, and a loader for each memory.
+
+On the UP5K the memory has to be split anyway, because SPRAM is single-ported
+([FPGA](../fpga.md#memory-on-the-up5k)). The core's two ports don't change;
+only what sits behind them does.
+
 ## Memory Mapper
 
 Decodes each LSU address into a region, sends the access there, and returns
 that device's read data. It also tells the LSU when an address is unmapped,
 **when the address is computed**, so the fault is reported before commit
-([LSU](load-store-unit.md#how-it-works)).
+([LSU](../backend/one-width-prf/load-store-unit.md#how-it-works)).
 
 | Signal | Dir | Meaning |
 |---|---|---|

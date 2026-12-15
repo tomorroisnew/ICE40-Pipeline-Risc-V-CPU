@@ -32,12 +32,15 @@
 The fetcher passes each instruction's prediction (`pred_taken`,
 `pred_next_pc`) to the buffer, and from there to the back end
 ([boundary rules](../conventions.md#boundary-rules)). The
-[Branch Unit](execution-units.md#branch-unit) compares it with the real
+[BRU](../shared/functional-units.md#bru-branches-and-jumps) compares it with the real
 outcome; it never recomputes "backward = taken". So this predictor can be
 replaced (for example with a dynamic one, whose prediction can't be recomputed
 from the instruction) without changing any back end.
 
 ## Later
 
-- Predict `jal` here too ([D6](../decisions.md#d6-predict-jal-in-fetch)).
+- **Predict `jal` here too**, once branches work end to end. Its target is
+  `pc + imm`, known at fetch, and the predictor already decodes branches, so
+  it is cheap. It removes a full redirect from every call and unconditional
+  jump. `jalr` (returns) would need a return-address stack.
 - A dynamic predictor, e.g. a table of 2-bit counters indexed by PC bits.

@@ -1,15 +1,15 @@
 # Reorder Buffer (ROB)
 
-**Status:** ⬜ planned · **Roadmap:** [phase 2](../roadmap.md#phase-2-minimal-out-of-order-core),
-branches in [phase 3](../roadmap.md#phase-3-branches), stores in
-[phase 4](../roadmap.md#phase-4-loads-and-stores), traps in
-[phase 6](../roadmap.md#phase-6-system-instructions-and-m-extension)
+**Status:** future · **Roadmap:** [phase 1](roadmap.md#phase-1-minimal-core),
+branches in [phase 2](roadmap.md#phase-2-branches), stores in
+[phase 3](roadmap.md#phase-3-loads-and-stores), traps in
+[phase 5](roadmap.md#phase-5-system-instructions-and-m-extension)
 
 A circular buffer of in-flight instructions in program order. An instruction's
 index in it is its **tag**. Results wait here until the instruction is the
 oldest; then it **commits**: its result becomes permanent, or, for a fault or
 mispredict, everything younger is thrown away. Start with 8 entries
-(`ROB_SIZE`, a power of 2: see [tags](../conventions.md#tags-and-age)).
+(`ROB_SIZE`, a power of 2: see [tags](conventions.md#tags-and-age)).
 
 ## Entry
 
@@ -33,12 +33,12 @@ mispredict, everything younger is thrown away. Start with 8 entries
 | Lookup | `lookup_tag[i]` → `lookup_done[i]`, `lookup_value[i]` | in → out | Operands computed but not committed |
 | CDB | packets | in | Sets `done`, `value`, `exception`, `mispredict` |
 | Register File | `writeEnable`, `dest`, `writeData` | out | Commit |
-| Scoreboard | `clear_valid`, `clear_rd`, `clear_tag` | out | Commit |
+| RAT | `clear_valid`, `clear_rd`, `clear_tag` | out | Commit |
 | LSU | `store_commit` | out | The store at the head may write memory now |
 | Control Unit | `trap_valid`, `trap_pc`, `trap_cause` | out | Write `mepc`, `mcause` |
 | | `mtvec`, `mepc` | in | Where traps and `mret` go |
 | Head | `rob_head` | out | For age comparisons, and "is this the oldest?" |
-| Redirect | `redirect_valid`, `redirect_pc` | out | [Conventions](../conventions.md#redirect-and-flush) |
+| Redirect | `redirect_valid`, `redirect_pc` | out | [Conventions](conventions.md#redirect-and-flush) |
 
 ## How it works
 
@@ -62,13 +62,17 @@ decides what happens:
 | kind `store` | Pulse `store_commit`, so the LSU writes memory. |
 | otherwise | Write `value` to `rd` (if `rd ≠ x0`). |
 
-Every committed instruction also clears its Scoreboard entry
-([rules](scoreboard.md#rules)). Then `head` advances.
+Every committed instruction also clears its RAT entry
+([rules](register-alias-table.md#rules)). Then `head` advances.
+
+## Why recover at commit
 
 Recovering **at commit** is the simplest correct scheme: when the branch is
 the oldest instruction, everything in flight is younger and wrong, so
 "flush everything" is exactly right. The cost is a longer penalty than
-recovering at execute ([D5](../decisions.md#d5-where-to-recover-from-mispredicts)).
+recovering at execute, which needs a snapshot of the RAT for every branch in
+flight, and every structure must flush only the entries younger than the
+branch.
 
 ## Tests to have
 

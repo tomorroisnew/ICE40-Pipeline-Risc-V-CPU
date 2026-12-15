@@ -1,43 +1,43 @@
 # Control flow
 
 What happens when the normal flow of instructions is interrupted: stalls,
-predicted branches, mispredicts and traps. The signals are defined in
-[conventions](conventions.md#redirect-and-flush).
+predicted branches, mispredicts and traps. The front end's side is the same for
+every back end; the back end's side is described here as the
+[one-width-prf](backend/one-width-prf/README.md) back end does it. Its details
+are in [its recovery page](backend/one-width-prf/recovery.md).
 
 ## Summary
 
 | Event | Detected by | Acted on | Action |
 |---|---|---|---|
-| Buffer full | [Buffer](modules/instruction-buffer.md) | right away | `stall` holds the fetcher; the pair is handed off again later |
-| Predicted-taken backward branch | [Fetcher](modules/instruction-fetcher.md) | right away | `pc ← target`; the next block is dropped (1 bubble) |
-| Resources full (ROB, station, LSU queue) | [Dispatcher](modules/decoder-dispatcher.md) | right away | Dispatch waits; nothing is popped |
-| [Branch mispredict](#branch-mispredict) | [Branch Unit](modules/execution-units.md#branch-unit) | at commit | Flush, redirect to the correct PC |
-| `jal`, `jalr` (until predicted at fetch) | Branch Unit | at commit | Same as a mispredict |
-| [Exception](#exceptions-and-traps) (illegal instruction, misaligned or bad address, `ecall`, `ebreak`) | Dispatcher, Branch Unit, LSU, Control Unit | at commit | Flush, write `mepc`/`mcause`, redirect to `mtvec` |
-| `mret` | Dispatcher | at commit | Flush, redirect to `mepc` |
-| `fence.i` | Dispatcher | at commit | Flush, redirect to `pc + 4` (refetch any code the program just wrote) |
+| Buffer full | [Buffer](frontend/instruction-buffer.md) | right away | `stall` holds the fetcher; the pair is handed off again later |
+| Predicted-taken backward branch | [Fetcher](frontend/instruction-fetcher.md) | right away | `pc ← target`; the next block is dropped (1 bubble) |
+| Back end full (ROB, issue queue, free registers, ...) | Back end's rename/dispatch | right away | Nothing is popped; the buffer holds the instruction |
+| [Branch mispredict](#branch-mispredict) | BRU | at commit | Flush, redirect to the correct PC |
+| `jal`, `jalr` (until predicted at fetch) | BRU | at commit | Same as a mispredict |
+| [Exception](#exceptions-and-traps) (illegal instruction, misaligned or bad address, `ecall`, `ebreak`) | Decoder, BRU, LSU, CSR unit | at commit | Flush, write `mepc`/`mcause`, redirect to `mtvec` |
+| `mret` | Decoder | at commit | Flush, redirect to `mepc` |
+| `fence.i` | Decoder | at commit | Flush, redirect to `pc + 4` (refetch any code the program just wrote) |
 
-Only the ROB redirects the back end, and only at commit. This keeps recovery
+The out-of-order back ends redirect only at commit. This keeps recovery
 simple: when the instruction at the head acts, everything else in flight is
-younger, so "flush everything" is always right.
+younger, so "flush everything" is always right. An
+[in-order](backend/in-order/README.md) back end would redirect from execute.
+
+The redirect reaches the front end as `redirect_valid` and `redirect_pc`
+([boundary](conventions.md#boundary-signals)).
 
 ## Branch mispredict
 
 1. Fetch predicts (backward taken, forward not taken) and keeps fetching
-   along the predicted path.
-2. The Branch Unit computes the real outcome, compares it with the prediction,
-   and broadcasts `mispredict` and `redirect_pc` with the branch's tag.
+   along the predicted path. The prediction travels with the instruction.
+2. The BRU computes the real next PC and compares it with the prediction.
 3. Instructions younger than the branch may keep executing; they are wrong
    path, but they haven't changed anything permanent.
 4. When the branch reaches the ROB head, it commits (writing the link register
-   for `jal`/`jalr`), and the ROB pulses `redirect_valid` with `redirect_pc`.
-5. In that cycle: the fetcher loads the new PC, and the buffer, reservation
-   stations, Scoreboard, LSU queue and ROB are emptied.
-6. Fetch restarts. The penalty is the time the branch spent waiting to reach
-   the head, plus the refill of fetch and dispatch.
-
-[D5](decisions.md#d5-where-to-recover-from-mispredicts) covers recovering
-earlier (at execute) to shorten the penalty.
+   for `jal`/`jalr`), and the back end flushes and redirects.
+5. Fetch restarts. The penalty is the time the branch spent waiting to reach
+   the head, plus the refill of fetch and the back end.
 
 ## Exceptions and traps
 
@@ -61,14 +61,14 @@ The codes used in this core (`mcause` values):
 
 | Code | Exception | Raised by |
 |---|---|---|
-| 0 | Instruction address misaligned | Branch Unit (taken target not 4-byte aligned) |
-| 2 | Illegal instruction | Dispatcher (unknown encoding), Control Unit (bad CSR access) |
-| 3 | Breakpoint | Dispatcher (`ebreak`) |
+| 0 | Instruction address misaligned | BRU (taken target not 4-byte aligned) |
+| 2 | Illegal instruction | Decoder (unknown encoding), CSR unit (bad CSR access) |
+| 3 | Breakpoint | Decoder (`ebreak`) |
 | 4 | Load address misaligned | LSU |
 | 5 | Load access fault | LSU (unmapped address) |
 | 6 | Store address misaligned | LSU |
 | 7 | Store access fault | LSU (unmapped address) |
-| 11 | Environment call from M-mode | Dispatcher (`ecall`) |
+| 11 | Environment call from M-mode | Decoder (`ecall`) |
 
 ## Not covered yet
 

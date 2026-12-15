@@ -1,14 +1,17 @@
-# Scoreboard (register status table)
+# Register alias table (RAT)
 
-**Status:** ⬜ planned · **Roadmap:** [phase 2](../roadmap.md#phase-2-minimal-out-of-order-core)
+**Status:** future · **Roadmap:** [phase 1](roadmap.md#phase-1-minimal-core)
 
 For each of the 32 registers: is it waiting for an in-flight result, and if
-so, which tag will produce it? The [Dispatcher](decoder-dispatcher.md) uses it
-to decide whether an operand comes from the Register File or from a tag.
+so, which tag will produce it? The [Dispatcher](dispatcher.md) uses it to
+decide whether an operand comes from the Register File or from a tag.
 
-The name is historical. The classic *CDC 6600 scoreboard* is a different,
-older scheme (in-order issue, no ROB). Combined with a ROB, this table is the
-*register alias table* of Tomasulo's algorithm.
+This was called the *Scoreboard* in earlier versions of these docs. The
+classic *CDC 6600 scoreboard* is a different, older scheme (in-order issue, no
+ROB); combined with a ROB, this table is the register alias table of
+Tomasulo's algorithm. In this back end it maps registers to **ROB tags**; in
+[one-width-prf](../one-width-prf/rename.md) the RAT maps them to physical
+registers instead.
 
 ## Interface (proposed)
 
@@ -44,8 +47,8 @@ takes the value from the ROB.
 ## Later
 
 Recovering from mispredicts at execute instead of commit
-([D5](../decisions.md#d5-where-to-recover-from-mispredicts)) needs a snapshot
-of this table for every branch in flight, restored on a mispredict.
+([recovery](reorder-buffer.md#why-recover-at-commit)) needs a snapshot of
+this table for every branch in flight, restored on a mispredict.
 
 ## Tests to have
 

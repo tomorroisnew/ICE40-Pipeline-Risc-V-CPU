@@ -1,0 +1,172 @@
+# Back end: one-width-prf
+
+**Status:** planned, the first back end to build ([why](../README.md#why-one-width-prf-first))
+· **Module prefix:** `Prf` · **Top level:** `CorePrf` (`FrontEnd` + `PrfBackEnd`)
+· **Goal:** fit the iCE40 UP5K
+
+An out-of-order back end that renames registers onto a **physical register
+file (PRF)**. It handles one instruction per cycle at each end: one renamed and
+dispatched, one issued, one committed. Instructions still execute out of order
+between those points.
+
+## The idea
+
+In a Tomasulo design, a value can sit in three places: the ROB (finished, not
+committed), the reservation stations (captured operands) and the register file
+(committed). The first two are flip-flops, which is where most logic cells go.
+
+With a PRF there is **one array that holds every value**, committed or not, in
+block RAM. Architectural registers (`x0`–`x31`) become names that point into it:
+
+- **40 physical registers**, `p0`–`p39`: 32 for the committed state plus one
+  per ROB entry (8).
+- The **RAT** (register alias table) maps each architectural register to the
+  physical register holding its newest value, e.g. `x5 → p17`.
+- The **free list** holds the physical registers not in use. At reset,
+  `x0`–`x31` map to `p0`–`p31`, and `p32`–`p39` are free.
+- **`x0` always maps to `p0`**, which always reads 0 and is never renamed.
+- The ROB and the issue queue hold only **small numbers** (register numbers,
+  ROB indexes, a few decode bits), never values. The wide fields that are
+  written once and read once (`instr[31:7]`, `pc`) go to a block-RAM
+  [payload RAM](payload-ram.md) instead.
+
+**Why:** values stop being copied into the ROB and the reservation stations,
+which saves most of the flip-flops a Tomasulo design needs. Commit no longer
+copies values either; it only updates a mapping. 40 = 32 + one per ROB entry,
+so the free list can only run out when the ROB is full of instructions that
+write a register.
+
+## Main choices
+
+| Choice | Why | Details |
+|---|---|---|
+| Physical register file, 40 registers | Values in block RAM, not flip-flops | [above](#the-idea), [PRF](physical-register-file.md) |
+| One instruction issued per cycle, across all units | The PRF needs only 2 read ports (4 block RAMs) | [PRF](physical-register-file.md#why-2-read-ports) |
+| One shared issue queue | Fewer entries and comparators than one station per unit | [issue queue](issue-queue.md#why-one-queue) |
+| Units: ALU, MDU, BRU, CSR unit, LSU, sharing one result bus | One PRF write port | [execute](execute.md#result-bus) |
+| Recovery at commit, from a committed RAT | No per-branch snapshots, no partial flushes | [recovery](recovery.md#why-at-commit) |
+| Payload RAM for `instr[31:7]`, `pc`, `pred_taken` | About 380 flip-flops moved into 4 block RAMs | [payload RAM](payload-ram.md#why-a-payload-ram) |
+| Raw instruction bits instead of a decoded `imm` and `op`; one immediate generator | Units read `funct3`/`funct7` from the bits; one small generator instead of a 32-bit `imm` per entry | [execute](execute.md#immediate-generator) |
+| ROB holds only metadata, with one flush bit + 4-bit code | 24 bits per entry instead of ~57 | [reorder buffer](reorder-buffer.md#entry) |
+| Only the predicted direction stored | 32 bits less per payload entry | [payload RAM](payload-ram.md#predicted-direction) |
+| One redirect register instead of a target per ROB entry | 7 × 32 flip-flops less | [reorder buffer](reorder-buffer.md#redirect-register) |
+| No operand bypass at first | Simpler; dependent chains run at 1 per 2 cycles | [execute](execute.md#timing) |
+
+## Block diagram
+
+```mermaid
+flowchart TB
+    classDef planned fill:#eeeeee,stroke:#888,stroke-dasharray:4 3,color:#000
+
+    FE([Front end]):::planned
+    DEC[Decoder]:::planned
+    REN[Rename<br/>RAT, free list, busy table]:::planned
+    ROB[Reorder Buffer<br/>8 entries, metadata only]:::planned
+    IQ[Issue queue<br/>4 entries, numbers only]:::planned
+    PL[(Payload RAM<br/>instr 31:7, pc, pred_taken)]:::planned
+    PRF[(Physical register file<br/>40 × 32, 2 read, 1 write)]:::planned
+    IMM[Immediate generator]:::planned
+    UNITS[ALU · MDU · BRU · CSR unit · LSU]:::planned
+    MEM([Memory Mapper → data memory]):::planned
+    RB{{Result bus<br/>1 per cycle}}:::planned
+    CRAT[Committed RAT<br/>+ committed free list]:::planned
+
+    FE -- instruction + prediction --> DEC
+    DEC -. pop .-> FE
+    DEC -- rs1, rs2, rd --> REN
+    DEC -- rd, flags --> ROB
+    DEC -- unit, fmt --> IQ
+    DEC -- "instr[31:7], pc" --> PL
+    REN -- pd, old_pd --> ROB
+    REN -- ps1, ps2, pd --> IQ
+    IQ -- ps1, ps2 --> PRF
+    IQ -- rob_idx --> PL
+    IQ -- fmt --> IMM
+    PL --> IMM
+    PRF -- operands --> UNITS
+    IMM -- imm --> UNITS
+    PL -- funct bits, pc --> UNITS
+    UNITS <--> MEM
+    UNITS --> RB
+    RB -- write value --> PRF
+    RB -. wake up .-> IQ
+    RB -- done --> ROB
+    ROB -- commit --> CRAT
+    ROB -. redirect + flush .-> FE
+```
+
+## Pipeline
+
+| Stage | What happens | Page |
+|---|---|---|
+| **Rename / dispatch** | Decode `entry0`. Write its `instr[31:7]` and `pc` into the payload RAM. Look up the sources' physical registers in the RAT, and whether they're ready in the busy table. If it writes `rd`, take a free physical register and point `rd` at it. Allocate a ROB entry and an issue-queue entry (plus a load/store-queue entry for memory operations). Pop. | [rename](rename.md) |
+| **Issue** | The oldest issue-queue entry whose sources are ready, and whose unit can take it, is selected. Its sources are read from the PRF, and its instruction bits and `pc` from the payload RAM. | [issue queue](issue-queue.md), [payload RAM](payload-ram.md) |
+| **Execute** | The immediate generator builds `imm`, and the unit computes. ALU, BRU and CSR take 1 cycle; the MDU and loads take longer. | [execute](execute.md) |
+| **Write-back** | One result per cycle on the result bus: the value is written to the PRF, the destination is marked ready, waiting entries wake up, and the ROB entry is marked done. | [execute](execute.md#result-bus) |
+| **Commit** | The oldest finished instruction retires: the committed RAT is updated and the register `rd` used to point to is freed. Stores write memory, and traps and mispredicts flush. | [reorder buffer](reorder-buffer.md), [recovery](recovery.md) |
+
+## Parameters
+
+| Parameter | Value | Meaning |
+|---|---|---|
+| `ROB_SIZE` | 8 | ROB entries. A power of 2, so ages wrap simply ([ages](reorder-buffer.md#indexes-and-age)). |
+| `ROB_W` | 3 | `$clog2(ROB_SIZE)`: width of a ROB index |
+| `NUM_PREGS` | 40 | `32 + ROB_SIZE` physical registers |
+| `PREG_W` | 6 | Width of a physical register number |
+| `IQ_SIZE` | 4 | Issue-queue entries |
+| `LSQ_SIZE` | 4 | Load/store-queue entries |
+
+Two kinds of identifiers travel through this back end:
+
+- a **ROB index** (`rob_idx`) names an *instruction*: its place in program
+  order. Every instruction has one.
+- a **physical register** (`pd`, `ps1`, `ps2`) names a *value*. Only
+  instructions that write a register have a `pd`.
+
+## Pages
+
+| Page | What it covers |
+|---|---|
+| [roadmap.md](roadmap.md) | Build order, phases 2–6 |
+| [rename.md](rename.md) | RAT, committed RAT, free list, busy table; the rename/dispatch stage |
+| [physical-register-file.md](physical-register-file.md) | The 40-entry register file |
+| [reorder-buffer.md](reorder-buffer.md) | In-flight instructions in order; commit |
+| [issue-queue.md](issue-queue.md) | Waiting for operands; wake-up and select |
+| [payload-ram.md](payload-ram.md) | Instruction bits, `pc` and prediction in block RAM |
+| [execute.md](execute.md) | Immediate generator, units, result bus and its arbitration |
+| [load-store-unit.md](load-store-unit.md) | Address generation and the load/store queue |
+| [recovery.md](recovery.md) | Flush, mispredicts and traps |
+
+It also uses the shared [Decoder](../../shared/decoder.md),
+[functional units](../../shared/functional-units.md) and
+[memory system](../../shared/memory-system.md).
+
+## Budget
+
+Rough estimates (±50%) in iCE40 logic cells, each a LUT4 plus a flip-flop:
+
+| Block | Logic cells |
+|---|---:|
+| Front end, with a circular buffer ([rework](../../frontend/instruction-buffer.md#rework)) | 550 – 750 |
+| Decoder | 100 – 200 |
+| Rename: RAT (3 read ports), committed RAT, free lists, busy table | 500 – 800 |
+| ROB (8 × 24 bits, metadata only) | 250 – 400 |
+| Issue queue (4 × 33 bits) with wake-up and select | 250 – 450 |
+| PRF | ~50, plus 4 block RAMs |
+| Payload RAM | ~20, plus 4 block RAMs |
+| Immediate generator | 50 – 100 |
+| ALU | 300 – 450 |
+| MDU (multiply on DSPs, iterative divide) | 250 – 450 |
+| BRU | 150 – 250 |
+| CSR unit (32-bit counters) | 250 – 450 |
+| LSU with a 4-entry queue | 400 – 700 |
+| Result bus, commit and flush control | 150 – 300 |
+| Memory Mapper and MMIO | 50 – 150 |
+| **Total** | **~3,300 – 5,600** (the UP5K has 5,280), plus 8 block RAMs |
+
+It should fit if most blocks land in the lower half of their estimates. Run
+`make synth MODULE=<module>` on each module as you build it and compare with
+this table. The ROB, issue queue and rename tables are where flip-flops add up;
+the [payload RAM](payload-ram.md), the slim [ROB entry](reorder-buffer.md#entry)
+and the [redirect register](reorder-buffer.md#redirect-register) are there to
+keep them small.

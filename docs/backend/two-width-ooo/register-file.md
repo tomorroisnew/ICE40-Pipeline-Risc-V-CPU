@@ -1,14 +1,17 @@
 # Register File
 
-**Status:** ✅ implemented and tested · **Source:** [`src/core/RegisterFile.sv`](../../src/core/RegisterFile.sv)
-· **Test:** [`tb/core/tb_RegisterFile.sv`](../../tb/core/tb_RegisterFile.sv) (3 self-checking cases)
+**Status:** ✅ implemented and tested · **Source:** [`src/core/RegisterFile.sv`](../../../src/core/RegisterFile.sv)
+· **Test:** [`tb/core/tb_RegisterFile.sv`](../../../tb/core/tb_RegisterFile.sv) (3 self-checking cases)
 
 The 32 architectural registers, 32 bits each, with **4 read ports**
-(2 instructions × 2 sources) and **1 write port**. In the out-of-order core it
-holds only *committed* values: the [Dispatcher](decoder-dispatcher.md) reads
-it, and only the [ROB](reorder-buffer.md) writes it, at commit. It belongs to
-the [back end](../conventions.md#front-end-and-back-end): each back end reads it
-at a different point.
+(2 instructions × 2 sources) and **1 write port**. In this back end it holds
+only *committed* values: the [Dispatcher](dispatcher.md) reads it, and the
+[ROB](reorder-buffer.md) writes it at commit.
+
+The module is already built (`RegisterFile`). The [in-order](../in-order/README.md)
+back end can reuse it, and the
+[physical register file](../one-width-prf/physical-register-file.md) of
+one-width-prf is built the same way.
 
 ## Interface
 
@@ -38,4 +41,9 @@ With one write port, at most one result commits per cycle. For a 2-wide core
 that caps throughput at about 1 instruction per cycle for instructions that
 write a register. A second write port comes later, as a *live value table*:
 two banks of 4 copies, plus a small table recording which bank has the newest
-value of each register ([D3](../decisions.md#d3-commit-width)).
+value of each register.
+
+Committing 2 per cycle also needs commit logic for two heads, e.g. "the first
+one traps, so the second must not commit". Start at **1 commit per cycle**;
+widen only once 2-wide dispatch works and a benchmark shows commit is the
+bottleneck.

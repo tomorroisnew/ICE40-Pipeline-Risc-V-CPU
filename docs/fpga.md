@@ -1,8 +1,9 @@
 # FPGA notes (iCE40 UP5K)
 
-The core is developed in simulation
-([D1](decisions.md#d1-out-of-order-back-end-simulation-first)). This page keeps
-the FPGA budget and options for a later bring-up.
+The core is developed in simulation first, but the first back end,
+[one-width-prf](backend/one-width-prf/README.md), is meant to fit this device
+([why](backend/README.md#why-one-width-prf-first)). This page
+holds what is measured so far and how memory works on it.
 
 ## The device
 
@@ -23,7 +24,7 @@ Yosys `synth_ice40` and nextpnr, with today's code:
 |---|---:|---:|---|
 | `BranchPredictor` | 97 | 0 | Combinational |
 | `InstructionFetcher` (includes the predictor) | 399 | 0 | |
-| `InstructionBuffer` | 967 | 0 | Shifting queue; a circular buffer would be far smaller ([rework](modules/instruction-buffer.md#rework)) |
+| `InstructionBuffer` | 967 | 0 | Shifting queue; a circular buffer would be far smaller ([rework](frontend/instruction-buffer.md#rework)) |
 | `RegisterFile` | 133 | 8 | 4 copies × 2 blocks |
 | `top` (front end + register file) | 1,556 logic cells (29%) | 8 (26%) | f<sub>max</sub> ≈ 23–26 MHz |
 
@@ -34,39 +35,32 @@ so synthesis can't remove any logic. Reproduce with `make pnr MODULE=top`.
 The critical path runs from the buffer's `count` through the `stall`
 comparison into the fetcher's registers.
 
-## Budget for the out-of-order core
+## Budgets
 
-Rough estimates (±50%) for a small configuration (8-entry ROB, 2–4 entries per
-reservation station, 2 CDB ports):
+- **one-width-prf:** ~3,300 – 5,600 logic cells and 8 block RAMs, so it should
+  fit if most blocks land in the lower half of their estimate
+  ([budget](backend/one-width-prf/README.md#budget)). That needs the circular
+  instruction buffer: the measured front end above is 1,550 cells, a circular
+  one about 550 – 750.
+- **two-width-ooo:** ~4,850 – 8,050 without an FPU, so it doesn't fit
+  ([budget](backend/two-width-ooo/README.md#budget)).
 
-| Block | LUT4 estimate |
-|---|---:|
-| Front end (measured) | 1,550 |
-| Decoder/Dispatcher + Scoreboard | 400 – 800 |
-| ROB (8 entries, with operand lookup) | 600 – 1,200 |
-| Reservation stations (all) | 1,000 – 2,000 |
-| SIU0 + SIU1 (mul via DSP, iterative div) | 600 – 1,000 |
-| Branch Unit + LSU + Control Unit/CSRs | 700 – 1,500 |
-| **Total without FPU** | **~4,850 – 8,050** (the UP5K has 5,280) |
-| FPU (single precision, add/mul only) | 2,000 – 4,000+ |
-
-Without the FPU the design is **at or over the limit**; with it, it doesn't
-fit. Wake-up and select logic is also slow on iCE40 LUTs, and the front end
+Wake-up and select logic is also slow on iCE40 LUTs, and the front end
 already tops out around 25 MHz.
 
 ## Options for hardware
 
-- **A reduced configuration on the UP5K:** 1-wide dispatch, 4-entry ROB, one
-  shared reservation station, 1 CDB port, circular instruction buffer. The
-  [parameters](conventions.md#parameters) exist for this.
+- **one-width-prf on the UP5K:** the plan. If it doesn't fit, its structure
+  sizes ([parameters](backend/one-width-prf/README.md#parameters)) can shrink,
+  e.g. a 4-entry ROB and 36 physical registers.
 - **A larger FPGA** with the same open-source toolchain: a Lattice ECP5 (e.g.
   the ULX3S board, up to 85k LUTs, with `nextpnr-ecp5`, included in OSS CAD
-  Suite). The full design fits there, FPU included.
+  Suite). two-width-ooo fits there, FPU included.
 
 ## Memory on the UP5K
 
 The simulation uses one RAM with two ports
-([D7](decisions.md#d7-simulation-memory-layout)). On the UP5K:
+([why](shared/memory-system.md#why-one-ram)). On the UP5K:
 
 - **SPRAM is single-ported**, so fetch and the LSU can't share it in the same
   cycle. Split the memory: instructions in one memory, data in another.
@@ -75,7 +69,8 @@ The simulation uses one RAM with two ports
   16K = 128 KB, but then no SPRAM is left for data.
 - A workable split:
   - **Instructions in block RAM:** 4 blocks per 2 KB at 64 bits wide; about
-    10 KB using the 22 blocks the register file leaves.
+    10 KB using the 22 blocks the physical register file and payload RAM
+    leave.
   - **Data in SPRAM:** 2 SPRAMs give 64 KB at 32 bits wide; all 4 give 128 KB.
   - The two memories sit at different addresses, so the linker script places
     `.data`, `.bss` and the stack in the data RAM. The startup code copies the

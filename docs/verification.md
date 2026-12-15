@@ -20,7 +20,7 @@ luck. So the core is checked at three levels:
 - **Queues** (buffer, ROB, reservation stations, LSU queue): drive random
   push/pop/flush patterns for thousands of cycles, and compare against a simple
   model written in the testbench (a *scoreboard*, in verification language,
-  not to be confused with the [Scoreboard](modules/scoreboard.md) module).
+  not to be confused with the CDC 6600 scoreboard, an old scheduling scheme).
 - Each module page lists its **Tests to have**.
 
 Verilator is much faster than Icarus for long programs, but on Windows it needs
@@ -29,7 +29,7 @@ a C++ compiler; Icarus is enough to start.
 ## Building test programs
 
 The install scripts set up `riscv-none-elf-gcc`. A program needs a linker
-script for the [memory map](modules/memory-system.md#memory-map) and a few
+script for the [memory map](shared/memory-system.md#memory-map) and a few
 lines of startup code.
 
 `link.ld`:
@@ -81,11 +81,11 @@ riscv-none-elf-objdump -d prog.elf > prog.dis
   the `CONSOLE` register.
 - The hex file has one byte per entry with `@address` markers, which
   `$readmemh` loads straight into a byte array
-  ([memory model](modules/memory-system.md#simulation-memory-model)).
+  ([memory model](shared/memory-system.md#simulation-memory-model)).
 
 ## Commit trace
 
-Once the core runs programs ([roadmap phase 2](roadmap.md#phase-2-minimal-out-of-order-core)),
+Once the core runs programs ([roadmap phase 2](roadmap.md#phase-2-minimal-core)),
 the testbench prints one line per committed instruction. Suggested format
 (hex, 8 digits):
 
@@ -134,14 +134,14 @@ to the `TOHOST` register.
 The tests include `riscv_test.h` from the `env` submodule
 (`git clone --recursive`), which defines how a test starts and ends.
 
-- **Before the Control Unit exists** ([phase 4](roadmap.md#phase-4-loads-and-stores)):
+- **Before the CSR unit exists** ([phase 4](roadmap.md#phase-4-loads-and-stores)):
   the standard `env/p/riscv_test.h` sets up CSRs and enters the test with
   `mret`, which the core can't do yet. Make a copy and change it:
   - `RVTEST_CODE_BEGIN` only defines `_start`, with no CSR setup;
   - `RVTEST_PASS` stores 1 to `TOHOST`;
   - `RVTEST_FAIL` stores `(TESTNUM << 1) | 1` to `TOHOST` (`TESTNUM` is
     register `gp`).
-- **With the Control Unit** ([phase 6](roadmap.md#phase-6-system-instructions-and-m-extension)):
+- **With the CSR unit** ([phase 5](roadmap.md#phase-5-system-instructions-and-m-extension)):
   use the standard environment. It writes to CSRs this core doesn't have
   (`satp`, PMP registers, `medeleg`), and expects those writes to trap so it
   can skip them, so unknown CSRs must raise an illegal-instruction exception.
@@ -150,7 +150,7 @@ The tests include `riscv_test.h` from the `env` submodule
 
 Build each test with the same linker script as your programs, plus
 `-I riscv-tests/isa/macros/scalar -I <folder with riscv_test.h>`. The
-`fence_i` test needs `fence.i`, which arrives in phase 6.
+`fence_i` test needs `fence.i`, which arrives in phase 5.
 
 [riscv-arch-test](https://github.com/riscv-non-isa/riscv-arch-test) is the
 official compliance suite: more thorough, and more setup.

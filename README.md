@@ -1,21 +1,19 @@
 # Pipelined RISC-V CPU
 
-A superscalar, out-of-order RISC-V (RV32I) CPU core in SystemVerilog, built as
-a learning project. It fetches two instructions per cycle, executes them out of
-order with Tomasulo-style reservation stations and a reorder buffer, and
-commits them in program order.
-
-The core is developed and verified in simulation. It started as a design for
-the Lattice iCE40 UP5K FPGA, and the RTL stays synthesizable so it can go back
-to an FPGA later.
+An out-of-order RISC-V (RV32I) CPU core in SystemVerilog, built as a learning
+project. A shared front end fetches two instructions per cycle and predicts
+branches; interchangeable back ends execute them. The first back end,
+**one-width-prf**, renames registers onto a physical register file, executes
+out of order and commits in program order, and is meant to fit the Lattice
+iCE40 UP5K FPGA.
 
 | | |
 |---|---|
 | **ISA** | RV32I; then M and Zicsr; F later |
 | **Front end** | 64-bit fetch (2 instructions per cycle), static branch prediction, 4-entry instruction buffer |
-| **Back end** | Out of order: reorder buffer, reservation stations, Common Data Bus, in-order commit |
+| **Back end** | [one-width-prf](docs/backend/one-width-prf/README.md): 1-wide out of order, 40-entry physical register file, 8-entry ROB, unified issue queue, payload RAM. Later: [two-width-ooo](docs/backend/two-width-ooo/README.md), [in-order](docs/backend/in-order/README.md) |
 | **Tools** | Icarus Verilog, GTKWave, Yosys, nextpnr-ice40, RISC-V GCC |
-| **Target** | Simulation; iCE40 UP5K for a later bring-up |
+| **Target** | Simulation first, then the iCE40 UP5K |
 
 ## Status
 
@@ -23,49 +21,49 @@ Ordered as in the [roadmap](docs/roadmap.md), where each phase is explained.
 Every module also has its own self-checking testbench.
 
 **Phase 1. Front end**
-- [x] [Instruction Fetcher](docs/modules/instruction-fetcher.md)
-- [x] [Static Branch Predictor](docs/modules/branch-predictor.md)
-- [ ] [Instruction Buffer](docs/modules/instruction-buffer.md): in-order pops, carries predictions
+- [x] [Instruction Fetcher](docs/frontend/instruction-fetcher.md)
+- [x] [Static Branch Predictor](docs/frontend/branch-predictor.md)
+- [ ] [Instruction Buffer](docs/frontend/instruction-buffer.md): in-order pops, carries predictions
 - [ ] [`FrontEnd`](docs/conventions.md#front-end-and-back-end): wrapper module, predictions passed to the back end
 
-**Phase 2. Minimal out-of-order core** (1-wide, ALU only)
-- [ ] [Simulation memory](docs/modules/memory-system.md#simulation-memory-model): program loading, `TOHOST` and `CONSOLE`
-- [x] [Register File](docs/modules/register-file.md) (1 write port)
-- [ ] [Decoder](docs/modules/decoder-dispatcher.md#decode-table)
-- [ ] [Dispatcher](docs/modules/decoder-dispatcher.md) (1-wide)
-- [ ] [Scoreboard](docs/modules/scoreboard.md) (register rename table)
-- [ ] [Reorder Buffer](docs/modules/reorder-buffer.md)
-- [ ] [Reservation stations](docs/modules/reservation-stations.md)
-- [ ] [Common Data Bus](docs/conventions.md#cdb-packet) (1 port)
-- [ ] [SIU0](docs/modules/execution-units.md#siu0-and-siu1)
-- [ ] `BackEndOoO` and `CoreOoO` top level
+**Phase 2. Minimal core** (one-width-prf, ALU only)
+- [ ] [Simulation memory](docs/shared/memory-system.md#simulation-memory-model): program loading, `TOHOST` and `CONSOLE`
+- [ ] [Decoder](docs/shared/decoder.md)
+- [ ] [Rename](docs/backend/one-width-prf/rename.md): RAT, committed RAT, free list, busy table
+- [ ] [Physical register file](docs/backend/one-width-prf/physical-register-file.md)
+- [ ] [Reorder buffer](docs/backend/one-width-prf/reorder-buffer.md)
+- [ ] [Issue queue](docs/backend/one-width-prf/issue-queue.md)
+- [ ] [Payload RAM](docs/backend/one-width-prf/payload-ram.md)
+- [ ] [Immediate generator](docs/backend/one-width-prf/execute.md#immediate-generator)
+- [ ] [ALU](docs/backend/one-width-prf/execute.md)
+- [ ] [Result bus](docs/backend/one-width-prf/execute.md#result-bus)
+- [ ] `PrfBackEnd` and `CorePrf` top level
 
 **Phase 3. Branches**
-- [ ] [Branch Unit](docs/modules/execution-units.md#branch-unit), recovery at commit
+- [ ] [BRU](docs/backend/one-width-prf/execute.md#bru)
+- [ ] [Recovery at commit](docs/backend/one-width-prf/recovery.md)
 
 **Phase 4. Loads and stores**
-- [ ] [LSU](docs/modules/load-store-unit.md)
-- [ ] [Memory Mapper](docs/modules/memory-system.md#memory-mapper)
+- [ ] [LSU](docs/backend/one-width-prf/load-store-unit.md)
+- [ ] [Memory Mapper](docs/shared/memory-system.md#memory-mapper)
 
-**Phase 5. Two-wide**
-- [ ] 2-wide dispatch
-- [ ] [SIU1](docs/modules/execution-units.md#siu0-and-siu1)
-- [ ] Second CDB port
+**Phase 5. System instructions and M extension**
+- [ ] [CSR unit](docs/backend/one-width-prf/execute.md#csr-unit) and traps
+- [ ] [MDU](docs/backend/one-width-prf/execute.md#mdu) (multiply / divide)
 
-**Phase 6. System instructions and M extension**
-- [ ] [Control Unit](docs/modules/execution-units.md#control-unit): CSRs, traps
-- [ ] M extension (on SIU1)
+**Phase 6. Fit the UP5K**
+- [ ] Circular [Instruction Buffer](docs/frontend/instruction-buffer.md#rework)
+- [ ] FPGA memory ([memory on the UP5K](docs/fpga.md#memory-on-the-up5k))
+- [ ] FPGA top level: pins, clock, reset, LED/UART
 
 **Later**
-- [ ] 2-wide commit
 - [ ] `jal` prediction, dynamic branch predictor
-- [ ] Recovery at execute
-- [ ] Faster loads (store-to-load forwarding)
+- [ ] Operand bypass, faster loads
 - [ ] Interrupts
 - [ ] FPU (F extension)
 - [ ] Caches (not needed while programs run from on-chip memory)
-- [ ] In-order back end behind the same front end, for comparison
-- [ ] FPGA bring-up
+- [ ] [in-order](docs/backend/in-order/README.md) back end
+- [ ] [two-width-ooo](docs/backend/two-width-ooo/README.md) back end
 
 **Next:** [Phase 1](docs/roadmap.md#phase-1-front-end): the Instruction Buffer rework and `FrontEnd`.
 
@@ -74,11 +72,10 @@ Every module also has its own self-checking testbench.
 The design reference lives in [`docs/`](docs/README.md). It's the place to look
 before building or changing a module:
 
-- [Overview](docs/overview.md): block diagram, pipeline stages, glossary
-- [Conventions](docs/conventions.md): front-end/back-end boundary, shared parameters, signal formats, flush and handshake rules
-- [Roadmap](docs/roadmap.md): the checklist above in build order, phase by phase, with a milestone for each
-- [Decisions](docs/decisions.md): what's decided and why, and what's still open
-- One page per module, in [`docs/modules/`](docs/README.md#module-pages)
+- [Overview](docs/overview.md): front end, back end, glossary
+- [Conventions](docs/conventions.md): files and names, the front-end/back-end boundary, handshakes, coding rules
+- [Roadmap](docs/roadmap.md): the checklist above in build order, with a milestone for each phase
+- [`docs/frontend/`](docs/frontend/README.md), [`docs/shared/`](docs/README.md#layout) and [`docs/backend/`](docs/backend/README.md): one page per module, and one folder per back end
 
 ## Getting started
 
@@ -142,7 +139,9 @@ simulation, and opens the waveform in GTKWave.
 .
 ├── Makefile           build, simulate, synthesize
 ├── docs/              design documentation (start at docs/README.md)
-│   └── modules/       one page per hardware unit
+│   ├── frontend/      fetcher, predictor, buffer
+│   ├── shared/        decoder, functional units, memory, register file
+│   └── backend/       one folder per back end (one-width-prf, two-width-ooo, in-order)
 ├── scripts/           toolchain install scripts
 ├── src/
 │   ├── core/          CPU RTL, one module per file (synthesizable)
