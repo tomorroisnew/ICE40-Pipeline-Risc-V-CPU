@@ -11,25 +11,25 @@ these pages disagree, change one of them so they match again.
 2. **[Conventions](conventions.md):** the rules every module shares.
    Parameters, tags, the front-end/back-end boundary, the Common Data Bus
    packet, flush, handshakes and coding rules. Read this before writing a new module.
-3. **[Roadmap](roadmap.md):** what to build next, step by step, and how to
-   tell when each step is done.
+3. **[Roadmap](roadmap.md):** the README checklist in build order, phase by
+   phase, with what the core can do after each phase.
 4. The **module page** for the unit you're working on (below).
 
 ## Module pages
 
-| Module | Status | Page | Roadmap step |
+| Module | Status | Page | Roadmap phase |
 |---|---|---|---|
-| Instruction Fetcher | ✅ | [instruction-fetcher.md](modules/instruction-fetcher.md) | done (tests: step 1) |
-| Static Branch Predictor | ✅ | [branch-predictor.md](modules/branch-predictor.md) | done |
-| Instruction Buffer | 🟡 | [instruction-buffer.md](modules/instruction-buffer.md) | 2 |
-| Register File | ✅ | [register-file.md](modules/register-file.md) | done |
-| Decoder / Dispatcher | ⬜ | [decoder-dispatcher.md](modules/decoder-dispatcher.md) | 4, widened in 7 |
-| Scoreboard (rename table) | ⬜ | [scoreboard.md](modules/scoreboard.md) | 4 |
-| Reorder Buffer (ROB) | ⬜ | [reorder-buffer.md](modules/reorder-buffer.md) | 4 |
-| Reservation stations | ⬜ | [reservation-stations.md](modules/reservation-stations.md) | 4 |
-| Execution units (SIU0, SIU1, Branch, Control, FPU) | ⬜ | [execution-units.md](modules/execution-units.md) | 4, 5, 7, 8 |
-| Load/Store Unit | ⬜ | [load-store-unit.md](modules/load-store-unit.md) | 6 |
-| Memory system and Memory Mapper | ⬜ | [memory-system.md](modules/memory-system.md) | 3, 6 |
+| Instruction Fetcher | ✅ | [instruction-fetcher.md](modules/instruction-fetcher.md) | 1 (done) |
+| Static Branch Predictor | ✅ | [branch-predictor.md](modules/branch-predictor.md) | 1 (done) |
+| Instruction Buffer | 🟡 | [instruction-buffer.md](modules/instruction-buffer.md) | 1 |
+| Register File | ✅ | [register-file.md](modules/register-file.md) | 2 (done) |
+| Decoder / Dispatcher | ⬜ | [decoder-dispatcher.md](modules/decoder-dispatcher.md) | 2, widened in 5 |
+| Scoreboard (rename table) | ⬜ | [scoreboard.md](modules/scoreboard.md) | 2 |
+| Reorder Buffer (ROB) | ⬜ | [reorder-buffer.md](modules/reorder-buffer.md) | 2 |
+| Reservation stations | ⬜ | [reservation-stations.md](modules/reservation-stations.md) | 2 |
+| Execution units (SIU0, SIU1, Branch, Control, FPU) | ⬜ | [execution-units.md](modules/execution-units.md) | 2, 3, 5, 6 |
+| Load/Store Unit | ⬜ | [load-store-unit.md](modules/load-store-unit.md) | 4 |
+| Memory system and Memory Mapper | ⬜ | [memory-system.md](modules/memory-system.md) | 2, 4 |
 
 Status: ✅ implemented and tested · 🟡 implemented, needs rework · ⬜ planned
 

@@ -1,6 +1,6 @@
 # Reservation stations
 
-**Status:** ⬜ planned · **Roadmap:** [step 4](../roadmap.md#step-4-minimal-out-of-order-core)
+**Status:** ⬜ planned · **Roadmap:** [phase 2](../roadmap.md#phase-2-minimal-out-of-order-core)
 
 A small buffer (2–4 entries, `RS_SIZE`) in front of each execution unit, where
 instructions wait until their operands are ready. Write **one parameterized

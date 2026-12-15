@@ -1,6 +1,6 @@
 # Scoreboard (register status table)
 
-**Status:** ⬜ planned · **Roadmap:** [step 4](../roadmap.md#step-4-minimal-out-of-order-core)
+**Status:** ⬜ planned · **Roadmap:** [phase 2](../roadmap.md#phase-2-minimal-out-of-order-core)
 
 For each of the 32 registers: is it waiting for an in-flight result, and if
 so, which tag will produce it? The [Dispatcher](decoder-dispatcher.md) uses it

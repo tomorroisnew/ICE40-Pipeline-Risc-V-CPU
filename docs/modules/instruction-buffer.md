@@ -38,7 +38,7 @@ wait for an acknowledgement). Rules for the dispatcher:
 
 ## Rework
 
-**Required before the dispatcher is built** ([roadmap step 2](../roadmap.md#step-2-front-end-ready-for-a-back-end)):
+**Required before the dispatcher is built** ([roadmap phase 1](../roadmap.md#phase-1-front-end)):
 
 - **In-order pops only.** It currently accepts `pop1` without `pop0` (taking
   the younger instruction first). Dispatch must be in order, because ROB tags

@@ -1,9 +1,9 @@
 # Execution units
 
-**Status:** ⬜ planned · **Roadmap:** SIU0 in [step 4](../roadmap.md#step-4-minimal-out-of-order-core),
-Branch Unit in [step 5](../roadmap.md#step-5-branch-unit-and-recovery), SIU1 in
-[step 7](../roadmap.md#step-7-two-wide-dispatch), Control Unit and M in
-[step 8](../roadmap.md#step-8-control-unit-traps-and-m-extension), FPU later
+**Status:** ⬜ planned · **Roadmap:** SIU0 in [phase 2](../roadmap.md#phase-2-minimal-out-of-order-core),
+Branch Unit in [phase 3](../roadmap.md#phase-3-branches), SIU1 in
+[phase 5](../roadmap.md#phase-5-two-wide), Control Unit and M in
+[phase 6](../roadmap.md#phase-6-system-instructions-and-m-extension), FPU later
 
 Each unit takes a micro-op with both operands ready from its
 [reservation station](reservation-stations.md), computes, and broadcasts a

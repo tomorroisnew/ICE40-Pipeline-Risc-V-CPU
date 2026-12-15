@@ -1,6 +1,6 @@
 # Load/Store Unit (LSU)
 
-**Status:** ⬜ planned · **Roadmap:** [step 6](../roadmap.md#step-6-load-store-unit-and-memory-mapper)
+**Status:** ⬜ planned · **Roadmap:** [phase 4](../roadmap.md#phase-4-loads-and-stores)
 
 Executes `lb lh lw lbu lhu` and `sb sh sw`. Memory is the one thing a wrong-path
 instruction could change that a flush can't undo, so the LSU follows one rule

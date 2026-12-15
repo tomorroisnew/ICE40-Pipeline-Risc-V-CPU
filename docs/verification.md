@@ -47,7 +47,7 @@ SECTIONS {
 }
 ```
 
-`start.S` (needs stores, so it works from roadmap step 6):
+`start.S` (needs stores, so it works from [phase 4](roadmap.md#phase-4-loads-and-stores) on):
 
 ```asm
     .section .text.start
@@ -85,7 +85,7 @@ riscv-none-elf-objdump -d prog.elf > prog.dis
 
 ## Commit trace
 
-Once the core runs programs ([roadmap step 4](roadmap.md#step-4-minimal-out-of-order-core)),
+Once the core runs programs ([roadmap phase 2](roadmap.md#phase-2-minimal-out-of-order-core)),
 the testbench prints one line per committed instruction. Suggested format
 (hex, 8 digits):
 
@@ -134,14 +134,14 @@ to the `TOHOST` register.
 The tests include `riscv_test.h` from the `env` submodule
 (`git clone --recursive`), which defines how a test starts and ends.
 
-- **Before the Control Unit exists** ([step 6](roadmap.md#step-6-load-store-unit-and-memory-mapper)):
+- **Before the Control Unit exists** ([phase 4](roadmap.md#phase-4-loads-and-stores)):
   the standard `env/p/riscv_test.h` sets up CSRs and enters the test with
   `mret`, which the core can't do yet. Make a copy and change it:
   - `RVTEST_CODE_BEGIN` only defines `_start`, with no CSR setup;
   - `RVTEST_PASS` stores 1 to `TOHOST`;
   - `RVTEST_FAIL` stores `(TESTNUM << 1) | 1` to `TOHOST` (`TESTNUM` is
     register `gp`).
-- **With the Control Unit** ([step 8](roadmap.md#step-8-control-unit-traps-and-m-extension)):
+- **With the Control Unit** ([phase 6](roadmap.md#phase-6-system-instructions-and-m-extension)):
   use the standard environment. It writes to CSRs this core doesn't have
   (`satp`, PMP registers, `medeleg`), and expects those writes to trap so it
   can skip them, so unknown CSRs must raise an illegal-instruction exception.
@@ -150,7 +150,7 @@ The tests include `riscv_test.h` from the `env` submodule
 
 Build each test with the same linker script as your programs, plus
 `-I riscv-tests/isa/macros/scalar -I <folder with riscv_test.h>`. The
-`fence_i` test needs `fence.i`, which arrives in step 8.
+`fence_i` test needs `fence.i`, which arrives in phase 6.
 
 [riscv-arch-test](https://github.com/riscv-non-isa/riscv-arch-test) is the
 official compliance suite: more thorough, and more setup.

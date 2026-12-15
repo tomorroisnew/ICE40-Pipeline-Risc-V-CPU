@@ -41,7 +41,7 @@ first, small structures (8-entry ROB, 2–4 entries per reservation station),
 
 **Recommended:** dispatch **1 instruction per cycle** first, to bring up the
 out-of-order machinery with the fewest special cases. Widen to 2 in
-[roadmap step 7](roadmap.md#step-7-two-wide-dispatch).
+[roadmap phase 5](roadmap.md#phase-5-two-wide).
 
 2-wide adds: a dependency check between the two instructions of a pair, two
 ROB allocations and Scoreboard updates per cycle, and the "entry 1 can't go"
@@ -60,7 +60,7 @@ benchmark shows commit is the bottleneck.
 ## D4. Instruction Buffer rework
 
 **Recommended:**
-- **Now, before the dispatcher** ([step 2](roadmap.md#step-2-front-end-ready-for-a-back-end)):
+- **Now, before the dispatcher** ([phase 1](roadmap.md#phase-1-front-end)):
   in-order pops only (none, `pop0`, `pop0 + pop1`).
 - **Later:** the circular buffer and a registered `stall`. They mainly matter
   for area and timing on an FPGA ([details](modules/instruction-buffer.md#rework)).

@@ -1,8 +1,8 @@
 # Memory system and Memory Mapper
 
 **Status:** ⬜ planned · **Roadmap:** simulation memory in
-[step 3](../roadmap.md#step-3-simulation-harness), Memory Mapper in
-[step 6](../roadmap.md#step-6-load-store-unit-and-memory-mapper)
+[phase 2](../roadmap.md#phase-2-minimal-out-of-order-core), Memory Mapper in
+[phase 4](../roadmap.md#phase-4-loads-and-stores)
 
 ## Memory ports
 

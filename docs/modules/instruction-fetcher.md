@@ -1,7 +1,7 @@
 # Instruction Fetcher
 
 **Status:** ✅ implemented · **Source:** [`src/core/InstructionFetcher.sv`](../../src/core/InstructionFetcher.sv)
-· **Test:** [`tb/core/tb_InstructionFetcher.sv`](../../tb/core/tb_InstructionFetcher.sv) (prints a trace, doesn't check it yet; [roadmap step 1](../roadmap.md#step-1-self-checking-front-end-tests))
+· **Test:** [`tb/core/tb_InstructionFetcher.sv`](../../tb/core/tb_InstructionFetcher.sv) (prints a trace, doesn't check it yet)
 
 Fetches **8 bytes (two instructions) per cycle** from a memory with a
 **one-cycle read delay**, which is how iCE40 block RAM and SPRAM behave. It

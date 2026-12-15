@@ -1,9 +1,9 @@
 # Reorder Buffer (ROB)
 
-**Status:** ⬜ planned · **Roadmap:** [step 4](../roadmap.md#step-4-minimal-out-of-order-core),
-branches in [step 5](../roadmap.md#step-5-branch-unit-and-recovery), stores in
-[step 6](../roadmap.md#step-6-load-store-unit-and-memory-mapper), traps in
-[step 8](../roadmap.md#step-8-control-unit-traps-and-m-extension)
+**Status:** ⬜ planned · **Roadmap:** [phase 2](../roadmap.md#phase-2-minimal-out-of-order-core),
+branches in [phase 3](../roadmap.md#phase-3-branches), stores in
+[phase 4](../roadmap.md#phase-4-loads-and-stores), traps in
+[phase 6](../roadmap.md#phase-6-system-instructions-and-m-extension)
 
 A circular buffer of in-flight instructions in program order. An instruction's
 index in it is its **tag**. Results wait here until the instruction is the

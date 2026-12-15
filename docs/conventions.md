@@ -104,9 +104,13 @@ field drive it with 0.
 | `redirect_pc` | 32 | Branch Unit only: the correct next PC |
 
 Rules:
-- **Every instruction produces exactly one CDB packet**, stores included (with
-  no value). Without it, the ROB never marks the instruction done and commit
-  stops.
+- **Every instruction sent to a unit produces exactly one CDB packet**, stores
+  included (with no value). Without it, the ROB never marks the instruction
+  done and commit stops.
+- **Instructions marked done at dispatch produce none:** `ecall`, `ebreak`,
+  `mret`, `fence`, `fence.i` and illegal instructions go to no unit
+  ([Dispatcher](modules/decoder-dispatcher.md#decode-table)). Their ROB entry
+  is written with `done = 1`, so they wait only for their turn to commit.
 - Each CDB port carries one packet per cycle. With more units than ports, an
   arbiter grants the ports and a unit that isn't granted keeps its result (see
   [execution units](modules/execution-units.md#sharing-the-cdb)).

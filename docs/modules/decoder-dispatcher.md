@@ -1,7 +1,7 @@
 # Decoder / Dispatcher
 
-**Status:** ⬜ planned · **Roadmap:** [step 4](../roadmap.md#step-4-minimal-out-of-order-core) (1-wide),
-[step 7](../roadmap.md#step-7-two-wide-dispatch) (2-wide)
+**Status:** ⬜ planned · **Roadmap:** [phase 2](../roadmap.md#phase-2-minimal-out-of-order-core) (1-wide),
+[phase 5](../roadmap.md#phase-5-two-wide) (2-wide)
 
 Takes instructions from the [Instruction Buffer](instruction-buffer.md), in
 program order, and sends them into the out-of-order back end. For each one it

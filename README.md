@@ -19,42 +19,55 @@ to an FPGA later.
 
 ## Status
 
-Front end
+Ordered as in the [roadmap](docs/roadmap.md), where each phase is explained.
+Every module also has its own self-checking testbench.
+
+**Phase 1. Front end**
 - [x] [Instruction Fetcher](docs/modules/instruction-fetcher.md)
 - [x] [Static Branch Predictor](docs/modules/branch-predictor.md)
-- [ ] [Instruction Buffer](docs/modules/instruction-buffer.md): works, but needs in-order pops before dispatch can be built
-- [x] [Register File](docs/modules/register-file.md) (1 write port)
-- [ ] [`FrontEnd` boundary](docs/conventions.md#front-end-and-back-end): wrapper module, predictions passed to the back end
+- [ ] [Instruction Buffer](docs/modules/instruction-buffer.md): in-order pops, carries predictions
+- [ ] [`FrontEnd`](docs/conventions.md#front-end-and-back-end): wrapper module, predictions passed to the back end
 
-Back end
-- [ ] [Decoder / Dispatcher](docs/modules/decoder-dispatcher.md)
+**Phase 2. Minimal out-of-order core** (1-wide, ALU only)
+- [ ] [Simulation memory](docs/modules/memory-system.md#simulation-memory-model): program loading, `TOHOST` and `CONSOLE`
+- [x] [Register File](docs/modules/register-file.md) (1 write port)
+- [ ] [Decoder](docs/modules/decoder-dispatcher.md#decode-table)
+- [ ] [Dispatcher](docs/modules/decoder-dispatcher.md) (1-wide)
 - [ ] [Scoreboard](docs/modules/scoreboard.md) (register rename table)
 - [ ] [Reorder Buffer](docs/modules/reorder-buffer.md)
 - [ ] [Reservation stations](docs/modules/reservation-stations.md)
-- [ ] Common Data Bus
-- [ ] [Execution units](docs/modules/execution-units.md)
-  - [ ] SIU0
-  - [ ] SIU1 (+ M extension)
-  - [ ] Branch Unit
-  - [ ] Control Unit (CSRs, traps)
-  - [ ] [LSU](docs/modules/load-store-unit.md)
+- [ ] [Common Data Bus](docs/conventions.md#cdb-packet) (1 port)
+- [ ] [SIU0](docs/modules/execution-units.md#siu0-and-siu1)
+- [ ] `BackEndOoO` and `CoreOoO` top level
 
-Memory
-- [ ] [Simulation memory and Memory Mapper](docs/modules/memory-system.md)
+**Phase 3. Branches**
+- [ ] [Branch Unit](docs/modules/execution-units.md#branch-unit), recovery at commit
 
-Verification
-- [x] Self-checking tests: Branch Predictor, Register File
-- [ ] Self-checking tests: Instruction Fetcher, Instruction Buffer
-- [ ] [Simulation harness](docs/verification.md): program loading, commit trace
-- [ ] Passes riscv-tests `rv32ui`, then `rv32um`
+**Phase 4. Loads and stores**
+- [ ] [LSU](docs/modules/load-store-unit.md)
+- [ ] [Memory Mapper](docs/modules/memory-system.md#memory-mapper)
 
-Later
+**Phase 5. Two-wide**
+- [ ] 2-wide dispatch
+- [ ] [SIU1](docs/modules/execution-units.md#siu0-and-siu1)
+- [ ] Second CDB port
+
+**Phase 6. System instructions and M extension**
+- [ ] [Control Unit](docs/modules/execution-units.md#control-unit): CSRs, traps
+- [ ] M extension (on SIU1)
+
+**Later**
+- [ ] 2-wide commit
+- [ ] `jal` prediction, dynamic branch predictor
+- [ ] Recovery at execute
+- [ ] Faster loads (store-to-load forwarding)
+- [ ] Interrupts
 - [ ] FPU (F extension)
 - [ ] Caches (not needed while programs run from on-chip memory)
-- [ ] FPGA bring-up
 - [ ] In-order back end behind the same front end, for comparison
+- [ ] FPGA bring-up
 
-**Next:** [roadmap step 1](docs/roadmap.md#step-1-self-checking-front-end-tests).
+**Next:** [Phase 1](docs/roadmap.md#phase-1-front-end): the Instruction Buffer rework and `FrontEnd`.
 
 ## Documentation
 
@@ -63,7 +76,7 @@ before building or changing a module:
 
 - [Overview](docs/overview.md): block diagram, pipeline stages, glossary
 - [Conventions](docs/conventions.md): front-end/back-end boundary, shared parameters, signal formats, flush and handshake rules
-- [Roadmap](docs/roadmap.md): build order, with a *done when* for each step
+- [Roadmap](docs/roadmap.md): the checklist above in build order, phase by phase, with a milestone for each
 - [Decisions](docs/decisions.md): what's decided and why, and what's still open
 - One page per module, in [`docs/modules/`](docs/README.md#module-pages)
 
