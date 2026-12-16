@@ -68,7 +68,7 @@ free list from the committed free list, and the busy table is cleared.
 
 | Group | Signals | Dir |
 |---|---|---|
-| Front end | `entry0_instruction`, `entry0_address`, `entry0_pred_taken`, `entry_count` | in |
+| Front end | `entry0` (`.instruction`, `.address`, `.pred_taken`), `entry_count` | in |
 | | `pop0` | out |
 | ROB | allocate: `rd` (0 = none), `pd`, `old_pd`, `done`, `flush`, `code`, `is_store` | out |
 | | `rob_full`, `alloc_idx` | in |

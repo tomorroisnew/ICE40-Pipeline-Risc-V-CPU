@@ -23,10 +23,10 @@ Yosys `synth_ice40` and nextpnr, with today's code:
 | Module | LUT4s | Block RAMs | Notes |
 |---|---:|---:|---|
 | `BranchPredictor` | 97 | 0 | Combinational |
-| `InstructionFetcher` (includes the predictor) | 399 | 0 | |
-| `InstructionBuffer` | 967 | 0 | Shifting queue; a circular buffer would be far smaller ([rework](frontend/instruction-buffer.md#rework)) |
+| `InstructionFetcher` (includes the predictor) | 400 | 0 | |
+| `InstructionBuffer` | 689 | 0 | Circular buffer, 4 × 65-bit entries; mostly multiplexers ([cost](frontend/instruction-buffer.md#cost)). The old shifting queue was 967. |
 | `RegisterFile` | 133 | 8 | 4 copies × 2 blocks |
-| `top` (front end + register file) | 1,556 logic cells (29%) | 8 (26%) | f<sub>max</sub> ≈ 23–26 MHz |
+| `top` (front end + register file) | 1,311 logic cells (25%) | 8 (26%) | f<sub>max</sub> ≈ 23–25 MHz |
 
 `top` (`src/core/top.sv`) is a utilization harness: it feeds the modules from a
 shift register driven by one input pin and XORs every output into one LED pin,
@@ -37,12 +37,13 @@ comparison into the fetcher's registers.
 
 ## Budgets
 
-- **one-width-prf:** ~3,300 – 5,600 logic cells and 8 block RAMs, so it should
+- **one-width-prf:** ~3,800 – 5,900 logic cells and 8 block RAMs, so it should
   fit if most blocks land in the lower half of their estimate
-  ([budget](backend/one-width-prf/README.md#budget)). That needs the circular
-  instruction buffer: the measured front end above is 1,550 cells, a circular
-  one about 550 – 750.
-- **two-width-ooo:** ~4,850 – 8,050 without an FPU, so it doesn't fit
+  ([budget](backend/one-width-prf/README.md#budget)). The measured front end
+  is about 1,050 cells; the circular buffer came out larger than the 550 – 750
+  first estimated for the whole front end, so the
+  [buffer's later steps](frontend/instruction-buffer.md#later) may be needed.
+- **two-width-ooo:** ~4,350 – 7,550 without an FPU, so it doesn't fit
   ([budget](backend/two-width-ooo/README.md#budget)).
 
 Wake-up and select logic is also slow on iCE40 LUTs, and the front end

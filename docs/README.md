@@ -31,7 +31,7 @@ these pages disagree, change one of them so they match again.
 |---|---|---|
 | Instruction Fetcher | ✅ | [frontend/instruction-fetcher.md](frontend/instruction-fetcher.md) |
 | Static Branch Predictor | ✅ | [frontend/branch-predictor.md](frontend/branch-predictor.md) |
-| Instruction Buffer | 🟡 | [frontend/instruction-buffer.md](frontend/instruction-buffer.md) |
+| Instruction Buffer | ✅ | [frontend/instruction-buffer.md](frontend/instruction-buffer.md) |
 | Decoder | ⬜ | [shared/decoder.md](shared/decoder.md) |
 | Functional units (ALU, MDU, BRU, LSU, CSR) | ⬜ | [shared/functional-units.md](shared/functional-units.md) |
 | Memory system and Memory Mapper | ⬜ | [shared/memory-system.md](shared/memory-system.md) |

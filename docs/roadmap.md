@@ -29,14 +29,13 @@ same, grouped into phases; the README is where they get ticked.
   testbench prints a trace but doesn't check it yet; add checks while working
   on this phase.
 - **Static Branch Predictor** ([page](frontend/branch-predictor.md)). Done.
-- **Instruction Buffer** ([page](frontend/instruction-buffer.md)): in-order
-  pops only (none, `pop0`, `pop0 + pop1`), and each entry carries its
-  prediction ([rework](frontend/instruction-buffer.md#rework)).
+- **Instruction Buffer** ([page](frontend/instruction-buffer.md)). Done: a
+  circular buffer with in-order pops and flush, whose entries
+  (`cpu_pkg::instruction_entry_t`) carry the fetcher's `pred_taken`.
+  Self-checking testbench.
 - **`FrontEnd`** ([boundary](conventions.md#front-end-and-back-end)): a module
   wrapping fetcher and buffer, with exactly the
-  [boundary signals](conventions.md#boundary-signals). The fetcher reports a
-  prediction for each slot: taken + target for a predicted-taken branch,
-  otherwise not taken + `address + 4`.
+  [boundary signals](conventions.md#boundary-signals).
 
 **Milestone:** fed from a memory model, `FrontEnd` delivers every instruction
 once, in order, with the right prediction, under random pops and redirects.
@@ -76,7 +75,7 @@ The CSR unit, traps, and the MDU
 
 ## Phase 6. Fit the UP5K
 
-The circular Instruction Buffer, FPGA memory and an FPGA top level
+A registered buffer `stall`, FPGA memory and an FPGA top level
 ([details](backend/one-width-prf/roadmap.md#phase-6-fit-the-up5k)).
 
 **Milestone:** the core places and routes on the UP5K, and the tests still

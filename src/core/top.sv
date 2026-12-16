@@ -28,7 +28,7 @@ module top (
 
     // --- Fetch -> Buffer
     wire [31:0] instructionAddress;
-    wire [31:0] instructionA, instructionB, addressA, addressB;
+    cpu_pkg::instruction_entry_t instructionA, instructionB;
     wire        instructionA_valid, instructionB_valid;
     wire        stall;
 
@@ -42,21 +42,16 @@ module top (
         .instructionAddress(instructionAddress),
         .instructionA(instructionA),
         .instructionB(instructionB),
-        .addressA(addressA),
-        .addressB(addressB),
         .instructionA_valid(instructionA_valid),
         .instructionB_valid(instructionB_valid)
     );
 
-    wire [31:0] entry0_instruction, entry0_address;
-    wire [31:0] entry1_instruction, entry1_address;
-    wire [3:0]  entry_count;
+    cpu_pkg::instruction_entry_t entry0, entry1;
+    wire [2:0]  count;
 
     InstructionBuffer u_ibuf (
         .instructionA(instructionA),
         .instructionB(instructionB),
-        .addressA(addressA),
-        .addressB(addressB),
         .instructionA_valid(instructionA_valid),
         .instructionB_valid(instructionB_valid),
         .pop0(pop0),
@@ -64,11 +59,9 @@ module top (
         .clk(clk),
         .rst(reset),
         .flush(branchTaken),
-        .entry0_instruction(entry0_instruction),
-        .entry0_address(entry0_address),
-        .entry1_instruction(entry1_instruction),
-        .entry1_address(entry1_address),
-        .entry_count(entry_count),
+        .entry0(entry0),
+        .entry1(entry1),
+        .count(count),
         .stall(stall)
     );
 
@@ -77,10 +70,10 @@ module top (
 
     RegisterFile u_rf (
         .clk(clk),
-        .srcA(entry0_instruction[19:15]),
-        .srcB(entry0_instruction[24:20]),
-        .srcC(entry1_instruction[19:15]),
-        .srcD(entry1_instruction[24:20]),
+        .srcA(entry0.instruction[19:15]),
+        .srcB(entry0.instruction[24:20]),
+        .srcC(entry1.instruction[19:15]),
+        .srcD(entry1.instruction[24:20]),
         .writeEnable(rfWriteEnable),
         .dest(rfDest),
         .writeData(rfWriteData),
@@ -92,8 +85,7 @@ module top (
 
     // --- Keep every output alive
     assign led = ^{instructionAddress,
-                   entry0_instruction, entry0_address,
-                   entry1_instruction, entry1_address, entry_count,
+                   entry0, entry1, count,
                    outputA, outputB, outputC, outputD};
 
 endmodule

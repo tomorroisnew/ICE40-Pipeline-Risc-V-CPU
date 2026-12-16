@@ -18,8 +18,8 @@ part of the [front end](../conventions.md#front-end-and-back-end).
 | `fetchedInstruction[63:0]` | in | Data for the address sent one cycle earlier. `[31:0]` is the word at the lower address, `[63:32]` the upper. |
 | `stall` | in | The buffer can't take a pair this cycle |
 | `branchTaken`, `branchTarget[31:0]` | in | Redirect from the back end (`redirect_valid`/`redirect_pc`: mispredict or trap). Wins over everything else. The source code comment says "from Branch Unit"; in the out-of-order back ends it comes from commit ([boundary](../conventions.md#boundary-signals)). |
-| `instructionA/B[31:0]`, `addressA/B[31:0]`, `instructionA/B_valid` | out | Up to 2 instructions, in program order |
-| `predA/B_taken`, `predA/B_next_pc[31:0]` | out | *Planned:* the prediction for each slot: taken + target for the predicted-taken branch, otherwise not taken + `address + 4` ([boundary](../conventions.md#front-end-and-back-end)) |
+| `instructionA`, `instructionB` | out | `cpu_pkg::instruction_entry_t`: up to 2 instructions in program order, each with its `address` and `pred_taken` |
+| `instructionA_valid`, `instructionB_valid` | out | Which slots are real |
 
 ## How it works
 
@@ -38,7 +38,10 @@ part of the [front end](../conventions.md#front-end-and-back-end).
    cycle (`predict_taken = take_branch && fetch_buf_valid && !stall`), `pc` is
    loaded with the target. The block already requested from the sequential
    path is then wrong-path, so it is dropped (`fetch_buf_valid <= 0`). Cost:
-   one bubble per predicted-taken branch.
+   one bubble per predicted-taken branch. The prediction is also reported, as
+   `pred_taken` on the slot that holds the branch: A if only the upper word
+   is valid or A is the branch (B is then skipped), otherwise B. So a taken
+   prediction is always on the last valid instruction of the pair.
 5. **Stall and replay.** While `stall` is high, `pc`, `delayed_pc` and
    `delayed_pc2` hold. On the **first** stall cycle the arriving block is saved
    in `savedInstruction`, and kept (not overwritten) until the stall ends.
@@ -68,9 +71,6 @@ fixing the fetcher; the tests in the repo don't check them yet.
 
 ## Limits
 
-- **Predictions aren't reported yet.** The fetcher acts on its prediction but
-  doesn't pass it on, so the back end can't check it without repeating the
-  rule ([boundary rules](../conventions.md#boundary-rules)).
 - **`jal` isn't predicted**, although its target is known at fetch. Every
   `jal` currently costs a redirect at commit
   ([predicting `jal`](branch-predictor.md#later)).
@@ -82,4 +82,5 @@ fixing the fetcher; the tests in the repo don't check them yet.
 
 - A self-checking testbench with a memory model: compare every handed-off
   `{address, instruction}` with the expected program order, with random
-  `stall` patterns, predicted-taken backward branches and redirects.
+  `stall` patterns, predicted-taken backward branches and redirects, and
+  check that `pred_taken` is set exactly on predicted-taken branches.

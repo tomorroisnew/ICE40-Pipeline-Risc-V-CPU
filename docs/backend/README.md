@@ -26,7 +26,7 @@ module and keep its [budget](one-width-prf/README.md#budget) in view.
 
 - Take instructions from the front end with the
   [pop contract](../conventions.md#handshakes), in program order.
-- Check each branch against `pred_next_pc` and redirect on a mismatch
+- Check each branch against the front end's prediction and redirect on a mismatch
   ([boundary rules](../conventions.md#boundary-rules)).
 - Take traps precisely ([control flow](../control-flow.md)).
 - Use the two memory ports and the shared

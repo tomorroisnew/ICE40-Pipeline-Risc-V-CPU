@@ -21,6 +21,7 @@ luck. So the core is checked at three levels:
   push/pop/flush patterns for thousands of cycles, and compare against a simple
   model written in the testbench (a *scoreboard*, in verification language,
   not to be confused with the CDC 6600 scoreboard, an old scheduling scheme).
+  [`tb_InstructionBuffer.sv`](../tb/core/tb_InstructionBuffer.sv) is an example.
 - Each module page lists its **Tests to have**.
 
 Verilator is much faster than Icarus for long programs, but on Windows it needs

@@ -90,7 +90,7 @@ issue queue, ...).
 | Term | Meaning here |
 |---|---|
 | **Front end / back end** | Fetch and prediction / everything after the buffer |
-| **Prediction** | `pred_taken` and `pred_next_pc`: what the front end assumed about the instruction's next PC. Travels with it. |
+| **Prediction** | `pred_taken` (later also `pred_next_pc`): what the front end assumed about the instruction's next PC. Travels with it in its `instruction_entry_t`. |
 | **Dispatch** | Moving an instruction from the buffer into the back end |
 | **Issue** | Sending an instruction with its operands to a unit |
 | **Commit** (retire) | Making an instruction's effect permanent, in program order |

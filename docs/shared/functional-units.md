@@ -59,11 +59,13 @@ must say when it is busy.
 | Writes `rd` | no | `pc + 4` | `pc + 4` |
 
 - Real next PC = taken ? target : `pc + 4`.
-- `mispredict = (real next PC ≠ pred_next_pc)`, where `pred_next_pc` came
-  from the front end with the instruction
-  ([boundary rules](../conventions.md#boundary-rules)). Until `jal`/`jalr`
-  are predicted, their `pred_next_pc` is `pc + 4`, so they always count as
-  mispredicted ([predicting `jal`](../frontend/branch-predictor.md#later)).
+- `mispredict = (real next PC ≠ predicted next PC)`. The predicted next PC
+  is `pred_taken ? pc + imm : pc + 4`, from the `pred_taken` that came from
+  the front end with the instruction
+  ([boundary rules](../conventions.md#boundary-rules)); once `jalr` is
+  predicted it comes as `pred_next_pc` instead. Until `jal`/`jalr` are
+  predicted, their `pred_taken` is 0, so they always count as mispredicted
+  ([predicting `jal`](../frontend/branch-predictor.md#later)).
 - If a taken target isn't 4-byte aligned (`target[1:0] ≠ 0`), raise an
   exception with cause 0 (instruction address misaligned) instead.
 - The unit never needs to know how the front end predicts

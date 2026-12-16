@@ -9,13 +9,13 @@ each with its prediction. It knows nothing about the back end
 |---|---|---|
 | Instruction Fetcher | ✅ | [instruction-fetcher.md](instruction-fetcher.md) |
 | Static Branch Predictor | ✅ | [branch-predictor.md](branch-predictor.md) |
-| Instruction Buffer | 🟡 needs rework | [instruction-buffer.md](instruction-buffer.md) |
+| Instruction Buffer | ✅ | [instruction-buffer.md](instruction-buffer.md) |
 | `FrontEnd` wrapper | ⬜ | [boundary signals](../conventions.md#boundary-signals) |
 
-What's left is [roadmap phase 1](../roadmap.md#phase-1-front-end): in-order
-pops, predictions carried with each entry, and the `FrontEnd` wrapper. The
-circular buffer comes with the one-width-prf
-[FPGA phase](../backend/one-width-prf/roadmap.md#phase-6-fit-the-up5k).
+Each instruction travels as a `cpu_pkg::instruction_entry_t` (instruction,
+address, `pred_taken`) from the fetcher through the buffer to the back end.
+What's left of [roadmap phase 1](../roadmap.md#phase-1-front-end) is the
+`FrontEnd` wrapper and a self-checking fetcher testbench.
 
 The front end hands over **two** instructions per cycle. A 1-wide back end
 takes only `entry0`; the extra one costs little and keeps the front end the

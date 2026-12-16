@@ -73,8 +73,8 @@ and continues.
 
 ## Phase 6. Fit the UP5K
 
-- **Circular Instruction Buffer** and registered `stall`
-  ([rework](../../frontend/instruction-buffer.md#rework)).
+- **Registered `stall`** in the Instruction Buffer, and smaller entries if
+  space is short ([later](../../frontend/instruction-buffer.md#later)).
 - **FPGA memory:** instruction and data memories behind the same two ports
   ([memory on the UP5K](../../fpga.md#memory-on-the-up5k)).
 - **FPGA top level:** pins (`pins.pcf`), clock, reset, an output (LED or UART)

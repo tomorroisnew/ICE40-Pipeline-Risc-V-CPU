@@ -23,7 +23,7 @@ Every module also has its own self-checking testbench.
 **Phase 1. Front end**
 - [x] [Instruction Fetcher](docs/frontend/instruction-fetcher.md)
 - [x] [Static Branch Predictor](docs/frontend/branch-predictor.md)
-- [ ] [Instruction Buffer](docs/frontend/instruction-buffer.md): in-order pops, carries predictions
+- [x] [Instruction Buffer](docs/frontend/instruction-buffer.md): circular, in-order pops, carries predictions
 - [ ] [`FrontEnd`](docs/conventions.md#front-end-and-back-end): wrapper module, predictions passed to the back end
 
 **Phase 2. Minimal core** (one-width-prf, ALU only)
@@ -52,7 +52,7 @@ Every module also has its own self-checking testbench.
 - [ ] [MDU](docs/backend/one-width-prf/execute.md#mdu) (multiply / divide)
 
 **Phase 6. Fit the UP5K**
-- [ ] Circular [Instruction Buffer](docs/frontend/instruction-buffer.md#rework)
+- [ ] Registered [Instruction Buffer](docs/frontend/instruction-buffer.md#later) `stall`
 - [ ] FPGA memory ([memory on the UP5K](docs/fpga.md#memory-on-the-up5k))
 - [ ] FPGA top level: pins, clock, reset, LED/UART
 
@@ -65,7 +65,7 @@ Every module also has its own self-checking testbench.
 - [ ] [in-order](docs/backend/in-order/README.md) back end
 - [ ] [two-width-ooo](docs/backend/two-width-ooo/README.md) back end
 
-**Next:** [Phase 1](docs/roadmap.md#phase-1-front-end): the Instruction Buffer rework and `FrontEnd`.
+**Next:** [Phase 1](docs/roadmap.md#phase-1-front-end): the `FrontEnd` wrapper.
 
 ## Documentation
 

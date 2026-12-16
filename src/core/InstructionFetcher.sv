@@ -14,11 +14,10 @@ module InstructionFetcher(
     // Data to I-Cache
     output logic [31:0] instructionAddress,
 
-    // Data to Instruction Buffer
-    output logic [31:0] instructionA,
-    output logic [31:0] instructionB,
-    output logic [31:0] addressA,
-    output logic [31:0] addressB,
+    // Data to Instruction Buffer. Each entry carries the instruction, its
+    // address and the prediction made for it (pred_taken).
+    output cpu_pkg::instruction_entry_t instructionA,
+    output cpu_pkg::instruction_entry_t instructionB,
     output logic        instructionA_valid,
     output logic        instructionB_valid
 );
@@ -108,10 +107,8 @@ module InstructionFetcher(
     // Memory Alignment logic
     always_comb begin
         // Default values to prevent latches
-        instructionA       = 32'h0;
-        instructionB       = 32'h0;
-        addressA           = 32'h0;
-        addressB           = 32'h0;
+        instructionA       = '0;
+        instructionB       = '0;
         instructionA_valid = 1'b0;
         instructionB_valid = 1'b0;
 
@@ -120,17 +117,21 @@ module InstructionFetcher(
             if (delayed_pc2) begin
                 instructionA_valid = 1;
                 instructionB_valid = 0;
-                instructionA       = delayed_stall ? savedInstruction[63:32] : fetchedInstruction[63:32];
-                instructionB       = 32'h0;
-                addressA           = delayed_pc;
-                addressB           = 32'h0;
+                instructionA.instruction = delayed_stall ? savedInstruction[63:32] : fetchedInstruction[63:32];
+                instructionA.address     = delayed_pc;
+                // Only the upper word is here, so any prediction is A's.
+                instructionA.pred_taken  = take_branch;
             end else begin
                 instructionA_valid = 1;
                 instructionB_valid = 1 & !instrBSkipped;
-                instructionA       = delayed_stall ? savedInstruction[31:0]  : fetchedInstruction[31:0];
-                instructionB       = delayed_stall ? savedInstruction[63:32] : fetchedInstruction[63:32];
-                addressA           = delayed_pc;
-                addressB           = delayed_pc + 32'd4;
+                instructionA.instruction = delayed_stall ? savedInstruction[31:0]  : fetchedInstruction[31:0];
+                instructionA.address     = delayed_pc;
+                instructionB.instruction = delayed_stall ? savedInstruction[63:32] : fetchedInstruction[63:32];
+                instructionB.address     = delayed_pc + 32'd4;
+                // A taken branch in A skips B (instrBSkipped); otherwise any
+                // taken prediction belongs to B.
+                instructionA.pred_taken  = take_branch &&  instrBSkipped;
+                instructionB.pred_taken  = take_branch && !instrBSkipped;
             end
         end
     end

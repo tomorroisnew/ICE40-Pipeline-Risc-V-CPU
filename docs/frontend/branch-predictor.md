@@ -29,7 +29,7 @@
 
 ## Checking predictions later
 
-The fetcher passes each instruction's prediction (`pred_taken`,
+The fetcher passes each instruction's prediction (`pred_taken`, and later
 `pred_next_pc`) to the buffer, and from there to the back end
 ([boundary rules](../conventions.md#boundary-rules)). The
 [BRU](../shared/functional-units.md#bru-branches-and-jumps) compares it with the real

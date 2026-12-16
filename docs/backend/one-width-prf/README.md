@@ -147,7 +147,7 @@ Rough estimates (±50%) in iCE40 logic cells, each a LUT4 plus a flip-flop:
 
 | Block | Logic cells |
 |---|---:|
-| Front end, with a circular buffer ([rework](../../frontend/instruction-buffer.md#rework)) | 550 – 750 |
+| Front end (measured: fetcher + circular [buffer](../../frontend/instruction-buffer.md#cost)) | ~1,050 |
 | Decoder | 100 – 200 |
 | Rename: RAT (3 read ports), committed RAT, free lists, busy table | 500 – 800 |
 | ROB (8 × 24 bits, metadata only) | 250 – 400 |
@@ -162,7 +162,7 @@ Rough estimates (±50%) in iCE40 logic cells, each a LUT4 plus a flip-flop:
 | LSU with a 4-entry queue | 400 – 700 |
 | Result bus, commit and flush control | 150 – 300 |
 | Memory Mapper and MMIO | 50 – 150 |
-| **Total** | **~3,300 – 5,600** (the UP5K has 5,280), plus 8 block RAMs |
+| **Total** | **~3,800 – 5,900** (the UP5K has 5,280), plus 8 block RAMs |
 
 It should fit if most blocks land in the lower half of their estimates. Run
 `make synth MODULE=<module>` on each module as you build it and compare with

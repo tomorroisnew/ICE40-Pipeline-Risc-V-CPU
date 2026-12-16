@@ -57,24 +57,27 @@ These are the **only** signals between the two halves:
 | Signal | Direction | Meaning |
 |---|---|---|
 | Fetch memory port | front end ↔ memory | `instructionAddress` / `fetchedInstruction` ([memory ports](shared/memory-system.md#memory-ports)) |
-| `entry0_*`, `entry1_*`: `instruction`, `address`, `pred_taken`, `pred_next_pc` | front end → back end | The two oldest instructions, with the front end's prediction for each |
-| `entry_count` | front end → back end | How many of them are valid |
+| `entry0`, `entry1`: `cpu_pkg::instruction_entry_t` (`instruction`, `address`, `pred_taken`) | front end → back end | The two oldest instructions, with the front end's prediction for each |
+| `entry_count` | front end → back end | How many of them are valid (the buffer's `count`) |
 | `pop0`, `pop1` | back end → front end | The [pop contract](#handshakes) |
 | `redirect_valid`, `redirect_pc` | back end → front end | Restart fetch at `redirect_pc` and empty the buffer |
 | Data memory port | back end ↔ memory | Loads and stores |
 
 Inside `FrontEnd`, `redirect_valid` drives both the fetcher's `branchTaken`
 and the buffer's `flush`, and `redirect_pc` drives `branchTarget`. A 1-wide
-back end only ever uses `entry0_*` and `pop0`.
+back end only ever uses `entry0` and `pop0`.
 
 ### Boundary rules
 
 - **The front end knows nothing about the back end:** no tags, ROB, registers
   or units. The back end knows nothing about how fetching works.
-- **Predictions travel with the instruction.** The back end checks
-  `real next PC == pred_next_pc` and never repeats the predictor's rule, so
-  the predictor can change without touching any back end. `pred_next_pc` is
-  `address + 4` for anything not predicted taken.
+- **Predictions travel with the instruction.** The back end compares the
+  real next PC with the predicted one and never repeats the predictor's rule,
+  so the predictor can change without touching any back end. Today the
+  prediction is `pred_taken` alone: the predicted next PC is
+  `pred_taken ? address + imm : address + 4`, because every predicted target
+  is `pc + imm`. Once `jalr` is predicted, `pred_next_pc` joins
+  `instruction_entry_t`.
 - **The back end decides when to redirect** (at retirement in the out-of-order
   back ends, at execute in an in-order one). The port is the same.
 - **`redirect_valid` beats everything else in the same cycle.** The pair the
@@ -90,8 +93,8 @@ back end only ever uses `entry0_*` and `pop0`.
 - **Instruction Buffer pops:** `pop0`/`pop1` mean "the back end took this
   entry *this* cycle". It raises them only for entries it actually took, and
   expects them gone in the next cycle. It never pops more than `entry_count`
-  entries, and (after the [buffer rework](frontend/instruction-buffer.md#rework)) never
-  `pop1` without `pop0`.
+  entries, and never `pop1` without `pop0`: pops are in program order, and the
+  buffer relies on it ([pop contract](frontend/instruction-buffer.md#pop-contract)).
 - **Queues between units** use `valid` from the sender and `ready` (or
   `full`) from the receiver. A transfer happens on a rising edge where both
   are true.
@@ -102,22 +105,35 @@ back end only ever uses `entry0_*` and `pop0`.
 
 ## Packages
 
-Put each back end's parameters and data formats in a package, so its modules
-use the same definitions: a shared `cpu_pkg` (unit classes, ops, exception
-codes) plus one per back end (e.g. `prf_pkg`). Modules then
-`import prf_pkg::*;`.
+Put shared types and parameters in a package, so every module uses the same
+definitions: [`cpu_pkg`](../src/core/cpu_pkg.sv) for what the whole core shares
+(today `instruction_entry_t`, the buffer entry; later unit classes, ops,
+exception codes) plus one per back end (e.g. `prf_pkg`).
 
-Icarus Verilog (`-g2012`, which the Makefile uses) supports packages and packed
-structs, but a package must be compiled **before** the modules that import it.
-The Makefile collects sources with `$(wildcard ...)`, whose order isn't
-guaranteed, so list packages first:
+A package must be compiled **before** the modules that use it. The Makefile
+collects sources with `$(wildcard ...)`, which sorts them by name, so it lists
+packages first; add new packages to `PKG_FILES`:
 
 ```make
-PKG_FILES = $(SRC_DIR)/cpu_pkg.sv $(SRC_DIR)/prf_pkg.sv
-SRC_FILES = $(PKG_FILES) $(filter-out $(SRC_DIR)/top.sv $(PKG_FILES),$(wildcard $(SRC_DIR)/*.sv))
+PKG_FILES  = $(SRC_DIR)/cpu_pkg.sv
+SRC_FILES  = $(PKG_FILES) $(filter-out $(SRC_DIR)/top.sv $(PKG_FILES),$(wildcard $(SRC_DIR)/*.sv))
 ```
 
-The `pnr` target builds its own file list, so give it the same order.
+The `pnr` target builds its own file list in the same order.
+
+Yosys 0.71 limits how packages and structs can be used. Icarus and Verilator
+accept all of these; Yosys is the one to satisfy:
+
+- **Write package types in full** (`cpu_pkg::instruction_entry_t`). Yosys
+  can't import a type, neither `import cpu_pkg::*;` nor
+  `import cpu_pkg::instruction_entry_t;`, at file scope or in the module
+  header. Testbenches aren't synthesized, so they can use `import`.
+- **No unpacked arrays of a struct type.** Yosys silently shrinks each element
+  to 1 bit. Declare the storage as plain vectors sized from a signal of that
+  type, e.g. `logic [$bits(instructionA)-1:0] slots [4]` (Yosys doesn't accept
+  `$bits` of a type), and assign structs to and from it.
+- **Check the flip-flop count** after `make synth` on any module with structs.
+  These problems don't show up in simulation.
 
 ## Coding rules
 

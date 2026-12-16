@@ -1,142 +1,89 @@
+// Types from cpu_pkg are written in full (cpu_pkg::instruction_entry_t):
+// Yosys cannot import a type from a package, by name or with ::*.
 module InstructionBuffer(
-    // Input from Instruction Fetcher
-    input logic [31:0] instructionA,
-    input logic [31:0] instructionB,
-    input logic [31:0] addressA,
-    input logic [31:0] addressB,
-    input logic        instructionA_valid,
-    input logic        instructionB_valid,
+    // Global signals
+    input logic clk, rst,
 
-    // Input from dispatcher
-    input logic pop0, pop1,
+    // From InstructionFetcher
+    // input logic [31:0] instructionA,
+    // input logic [31:0] instructionB,
+    // input logic [31:0] addressA,
+    // input logic [31:0] addressB,
+    // input logic        instructionA_valid,
+    // input logic        instructionB_valid,
+    input cpu_pkg::instruction_entry_t instructionA, instructionB,
+    input logic               instructionA_valid, instructionB_valid,
+
+    // To InstructionFetcher
+    output logic        stall,
 
 
-    // Signals
-    input logic clk,
-    input logic rst,
-    input logic flush,
+    // From backend (fetching an entry)
+    input logic         pop0, pop1,
+    input logic         flush,
 
-    // 2 Read Ports to Decoder/Dispatcher
-    output logic [31:0] entry0_instruction,
-    output logic [31:0] entry0_address,
-    output logic [31:0] entry1_instruction,
-    output logic [31:0] entry1_address,
-    output logic [3:0]  entry_count,
-
-    // Signal to instruction Fetcher
-    output logic stall
+    // To Backend
+    output cpu_pkg::instruction_entry_t entry0, entry1,
+    output logic [2:0] count
 );
 
-    logic [63:0] instructionBuffer [3:0];
-    logic [3:0] count;
-    integer i;
+    // Plain vectors, sized from the struct: Yosys shrinks every element of an
+    // unpacked array of a struct type to 1 bit (simulation is unaffected).
+    logic [$bits(instructionA)-1:0] kwewe [4];
+    
+    logic [1:0] head, tail;
+    // For wrapping bullshits
+    wire [1:0] head1 = head + 2'd1;
+    wire [1:0] tail1 = tail + 2'd1;
+    // logic       count;
 
-    // Output bottom 2 to dispatcher
-    assign entry0_instruction = instructionBuffer[0][31:0];
-    assign entry0_address     = instructionBuffer[0][63:32];
-    assign entry1_instruction = instructionBuffer[1][31:0];
-    assign entry1_address     = instructionBuffer[1][63:32];
-    assign entry_count        = count;
+    always_comb begin
+        stall = (count - pop0 - pop1) > 2;
+    end
 
-    // Stall logic
-    // Stall when there is no room for a full fetch pair after this cycle's pops.
-    // Must NOT depend on instructionA_valid/instructionB_valid: the fetcher gates
-    // those with stall, so that would form a combinational loop.
-    // Written as a + b > c + d (no subtraction) so it can't underflow.
-    assign stall = ({1'b0, count} + 5'd2) > (5'd4 + pop0 + pop1);
-
-    always_ff @( posedge clk ) begin
+    // Add/pop data to the queue
+    always_ff @( posedge clk ) begin 
         if (rst || flush) begin
-            count <= 0;
-            for (i = 0; i < 4; i++) begin
-                instructionBuffer[i] <= '0;
-            end
+            head <= '0;
+            tail <= '0;
+            count <= '0;
         end else begin
-            if (pop0 && pop1) begin
-                for (i = 0; i < 2; i++) begin
-                    instructionBuffer[i] <= instructionBuffer[i+2];
-                end
-                instructionBuffer[2] <= '0;
-                instructionBuffer[3] <= '0;
 
-                if (instructionA_valid && instructionB_valid) begin
-                    instructionBuffer[count - 2][31:0]  <= instructionA;
-                    instructionBuffer[count - 2][63:32] <= addressA;
-
-                    instructionBuffer[count - 1][31:0]      <= instructionB;
-                    instructionBuffer[count - 1][63:32]     <= addressB;
-
-                    count <= count; // What is popped just got refilled
-                end else if (instructionA_valid) begin
-                    instructionBuffer[count - 2][31:0]  <= instructionA;
-                    instructionBuffer[count - 2][63:32] <= addressA;
-                    count <= count - 1;
-                end else begin
-                    count <= count - 2;
-                end
+            // Popping logic
+            if (pop1) begin
+                // Popping 2 of the oldest entry
+                head <= head + 2;
             end else if (pop0) begin
-                for (i = 0; i < 3; i++) begin
-                    instructionBuffer[i] <= instructionBuffer[i+1];
+                // Only one popped, the oldest in the queue
+                head <= head + 1;
+            end
+
+            count <= count - pop0 - pop1; // Will be overriden by the count assign inside the push logic
+                                          // If theres any
+
+            // Pushing logic
+            // Push 2
+            if (instructionA_valid && instructionB_valid) begin
+                if ((count - pop0 - pop1) <= 2) begin
+                    kwewe[tail] <= instructionA;
+                    kwewe[tail1] <= instructionB;
+                    tail <= tail + 2;
+                    count <= count - pop0 - pop1 + 2;
                 end
-                instructionBuffer[3] <= '0;
-
-                if (instructionA_valid && instructionB_valid) begin
-                    instructionBuffer[count - 1][31:0]  <= instructionA;
-                    instructionBuffer[count - 1][63:32] <= addressA;
-
-                    // Append the other instruction in the top
-                    instructionBuffer[count][31:0]      <= instructionB;
-                    instructionBuffer[count][63:32]     <= addressB;
-
-                    count <= count + 1;
-                end else if(instructionA_valid) begin
-                    instructionBuffer[count - 1][31:0]  <= instructionA;
-                    instructionBuffer[count - 1][63:32] <= addressA;
-                    count <= count;
-                end else begin
-                    count <= count - 1;
-                end
-            end else if (pop1) begin
-                for (i = 1; i < 3; i++) begin
-                    instructionBuffer[i] <= instructionBuffer[i+1];
-                end
-                instructionBuffer[3] <= '0;
-
-                if (instructionA_valid && instructionB_valid) begin
-                    instructionBuffer[count - 1][31:0]  <= instructionA;
-                    instructionBuffer[count - 1][63:32] <= addressA;
-
-                    // Append the other instruction in the top
-                    instructionBuffer[count][31:0]      <= instructionB;
-                    instructionBuffer[count][63:32]     <= addressB;
-
-                    count <= count + 1;
-                end else if(instructionA_valid) begin
-                    instructionBuffer[count - 1][31:0]  <= instructionA;
-                    instructionBuffer[count - 1][63:32] <= addressA;
-                    count <= count;
-                end else begin
-                    count <= count - 1;
-                end
-            end else begin
-                if (instructionA_valid && instructionB_valid) begin
-                    // Append on top
-                    instructionBuffer[count][31:0]  <= instructionA;
-                    instructionBuffer[count][63:32] <= addressA;
-
-                    instructionBuffer[count + 1][31:0]      <= instructionB;
-                    instructionBuffer[count + 1][63:32]     <= addressB;
-
-                    count <= count + 2;
-                end else if (instructionA_valid) begin
-                    instructionBuffer[count][31:0]  <= instructionA;
-                    instructionBuffer[count][63:32] <= addressA;
-                    count <= count + 1;
-                end else begin
-                    count <= count;
+            end else if (instructionA_valid && !instructionB_valid) begin
+                if ((count - pop0 - pop1) <= 3) begin
+                    kwewe[tail] <= instructionA;
+                    tail <= tail + 1;
+                    count <= count - pop0 - pop1 + 1;
                 end
             end
         end
+    end
+
+    // Always just expose the oldest two instructions in the queue
+    always_comb begin
+        entry0 = kwewe[head];
+        entry1 = kwewe[head1];
     end
 
 endmodule

@@ -10,12 +10,10 @@ module tb_InstructionFetcher;
 
     // DUT Outputs
     wire [31:0] instructionAddress;
-    wire [31:0] instructionA;
-    wire [31:0] instructionB;
+    cpu_pkg::instruction_entry_t instructionA;
+    cpu_pkg::instruction_entry_t instructionB;
     wire        instructionA_valid;
     wire        instructionB_valid;
-    wire [31:0] addressA;
-    wire [31:0] addressB;
 
     // Instantiate the DUT
     InstructionFetcher dut (
@@ -29,9 +27,7 @@ module tb_InstructionFetcher;
         .instructionA(instructionA),
         .instructionB(instructionB),
         .instructionA_valid(instructionA_valid),
-        .instructionB_valid(instructionB_valid),
-        .addressA(addressA),
-        .addressB(addressB)
+        .instructionB_valid(instructionB_valid)
     );
 
     // Clock generation
@@ -80,7 +76,7 @@ module tb_InstructionFetcher;
 
         $display("Starting Testbench for InstructionFetcher");
         $monitor("Time: %0t, PC_Addr: %h, Instr_Addr: %h, Fetched: %h, Stall: %b, Reset: %b, BrTaken: %b, InstrA: %h (%b), InstrB: %h (%b)",
-                 $time, dut.pc, instructionAddress, fetchedInstruction, stall, reset, branchTaken, instructionA, instructionA_valid, instructionB, instructionB_valid);
+                 $time, dut.pc, instructionAddress, fetchedInstruction, stall, reset, branchTaken, instructionA.instruction, instructionA_valid, instructionB.instruction, instructionB_valid);
 
         // 1. Reset sequence
         #10;
@@ -188,14 +184,14 @@ module tb_InstructionFetcher;
             // Rule: Data is only consumed if Valid is HIGH and Stall is LOW
             if (!stall) begin
                 if (instructionA_valid) begin
-                    consumed_history[write_ptr] <= instructionA;
-                    $display("Time: %0t | [BUFFER] Consumed A: %h PC: %h (Total: %0d)", $time, instructionA, addressA, write_ptr + 1);
+                    consumed_history[write_ptr] <= instructionA.instruction;
+                    $display("Time: %0t | [BUFFER] Consumed A: %h PC: %h pred_taken: %b (Total: %0d)", $time, instructionA.instruction, instructionA.address, instructionA.pred_taken, write_ptr + 1);
                     write_ptr <= write_ptr + 1;
                     
                     // If A and B are both valid, consume B too (Double Push)
                     if (instructionB_valid) begin
-                        consumed_history[write_ptr + 1] <= instructionB;
-                        $display("Time: %0t | [BUFFER] Consumed B: %h PC: %h (Total: %0d)", $time, instructionB, addressB, write_ptr + 2);
+                        consumed_history[write_ptr + 1] <= instructionB.instruction;
+                        $display("Time: %0t | [BUFFER] Consumed B: %h PC: %h pred_taken: %b (Total: %0d)", $time, instructionB.instruction, instructionB.address, instructionB.pred_taken, write_ptr + 2);
                         write_ptr <= write_ptr + 2;
                     end
                 end

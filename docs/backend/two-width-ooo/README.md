@@ -82,13 +82,13 @@ reservation station, 2 CDB ports):
 
 | Block | LUT4 estimate |
 |---|---:|
-| Front end (measured) | 1,550 |
+| Front end (measured) | 1,050 |
 | Decoder, Dispatcher + RAT | 400 – 800 |
 | ROB (8 entries, with operand lookup) | 600 – 1,200 |
 | Reservation stations (all) | 1,000 – 2,000 |
 | SIU0 + SIU1 (mul via DSP, iterative div) | 600 – 1,000 |
 | Branch Unit + LSU + Control Unit/CSRs | 700 – 1,500 |
-| **Total without FPU** | **~4,850 – 8,050** (the UP5K has 5,280) |
+| **Total without FPU** | **~4,350 – 7,550** (the UP5K has 5,280) |
 | FPU (single precision, add/mul only) | 2,000 – 4,000+ |
 
 Without the FPU it is **at or over the UP5K's limit**; with it, it doesn't
