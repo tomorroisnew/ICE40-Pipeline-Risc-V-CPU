@@ -13,7 +13,7 @@ with everything it affects.
   `make synth MODULE=X` uses `X` as the top module, and `make test MODULE=X`
   compiles `tb/core/tb_X.sv`.
 - **Module names are unique across back ends.** The Makefile compiles every
-  file in `src/core/` together, so two back ends can't both have a
+  file in `src/core/` and `src/core/backend/*/` together, so two back ends can't both have a
   `ReorderBuffer`. Prefix back-end-specific modules with their back end:
   `PrfReorderBuffer`, `PrfIssueQueue` for one-width-prf. Front-end and shared
   modules have no prefix.
@@ -27,12 +27,13 @@ with everything it affects.
 ## Clock and reset
 
 - **One clock, `clk`.** All state changes on the rising edge. The exception is
-  a register file built like the existing
-  [Register File](backend/two-width-ooo/register-file.md), which reads on the
+  a block-RAM read: the existing
+  [Register File](backend/two-width-ooo/register-file.md) and the
+  [PRF](backend/one-width-prf/physical-register-file.md#read-edge) read on the
   falling edge.
 - **Reset is synchronous and active-high:** `if (rst) ...` inside
-  `always_ff @(posedge clk)`. The fetcher's input is named `reset` and the
-  buffer's `rst`. Use `rst` in new modules.
+  `always_ff @(posedge clk)`, with the input named `rst`. Memories meant for
+  block RAM have no reset.
 - **After reset:** the fetcher starts at PC `0x0000_0000`, and every queue is
   empty.
 
@@ -116,10 +117,14 @@ packages first; add new packages to `PKG_FILES`:
 
 ```make
 PKG_FILES  = $(SRC_DIR)/cpu_pkg.sv
-SRC_FILES  = $(PKG_FILES) $(filter-out $(SRC_DIR)/top.sv $(PKG_FILES),$(wildcard $(SRC_DIR)/*.sv))
+BACKEND_FILES = $(wildcard $(SRC_DIR)/backend/*/*.sv)
+SRC_FILES  = $(PKG_FILES) $(filter-out $(SRC_DIR)/top.sv $(PKG_FILES),$(wildcard $(SRC_DIR)/*.sv)) $(BACKEND_FILES)
 ```
 
-The `pnr` target builds its own file list in the same order.
+Back-end modules live in `src/core/backend/<back end>/` (e.g.
+`one-width-prf/Prf.sv`) and are picked up by `BACKEND_FILES`; their
+testbenches stay in `tb/core/`. The `pnr` target builds its own file list in
+the same order.
 
 Yosys 0.71 limits how packages and structs can be used. Icarus and Verilator
 accept all of these; Yosys is the one to satisfy:

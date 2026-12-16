@@ -30,7 +30,7 @@ Every module also has its own self-checking testbench.
 - [ ] [Simulation memory](docs/shared/memory-system.md#simulation-memory-model): program loading, `TOHOST` and `CONSOLE`
 - [ ] [Decoder](docs/shared/decoder.md)
 - [ ] [Rename](docs/backend/one-width-prf/rename.md): RAT, committed RAT, free list, busy table
-- [ ] [Physical register file](docs/backend/one-width-prf/physical-register-file.md)
+- [x] [Physical register file](docs/backend/one-width-prf/physical-register-file.md): 2 read ports, 4 block RAMs
 - [ ] [Reorder buffer](docs/backend/one-width-prf/reorder-buffer.md)
 - [ ] [Issue queue](docs/backend/one-width-prf/issue-queue.md)
 - [ ] [Payload RAM](docs/backend/one-width-prf/payload-ram.md)
@@ -131,7 +131,8 @@ simulation, and opens the waveform in GTKWave.
 | `make clean` | Delete `build/`, `synthesis/` and `*.vcd` |
 
 `MODULE` defaults to `RegisterFile`. Modules with a testbench:
-`BranchPredictor`, `InstructionFetcher`, `InstructionBuffer`, `RegisterFile`.
+`BranchPredictor`, `InstructionFetcher`, `InstructionBuffer`, `RegisterFile`,
+`Prf`.
 
 ## Project layout
 
@@ -145,6 +146,7 @@ simulation, and opens the waveform in GTKWave.
 ├── scripts/           toolchain install scripts
 ├── src/
 │   ├── core/          CPU RTL, one module per file (synthesizable)
+│   │   ├── backend/   one folder per back end (e.g. one-width-prf/)
 │   │   └── top.sv     FPGA utilization harness, not part of the CPU
 │   └── tests/         small practice modules, not part of the CPU
 └── tb/

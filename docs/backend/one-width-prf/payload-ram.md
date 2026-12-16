@@ -51,7 +51,9 @@ on the FPGA (about 2 KB, [memory on the UP5K](../../fpga.md#memory-on-the-up5k))
 
 Build it like the PRF: write on the rising edge, read on the falling edge. An
 instruction renamed in one cycle issues at the earliest in the next one, so a
-read always sees its write.
+read always sees its write. Its read address also comes from the issue queue's
+select, so the PRF's [read-edge trade-off](physical-register-file.md#read-edge)
+applies here too.
 
 No reset and no flush: an entry is only read for a ROB index that is in use,
 and every such entry was written at rename.

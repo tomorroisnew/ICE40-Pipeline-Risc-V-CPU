@@ -20,7 +20,7 @@ module tb_InstructionFetcher;
         .fetchedInstruction(fetchedInstruction),
         .clk(clk),
         .stall(stall),
-        .reset(reset),
+        .rst(reset),
         .branchTarget(branchTarget),
         .branchTaken(branchTaken),
         .instructionAddress(instructionAddress),

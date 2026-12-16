@@ -5,7 +5,7 @@ module InstructionFetcher(
     // Control
     input logic         clk,
     input logic         stall,
-    input logic         reset,
+    input logic         rst,
 
     //Data from Branch Unit
     input logic [31:0]  branchTarget,
@@ -60,7 +60,7 @@ module InstructionFetcher(
 
     // Update PC logic
     always_ff @( posedge clk ) begin
-        if (reset) begin
+        if (rst) begin
             pc <= 32'h0;
         end else if (branchTaken) begin
             pc <= branchTarget;
@@ -75,7 +75,7 @@ module InstructionFetcher(
 
     // Delay Control Signals Because I-Cache have one cycle latency
     always_ff @( posedge clk ) begin
-        if (reset) begin
+        if (rst) begin
             delayed_pc2      <= 0;
             fetch_buf_valid  <= 0;
             delayed_stall    <= 0;
@@ -112,7 +112,7 @@ module InstructionFetcher(
         instructionA_valid = 1'b0;
         instructionB_valid = 1'b0;
 
-        if (fetch_buf_valid && !stall && !reset) begin
+        if (fetch_buf_valid && !stall && !rst) begin
             // Check if its aligned by 4
             if (delayed_pc2) begin
                 instructionA_valid = 1;

@@ -26,7 +26,8 @@ PCF_ARGS   = $(if $(wildcard $(PCF)),--pcf $(PCF),--pcf-allow-unconstrained)
 # Packages go first: a package must be compiled before the modules that
 # import it, and $(wildcard) sorts files by name.
 PKG_FILES  = $(SRC_DIR)/cpu_pkg.sv
-SRC_FILES  = $(PKG_FILES) $(filter-out $(SRC_DIR)/top.sv $(PKG_FILES),$(wildcard $(SRC_DIR)/*.sv))
+BACKEND_FILES = $(wildcard $(SRC_DIR)/backend/*/*.sv)
+SRC_FILES  = $(PKG_FILES) $(filter-out $(SRC_DIR)/top.sv $(PKG_FILES),$(wildcard $(SRC_DIR)/*.sv)) $(BACKEND_FILES)
 
 # --- Windows: run recipes with Git's sh + coreutils -------------------------
 # Lets `make` work from PowerShell or cmd, not just Git Bash. The PATH change
@@ -65,7 +66,7 @@ pnr:
 	@mkdir -p $(synth_DIR)
 	@echo "--- Synth + PnR Module: $(MODULE) ---"
 
-	@echo "read_verilog -sv $(PKG_FILES) $(filter-out $(PKG_FILES),$(wildcard $(SRC_DIR)/*.sv))" > $(synth_DIR)/$(MODULE)_pnr.ys
+	@echo "read_verilog -sv $(PKG_FILES) $(filter-out $(PKG_FILES),$(wildcard $(SRC_DIR)/*.sv)) $(BACKEND_FILES)" > $(synth_DIR)/$(MODULE)_pnr.ys
 	@echo "synth_ice40 -top $(MODULE) -json $(synth_DIR)/$(MODULE).json" >> $(synth_DIR)/$(MODULE)_pnr.ys
 
 	$(YOSYS) -s $(synth_DIR)/$(MODULE)_pnr.ys

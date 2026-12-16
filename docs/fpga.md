@@ -26,6 +26,7 @@ Yosys `synth_ice40` and nextpnr, with today's code:
 | `InstructionFetcher` (includes the predictor) | 400 | 0 | |
 | `InstructionBuffer` | 689 | 0 | Circular buffer, 4 × 65-bit entries; mostly multiplexers ([cost](frontend/instruction-buffer.md#cost)). The old shifting queue was 967. |
 | `RegisterFile` | 133 | 8 | 4 copies × 2 blocks |
+| `Prf` (one-width-prf) | 3 | 4 | 2 copies × 2 blocks; `p0` holds 0 instead of being forced, which was 71 LUTs ([cost](backend/one-width-prf/physical-register-file.md#cost)). Not in `top` yet. |
 | `top` (front end + register file) | 1,311 logic cells (25%) | 8 (26%) | f<sub>max</sub> ≈ 23–25 MHz |
 
 `top` (`src/core/top.sv`) is a utilization harness: it feeds the modules from a

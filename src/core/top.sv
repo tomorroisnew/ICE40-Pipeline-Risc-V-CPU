@@ -34,7 +34,7 @@ module top (
 
     InstructionFetcher u_fetch (
         .clk(clk),
-        .reset(reset),
+        .rst(reset),
         .stall(stall),
         .fetchedInstruction(fetchedInstruction),
         .branchTarget(branchTarget),

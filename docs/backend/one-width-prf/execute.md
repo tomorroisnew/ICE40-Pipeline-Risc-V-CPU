@@ -44,6 +44,11 @@ the execute stage (and an earlier wake-up) would bring dependent chains to 1
 per cycle, at the cost of multiplexers on every operand. Add it later, once
 the core works and the area is known.
 
+The PRF reads on the falling edge, so in cycle 1 the issue queue's select
+has half a cycle to produce `ps1`/`ps2`. Reading on the rising edge would give
+it the whole cycle with the same timing
+([read edge](physical-register-file.md#read-edge)).
+
 The immediate generator adds about one level of logic at the start of the
 execute cycle, ahead of the ALU's adder. Watch it once the core is
 synthesized: the front end already tops out around 25 MHz.
