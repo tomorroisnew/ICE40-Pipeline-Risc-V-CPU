@@ -1,7 +1,7 @@
 # Instruction Fetcher
 
 **Status:** ✅ implemented · **Source:** [`src/core/InstructionFetcher.sv`](../../src/core/InstructionFetcher.sv)
-· **Test:** [`tb/core/tb_InstructionFetcher.sv`](../../tb/core/tb_InstructionFetcher.sv) (prints a trace, doesn't check it yet)
+· **Tests:** [`tb/core/tb_FrontEnd.sv`](../../tb/core/tb_FrontEnd.sv) (self-checking, with the buffer; [below](#tests)), [`tb/core/tb_InstructionFetcher.sv`](../../tb/core/tb_InstructionFetcher.sv) (prints a trace)
 
 Fetches **8 bytes (two instructions) per cycle** from a memory with a
 **one-cycle read delay**, which is how iCE40 block RAM and SPRAM behave. It
@@ -17,7 +17,7 @@ part of the [front end](../conventions.md#front-end-and-back-end).
 | `instructionAddress[31:0]` | out | `{pc[31:3], 3'b000}`, the 8-byte block to read |
 | `fetchedInstruction[63:0]` | in | Data for the address sent one cycle earlier. `[31:0]` is the word at the lower address, `[63:32]` the upper. |
 | `stall` | in | The buffer can't take a pair this cycle |
-| `branchTaken`, `branchTarget[31:0]` | in | Redirect from the back end (`redirect_valid`/`redirect_pc`: mispredict or trap). Wins over everything else. The source code comment says "from Branch Unit"; in the out-of-order back ends it comes from commit ([boundary](../conventions.md#boundary-signals)). |
+| `redirect_valid`, `redirect_pc[31:0]` | in | Restart fetch at `redirect_pc`: a mispredict, a trap, `mret` or `fence.i`. Wins over everything else, including `stall`. The names are the [boundary signals](../conventions.md#boundary-signals)': the front end doesn't know which part of the back end sends it (in the out-of-order back ends, commit). |
 | `instructionA`, `instructionB` | out | `cpu_pkg::instruction_entry_t`: up to 2 instructions in program order, each with its `address` and `pred_taken` |
 | `instructionA_valid`, `instructionB_valid` | out | Which slots are real |
 
@@ -66,8 +66,7 @@ Example: a 2-cycle stall while the pair at `0x08` is waiting.
 - In the cycle after a redirect, no instruction is handed off (the block in
   flight belonged to the old path).
 
-These were checked with random simulation and bounded formal proofs while
-fixing the fetcher; the tests in the repo don't check them yet.
+[`tb_FrontEnd`](#tests) checks them on every run.
 
 ## Limits
 
@@ -78,9 +77,29 @@ fixing the fetcher; the tests in the repo don't check them yet.
 - **Reset PC is fixed at `0x0`.** A parameter would let tests linked elsewhere
   run unchanged ([memory system](../shared/memory-system.md)).
 
-## Tests to have
+## Tests
 
-- A self-checking testbench with a memory model: compare every handed-off
-  `{address, instruction}` with the expected program order, with random
-  `stall` patterns, predicted-taken backward branches and redirects, and
-  check that `pred_taken` is set exactly on predicted-taken branches.
+`make test MODULE=FrontEnd WAVES=0`: the fetcher and the
+[Instruction Buffer](instruction-buffer.md), wired as `FrontEnd` will wire them
+(`redirect_valid` also flushes the buffer). There is no `FrontEnd` module yet,
+so the testbench does the wiring.
+
+- **Program:** 256 random words in a memory with a one-cycle read; about 1 in
+  8 is a branch, half of them backward, so the predictor makes loops.
+- **Back end stand-in:** pops 0, 1 or 2 entries at random, and redirects at
+  random to any address, including the upper half of a block and while the
+  buffer is full and fetch is stalled.
+- **Checks, every cycle:** `entry0` and `entry1` (address, instruction,
+  `pred_taken`) against the fetch order the predictor implies (`a + imm` after
+  a backward branch, else `a + 4`; the target after a redirect). An
+  instruction lost, repeated, reordered or left over from before a redirect
+  fails. The buffer must not stay empty for 10 cycles.
+- **Checked against bugs:** each of these, put in on purpose, makes it fail: a
+  redirect that keeps the pair in flight, `stall` beating a redirect, the saved
+  pair re-captured on every stall cycle, the buffer ignoring `flush`, forward
+  branches predicted taken.
+
+After a redirect the buffer is empty for 2 cycles (address out, data back),
+plus the redirect cycle itself.
+
+`make test MODULE=InstructionFetcher` only prints a trace of the fetcher alone.

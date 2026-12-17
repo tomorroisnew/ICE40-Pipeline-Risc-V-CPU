@@ -7,9 +7,10 @@ module InstructionFetcher(
     input logic         stall,
     input logic         rst,
 
-    //Data from Branch Unit
-    input logic [31:0]  branchTarget,
-    input logic         branchTaken,
+    // From the back end: restart fetch at redirect_pc (mispredict, trap,
+    // mret, fence.i). Wins over everything else, including stall.
+    input logic [31:0]  redirect_pc,
+    input logic         redirect_valid,
     
     // Data to I-Cache
     output logic [31:0] instructionAddress,
@@ -62,8 +63,8 @@ module InstructionFetcher(
     always_ff @( posedge clk ) begin
         if (rst) begin
             pc <= 32'h0;
-        end else if (branchTaken) begin
-            pc <= branchTarget;
+        end else if (redirect_valid) begin
+            pc <= redirect_pc;
         end else if (!stall) begin
             if (predict_taken) begin
                 pc <= target;
@@ -91,7 +92,7 @@ module InstructionFetcher(
                 savedInstruction <= fetchedInstruction;
             end
 
-            if (branchTaken) begin
+            if (redirect_valid) begin
                 fetch_buf_valid <= 0;
             end else if (!stall) begin
                 // The pair at pc is consumed: its data arrives next cycle.

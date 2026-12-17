@@ -15,7 +15,8 @@ each with its prediction. It knows nothing about the back end
 Each instruction travels as a `cpu_pkg::instruction_entry_t` (instruction,
 address, `pred_taken`) from the fetcher through the buffer to the back end.
 What's left of [roadmap phase 1](../roadmap.md#phase-1-front-end) is the
-`FrontEnd` wrapper and a self-checking fetcher testbench.
+`FrontEnd` wrapper. [`tb_FrontEnd`](instruction-fetcher.md#tests) already tests
+the fetcher and buffer wired together the way it will wire them.
 
 The front end hands over **two** instructions per cycle. A 1-wide back end
 takes only `entry0`; the extra one costs little and keeps the front end the

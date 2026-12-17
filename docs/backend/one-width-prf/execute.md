@@ -14,14 +14,14 @@ this back end feeds the units and collects their results.
 flowchart TB
     IQ[Issue queue<br/>rob_idx, fmt, ps1, ps2]
     PRF[(PRF)]
-    PL[(Payload RAM<br/>instr 31:7, pc, pred_taken)]
+    PL[(Payload RAM<br/>instr, pc, pred_taken)]
     IMM[Immediate generator<br/>one copy]
     U[ALU · MDU · BRU · LSU · CSR]
 
     IQ -- ps1, ps2 --> PRF
     IQ -- rob_idx --> PL
     IQ -- fmt --> IMM
-    PL -- "instr[31:7]" --> IMM
+    PL -- "instr" --> IMM
     PRF -- operands --> U
     IMM -- imm --> U
     PL -- "funct bits, pc, pred_taken" --> U
@@ -56,7 +56,7 @@ synthesized: the front end already tops out around 25 MHz.
 ## Immediate generator
 
 One copy for all units: only one instruction issues per cycle. It takes the
-payload RAM's `instr[31:7]` and the 3-bit `fmt` the
+instruction bits from the payload RAM and the 3-bit `fmt` the
 [Decoder](../../shared/decoder.md) stored in the issue-queue entry, and builds
 the 32-bit `imm` exactly as in the
 [immediates table](../../shared/decoder.md#immediates):
@@ -79,7 +79,7 @@ bits it needs:
 
 | Unit | Payload bits it reads | Uses `imm` |
 |---|---|---|
-| ALU | `instr[30]`, `funct3` (`[14:12]`): op code `{instr[30], funct3}` ([ALU](../../shared/functional-units.md#alu)); `pc` for `auipc` | yes |
+| ALU | `instr[30]`, `funct3` (`[14:12]`): op code `{instr[30], funct3}` ([ALU](../../shared/functional-units.md#alu)); opcode bit 5 to tell `auipc` (`pc + imm`) from `lui` (`imm`); `pc` for `auipc` | yes |
 | MDU | `funct3` | no |
 | BRU | `funct3` (condition), `pc`, `pred_taken` | yes |
 | LSU | `funct3` (size, signed/unsigned) | yes |

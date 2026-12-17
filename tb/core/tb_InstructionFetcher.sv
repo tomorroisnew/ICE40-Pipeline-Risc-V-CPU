@@ -5,8 +5,8 @@ module tb_InstructionFetcher;
     logic         clk;
     logic         stall;
     logic         reset;
-    logic [31:0]  branchTarget;
-    logic         branchTaken;
+    logic [31:0]  redirect_pc;
+    logic         redirect_valid;
 
     // DUT Outputs
     wire [31:0] instructionAddress;
@@ -21,8 +21,8 @@ module tb_InstructionFetcher;
         .clk(clk),
         .stall(stall),
         .rst(reset),
-        .branchTarget(branchTarget),
-        .branchTaken(branchTaken),
+        .redirect_pc(redirect_pc),
+        .redirect_valid(redirect_valid),
         .instructionAddress(instructionAddress),
         .instructionA(instructionA),
         .instructionB(instructionB),
@@ -71,12 +71,12 @@ module tb_InstructionFetcher;
         clk = 0;
         reset = 1;
         stall = 0;
-        branchTaken = 0;
-        branchTarget = 0;
+        redirect_valid = 0;
+        redirect_pc = 0;
 
         $display("Starting Testbench for InstructionFetcher");
-        $monitor("Time: %0t, PC_Addr: %h, Instr_Addr: %h, Fetched: %h, Stall: %b, Reset: %b, BrTaken: %b, InstrA: %h (%b), InstrB: %h (%b)",
-                 $time, dut.pc, instructionAddress, fetchedInstruction, stall, reset, branchTaken, instructionA.instruction, instructionA_valid, instructionB.instruction, instructionB_valid);
+        $monitor("Time: %0t, PC_Addr: %h, Instr_Addr: %h, Fetched: %h, Stall: %b, Reset: %b, Redirect: %b, InstrA: %h (%b), InstrB: %h (%b)",
+                 $time, dut.pc, instructionAddress, fetchedInstruction, stall, reset, redirect_valid, instructionA.instruction, instructionA_valid, instructionB.instruction, instructionB_valid);
 
         // 1. Reset sequence
         #10;
@@ -89,19 +89,19 @@ module tb_InstructionFetcher;
         // On next cycle, fetchedInstruction will be mem[0].
         // On the cycle after, instructionA/B will be valid.
         #10; // PC=0, instructionAddress=0, fetchedInstruction=mem[0]
-        branchTaken = 1;
-        branchTarget = 32'h14;
+        redirect_valid = 1;
+        redirect_pc = 32'h14;
         #10;
-        branchTaken = 0;
+        redirect_valid = 0;
         #10
         #10
         #10
         stall = 1;
         #10
-        branchTaken = 1;
-        branchTarget = 32'h14;
+        redirect_valid = 1;
+        redirect_pc = 32'h14;
         #10
-        branchTaken = 0;
+        redirect_valid = 0;
         stall = 0;
         #10
         #10
@@ -115,10 +115,10 @@ module tb_InstructionFetcher;
         stall = 1;
         #10
         #10
-        branchTaken = 1;
-        branchTarget = 32'h14;
+        redirect_valid = 1;
+        redirect_pc = 32'h14;
         #10
-        branchTaken = 0;
+        redirect_valid = 0;
         #10
         #10
         #10
@@ -159,10 +159,10 @@ module tb_InstructionFetcher;
         // stall = 0;
         // #10;
         // #10;
-        // branchTaken = 1;
-        // branchTarget = 32'h8;
+        // redirect_valid = 1;
+        // redirect_pc = 32'h8;
         // #10;
-        // branchTaken = 0;
+        // redirect_valid = 0;
         // #10;
         // #10;
         // #10;

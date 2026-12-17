@@ -1,7 +1,8 @@
 # one-width-prf: dispatcher (rename)
 
-**Status:** 🟡 partly implemented: RAT, free list and busy table done and
-tested; committed copies, flush and the ROB side not yet ·
+**Status:** 🟡 partly implemented: RAT, free list, busy table, committed
+copies and the ROB entry done and tested; `rob_full`, `rob_idx` and flush not
+yet ·
 **Roadmap:** [phase 2](roadmap.md#phase-2-minimal-core) ·
 **Module:** `PrfDispatcher` ([source](../../../src/core/backend/one-width-prf/PrfDispatcher.sv),
 [test](../../../tb/core/tb_PrfDispatcher.sv))
@@ -66,8 +67,8 @@ p38, … instead; any free register works.)
 | **RAT** | 32 × 6 bits | rename, flush | Newest physical register for each architectural register, including uncommitted ones |
 | **Free list** | 40-bit mask | rename (allocate), commit (free), flush | Physical registers not in use |
 | **Busy table** | 40 bits | rename (set), write-back (clear) | The physical register's value hasn't been written yet |
-| **Committed RAT** *(not yet)* | 32 × 6 bits | commit | Physical register holding each register's *committed* value |
-| **Committed free list** *(not yet)* | 40-bit mask | commit | Physical registers free as of the committed state |
+| **Committed RAT** | 32 × 6 bits | commit | Physical register holding each register's *committed* value |
+| **Committed free list** | 40-bit mask | commit | Physical registers free as of the committed state |
 
 - **RAT: 32 entries, not 31.** Indexing it directly with `rs1`/`rs2`/`rd` needs
   no `-1`. Entry 0 holds p0 and is never written (`write_register` is 0 when
@@ -130,10 +131,33 @@ architectural register commits.
 
 ## At commit
 
-For the committing instruction, if it wrote a register, `old_pd` goes back to
-the free list (`commit`, `commit_pd` in `PrfDispatcher`). With the committed
-copies: `committed_RAT[rd] ← pd`, `old_pd` back to **both** free lists, `pd`
-out of the committed free list.
+At dispatch the dispatcher sends the ROB a `cpu_pkg::prf_rob_entry_t`
+(`rob_entry`): `rd`, `pd`, `old_pd` (the RAT entry for `rd` before this
+instruction's write) and `write` (`write_register`). When the instruction
+commits, the ROB hands the same entry back (`commit_entry`, with `commit`). If
+`write` is set:
+
+- `old_pd` goes back to **both** free lists;
+- `pd` comes out of the committed free list;
+- `committed_RAT[rd] ← pd`.
+
+The last two are the swap rename made at dispatch, applied to the committed
+copies: `rd` moves from `old_pd` to `pd`. An instruction without a destination
+(`write` = 0) changes nothing; its `old_pd` is meaningless, and freeing it
+could put p0 on the free list.
+
+**Why the ROB carries the whole entry:** only the ROB remembers each
+instruction from dispatch to commit, in order. Keeping a second in-order list
+in the dispatcher would mean two FIFOs that must move in lockstep. One struct
+port each way keeps the port list short, and what goes in comes back out.
+
+**Why two free lists:** they free at the same moment but take at different
+ones. The free list takes `pd` at dispatch, so it knows about every
+instruction in flight and is the one registers are handed out from. The
+committed free list takes `pd` only at commit, so it describes the state with
+every uncommitted instruction gone, which is what a flush returns to.
+Allocating from it would hand out registers that uncommitted instructions are
+still using.
 
 **Why `old_pd`:** every write takes a fresh register, so something has to give
 registers back. The register this instruction's write replaces (`old_pd`, the
@@ -173,22 +197,24 @@ What `PrfDispatcher` has today:
 | Issue queue | `issue_entry` (`cpu_pkg::prf_issue_entry_t`): `unit`, `ps1`, `ready1`, `ps2`, `ready2`, `pd` (p0 = no destination), `instruction` | out |
 | | `issue_full` | in |
 | Result bus | `wb_valid`, `wb_pd` | in |
-| Commit | `commit`, `commit_pd` (the committing instruction's `old_pd`) | in |
+| ROB | `rob_entry` (`cpu_pkg::prf_rob_entry_t`): `rd`, `pd`, `old_pd`, `write`; the ROB pushes it when `pop0` is 1 | out |
+| Commit | `commit`, `commit_entry` (the same struct, for the instruction retiring) | in |
 
 Still to add:
 
 | Group | Signals | Dir |
 |---|---|---|
-| ROB | allocate: `rd`, `pd`, `old_pd`, `done`, `flush`, `code`, `is_store`; `rob_full`, `alloc_idx` | out / in |
-| Commit | `rd`, `pd` for the committed RAT; `flush` | in |
-| Payload RAM | `we`, `waddr` (= `alloc_idx`), `instr[31:7]`, `pc[31:2]`, `pred_taken` | out |
+| ROB | `rob_full` (into `pop0`), `alloc_idx` (into `issue_entry`); later `is_store` and the trap fields | in / out |
+| Flush | `flush` (an input, replacing today's unused output) | in |
+| Payload RAM | `we`, `waddr` (= `alloc_idx`), `instr[31:0]`, `pc[31:2]`, `pred_taken` | out |
 | LSU | `rob_idx`, `is_store`, `size`, `unsigned`; `lsq_full` | out / in |
 
 ## Tests
 
-`make test MODULE=PrfDispatcher WAVES=0`. The shared Decoder has no logic yet,
-so the testbench drives the decoder's outputs inside the DUT with `force`; it
-tests the dispatcher alone and keeps working once the decoder is written.
+`make test MODULE=PrfDispatcher WAVES=0`. The testbench drives the decoder's
+outputs inside the DUT with `force`, so it tests the dispatcher alone. It also
+plays the ROB: it keeps every popped `rob_entry` in order and hands the oldest
+back as `commit_entry`.
 
 - **Directed:** reset mapping; `instruction`/`unit` pass through; no pop with an
   empty buffer or a full issue queue; instructions without a destination;
@@ -196,17 +222,23 @@ tests the dispatcher alone and keeps working once the decoder is written.
   the same cycle, and an unrelated write-back wakes nothing; write-back and
   allocation together; the free list running out (writers stall, non-writers
   still pop); a commit during the stall; commit and allocation in one cycle;
-  commit with an empty buffer; reset in the middle of a run.
+  commit with an empty buffer; reset in the middle of a run; the committed
+  copies change only at commit, as a swap; a commit without a destination
+  frees nothing (never p0); reset restores the committed copies.
 - **Random:** 20,000 cycles against a model with its own RAT, free list and
   busy table, committing in order after write-back like the ROB. It checks
   `pop0`, `ps1`, `ps2`, the ready bits and that `pd` is free every cycle, and
-  compares the whole free list and busy table with the model. It doesn't assume
-  which free register is picked.
+  compares the whole free list and busy table with the model. It checks
+  `rob_entry` (`old_pd` is the previous mapping) and compares the committed
+  RAT and free list after every cycle; about 15% of commits have no
+  destination. It doesn't assume which free register is picked.
 - **Checked against bugs:** each of these, put in on purpose, makes it fail:
   no same-cycle write-back check, `issue_full` missing from `pop0`, no free
   check, `free[pd]` or `busy[pd]` not updated, busy not cleared at write-back,
   wrong free-list reset, tables updated without `pop0`, commit only while
-  popping.
+  popping; committing without checking `write`, the committed RAT indexed by
+  `old_pd`, `pd` not taken from the committed free list, the committed RAT not
+  reset, `old_pd` read after the write.
 
 Still to test, with the missing parts: flush restores the committed copies;
-`old_pd` is the previous mapping; an unused source is ready.
+an unused source is ready.

@@ -20,8 +20,8 @@ module top (
     always_ff @(posedge clk) stim <= {stim[STIM_W-2:0], din};
 
     wire [63:0] fetchedInstruction = stim[63:0];
-    wire [31:0] branchTarget       = stim[95:64];
-    wire        branchTaken        = stim[96];
+    wire [31:0] redirect_pc        = stim[95:64];
+    wire        redirect_valid     = stim[96];
     wire [31:0] rfWriteData        = stim[128:97];
     wire [4:0]  rfDest             = stim[133:129];
     wire        rfWriteEnable      = stim[134];
@@ -37,8 +37,8 @@ module top (
         .rst(reset),
         .stall(stall),
         .fetchedInstruction(fetchedInstruction),
-        .branchTarget(branchTarget),
-        .branchTaken(branchTaken),
+        .redirect_pc(redirect_pc),
+        .redirect_valid(redirect_valid),
         .instructionAddress(instructionAddress),
         .instructionA(instructionA),
         .instructionB(instructionB),
@@ -58,7 +58,7 @@ module top (
         .pop1(pop1),
         .clk(clk),
         .rst(reset),
-        .flush(branchTaken),
+        .flush(redirect_valid),
         .entry0(entry0),
         .entry1(entry1),
         .count(count),

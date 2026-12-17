@@ -39,7 +39,9 @@ make synth MODULE=X          # Yosys synth_ice40, prints cell counts
 ```
 
 - Run every testbench after changing a shared file (`cpu_pkg.sv`, the
-  Makefile). `tb_InstructionFetcher` only prints a trace.
+  Makefile). `tb_InstructionFetcher` only prints a trace. `tb_FrontEnd` and
+  `tb_PrfPipeline` test several modules together and have no module of their
+  own: `make test MODULE=FrontEnd` works, `make synth MODULE=FrontEnd` doesn't.
 - After synthesis, check the cell counts: block RAMs (`SB_RAM40_4K*`), LUTs,
   flip-flops. A memory that should be block RAM but shows up as thousands of
   flip-flops (warning `Replacing memory ... with list of registers`) has a

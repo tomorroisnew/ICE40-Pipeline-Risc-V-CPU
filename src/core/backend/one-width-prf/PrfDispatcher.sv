@@ -18,8 +18,11 @@ module PrfDispatcher (
     input logic wb_valid,
     input logic [5:0] wb_pd,
 
-    // From commit
-    input logic [5:0] commit_pd,
+    // To the ROB: pushed when pop0 is 1
+    output cpu_pkg::prf_rob_entry_t rob_entry,
+
+    // From commit: the ROB entry of the instruction retiring this cycle
+    input cpu_pkg::prf_rob_entry_t commit_entry,
     input logic commit
 );
     // Fetch instructions from the buffer in order
@@ -56,8 +59,21 @@ module PrfDispatcher (
     logic [39:0] free;
     logic [39:0] busy;
 
+    // Commited copies for rollback on wrong predictions. Only updated on a sequential commit
+    logic [5:0] commited_rat [32];
+    logic [39:0] commited_free;
+
     // outside the always_comb because iverilog error on it
     assign instruction = entry0.instruction;
+
+    // Fields of commit_entry, same reason
+    logic [4:0] commit_rd;
+    logic [5:0] commit_pd, commit_old_pd;
+    logic commit_write;
+    assign commit_rd     = commit_entry.rd;
+    assign commit_pd     = commit_entry.pd;
+    assign commit_old_pd = commit_entry.old_pd;
+    assign commit_write  = commit_entry.write;
 
     // Pack the fields for the issue queue
     // (field by field: Yosys doesn't support '{name: value} patterns)
@@ -69,6 +85,11 @@ module PrfDispatcher (
         issue_entry.ready2      = ready2;
         issue_entry.pd          = pd;
         issue_entry.instruction = instruction;
+
+        rob_entry.rd     = rd;
+        rob_entry.pd     = pd;
+        rob_entry.old_pd = rat[rd];     // read before this edge's write
+        rob_entry.write  = write_register;
     end
 
     always_comb begin
@@ -97,8 +118,10 @@ module PrfDispatcher (
         if (rst) begin
             for (int i = 0; i < 32; i++) begin
                 rat[i] <= 6'(i);
+                commited_rat[i] <= 6'(i);
             end
             free <= 40'hFF_0000_0000;
+            commited_free <= 40'hFF_0000_0000;
             busy <= 40'h00_0000_0000;
         end else begin
             // Consuming a valid instruction
@@ -111,8 +134,12 @@ module PrfDispatcher (
                 end
             end
             // Commiting
-            if (commit) begin
-                free[commit_pd] <= 1'b1;
+            // Only instructions that wrote a register have an old_pd to free
+            if (commit && commit_write) begin
+                free[commit_old_pd] <= 1'b1;
+                commited_free[commit_old_pd] <= 1'b1;
+                commited_free[commit_pd] <= 1'b0;
+                commited_rat[commit_rd] <= commit_pd;
             end
             if (wb_valid) begin
                 busy[wb_pd] <= 1'b0;

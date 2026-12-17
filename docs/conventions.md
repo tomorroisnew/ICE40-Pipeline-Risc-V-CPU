@@ -64,8 +64,9 @@ These are the **only** signals between the two halves:
 | `redirect_valid`, `redirect_pc` | back end → front end | Restart fetch at `redirect_pc` and empty the buffer |
 | Data memory port | back end ↔ memory | Loads and stores |
 
-Inside `FrontEnd`, `redirect_valid` drives both the fetcher's `branchTaken`
-and the buffer's `flush`, and `redirect_pc` drives `branchTarget`. A 1-wide
+Inside `FrontEnd`, `redirect_valid` drives both the fetcher's
+`redirect_valid` and the buffer's `flush`, and `redirect_pc` drives the
+fetcher's `redirect_pc`. A 1-wide
 back end only ever uses `entry0` and `pop0`.
 
 ### Boundary rules

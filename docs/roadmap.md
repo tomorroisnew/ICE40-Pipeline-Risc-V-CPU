@@ -25,9 +25,8 @@ same, grouped into phases; the README is where they get ticked.
 
 ## Phase 1. Front end
 
-- **Instruction Fetcher** ([page](frontend/instruction-fetcher.md)). Done. Its
-  testbench prints a trace but doesn't check it yet; add checks while working
-  on this phase.
+- **Instruction Fetcher** ([page](frontend/instruction-fetcher.md)). Done.
+  `tb_FrontEnd` checks it together with the buffer, including redirects.
 - **Static Branch Predictor** ([page](frontend/branch-predictor.md)). Done.
 - **Instruction Buffer** ([page](frontend/instruction-buffer.md)). Done: a
   circular buffer with in-order pops and flush, whose entries

@@ -30,5 +30,15 @@ package cpu_pkg;
         logic [5:0]  pd;           // p0 when it writes no register
         logic [31:0] instruction;
     } prf_issue_entry_t;
+
+    // one-width-prf: what the dispatcher sends to the ROB for one instruction,
+    // and what the ROB hands back when that instruction commits. Like the issue
+    // queue, the ROB stores it as a plain vector, not as an array of structs.
+    typedef struct packed {
+        logic [4:0] rd;           // architectural destination
+        logic [5:0] pd;           // physical register it now lives in
+        logic [5:0] old_pd;       // physical register rd pointed to before: freed at commit
+        logic       write;        // writes a register (write_register); 0: nothing to free
+    } prf_rob_entry_t;
 endpackage
 

@@ -1,5 +1,5 @@
 // Self-checking testbench for the one-width-prf dispatcher (rename: RAT, free
-// list, busy table).
+// list, busy table, and the committed RAT and free list).
 //
 // The shared Decoder has no logic yet, so this testbench drives the decoder's
 // outputs inside the DUT with `force` (dut.rs1, dut.rs2, dut.rd,
@@ -14,6 +14,11 @@
 // The model keeps its own RAT, free list and busy table. It doesn't assume
 // which free register the DUT picks: it checks that pd is free and not p0,
 // then follows the DUT's choice.
+//
+// The testbench is also the ROB: it keeps every popped instruction's
+// rob_entry in order and hands the oldest back as commit_entry. It checks
+// rob_entry against the model, and the committed RAT and free list after every
+// random cycle.
 module tb_PrfDispatcher;
     import cpu_pkg::*;
 
@@ -25,7 +30,8 @@ module tb_PrfDispatcher;
 
     instruction_entry_t entry0 = '0;
     logic [2:0]  count = 0;
-    logic [5:0]  commit_pd = 0;
+    prf_rob_entry_t commit_entry = '0;
+    prf_rob_entry_t rob_entry;
     logic        commit = 0;
     logic        pop0, flush;
     prf_issue_entry_t issue_entry;
@@ -60,21 +66,23 @@ module tb_PrfDispatcher;
     end
 
     // ---------------- Model ----------------
-    logic [5:0]  m_rat [32];
-    logic [39:0] m_free, m_busy;
-    // In-order list of renamed writers, oldest first, for commit: each frees old_pd
-    int q_old [$], q_pd [$];
+    logic [5:0]  m_rat [32], m_crat [32];
+    logic [39:0] m_free, m_busy, m_cfree;
+    // The ROB stand-in: every popped instruction's rob_entry, oldest first.
+    // Stored as ints: Icarus can't make queues of structs.
+    int q_rob [$];
 
     int errors = 0, checks = 0;
     // How often each edge case came up in the random run
     int hit_stall_free = 0, hit_stall_iq = 0, hit_bypass = 0, hit_commit_alloc = 0,
-        hit_nowrite_while_empty = 0, hit_commit_while_stalled = 0;
+        hit_nowrite_while_empty = 0, hit_commit_while_stalled = 0, hit_commit_nowrite = 0;
 
     task automatic model_reset();
-        for (int i = 0; i < 32; i++) m_rat[i] = 6'(i);
+        for (int i = 0; i < 32; i++) begin m_rat[i] = 6'(i); m_crat[i] = 6'(i); end
         m_free = 40'hFF_0000_0000;
+        m_cfree = 40'hFF_0000_0000;
         m_busy = '0;
-        q_old.delete(); q_pd.delete();
+        q_rob.delete();
     endtask
 
     task automatic fail(input string msg);
@@ -98,16 +106,17 @@ module tb_PrfDispatcher;
                          input logic wr,
                          input logic iqfull = 0,
                          input logic wbv = 0, input logic [5:0] wbpd = 0,
-                         input logic cmt = 0, input logic [5:0] cmtpd = 0,
+                         input logic cmt = 0, input prf_rob_entry_t cmte = '0,
                          input execution_units_e u = ALU1,
                          input logic [31:0] instr = 32'h0);
         logic exp_pop, exp_r1, exp_r2;
+        prf_rob_entry_t e;
         count = 3'(cnt);
         d_rd = rd; d_rs1 = rs1; d_rs2 = rs2; d_wr = wr; d_unit = u;
         entry0.instruction = instr;
         issue_full = iqfull;
         wb_valid = wbv; wb_pd = wbpd;
-        commit = cmt; commit_pd = cmtpd;
+        commit = cmt; commit_entry = cmte;
         #1;
 
         exp_pop = (cnt >= 1) && (!wr || m_free != 0) && !iqfull;
@@ -127,21 +136,31 @@ module tb_PrfDispatcher;
                 if (pd == 0 || pd >= NPHYS || !m_free[pd])
                     fail($sformatf("pd = p%0d is not a free register", pd));
             end
+            // What the ROB gets
+            expect_eq("rob_entry.rd", rob_entry.rd, rd);
+            expect_eq("rob_entry.write", rob_entry.write, wr);
+            expect_eq("rob_entry.old_pd", rob_entry.old_pd, m_rat[rd]);
+            expect_eq("rob_entry.pd", rob_entry.pd, pd);
         end
+        e = rob_entry;
 
         r_pop = pop0; r_ps1 = ps1; r_ps2 = ps2; r_pd = pd;
         r_ready1 = ready1; r_ready2 = ready2;
 
         @(posedge clk);
         // Model: the same updates as the edge
+        if (exp_pop) q_rob.push_back(int'(e));
         if (exp_pop && wr) begin
-            q_old.push_back(m_rat[rd]);
-            q_pd.push_back(pd);
             m_rat[rd] = pd;
             m_free[pd] = 0;
             m_busy[pd] = 1;
         end
-        if (cmt) m_free[cmtpd] = 1;
+        if (cmt && cmte.write) begin
+            m_free[cmte.old_pd] = 1;
+            m_cfree[cmte.old_pd] = 1;
+            m_cfree[cmte.pd] = 0;
+            m_crat[cmte.rd] = cmte.pd;
+        end
         if (wbv) m_busy[wbpd] = 0;
         #1;
     endtask
@@ -158,15 +177,32 @@ module tb_PrfDispatcher;
         model_reset();
     endtask
 
-    // Commit the oldest renamed writer: frees its old_pd
+    // Commit the oldest instruction in the ROB stand-in
     task automatic commit_oldest(input int cnt = 0, input logic [4:0] rd = 0,
                                  input logic [4:0] rs1 = 0, input logic [4:0] rs2 = 0,
                                  input logic wr = 0);
-        int old;
-        old = q_old.pop_front();
-        void'(q_pd.pop_front());
-        cycle(cnt, rd, rs1, rs2, wr, .cmt(1), .cmtpd(6'(old)));
+        prf_rob_entry_t e;
+        e = prf_rob_entry_t'(q_rob.pop_front());
+        cycle(cnt, rd, rs1, rs2, wr, .cmt(1), .cmte(e));
     endtask
+
+    // The committed RAT and free list match the model
+    task automatic check_committed(input string when);
+        checks++;
+        if (dut.commited_free !== m_cfree) fail({"committed free list differs from the model ", when});
+        for (int r = 0; r < 32; r++) begin
+            checks++;
+            if (dut.commited_rat[r] !== m_crat[r])
+                fail($sformatf("committed RAT x%0d = p%0d, expected p%0d %s",
+                               r, dut.commited_rat[r], m_crat[r], when));
+        end
+    endtask
+
+    function automatic logic [5:0] old_of(input int q);
+        prf_rob_entry_t e;
+        e = prf_rob_entry_t'(q);
+        return e.old_pd;
+    endfunction
 
     task automatic section(input string name);
         $display("-- %s", name);
@@ -297,7 +333,7 @@ module tb_PrfDispatcher;
         expect_eq("x20 not renamed by the stalled writer", r_ps1, 20);
 
         section("commit while stalled frees a register, used the next cycle");
-        held = q_old[0];                              // p8, freed by the oldest
+        held = old_of(q_rob[0]);                      // p8, freed by the oldest
         commit_oldest(1, 20, 0, 0, 1);
         expect_eq("no pop in the commit cycle (freed next cycle)", r_pop, 0);
         cycle(1, 20, 0, 0, 1);
@@ -308,7 +344,7 @@ module tb_PrfDispatcher;
 
         section("commit and allocation in the same cycle");
         commit_oldest();                              // one register free
-        held = q_old[0];
+        held = old_of(q_rob[0]);
         commit_oldest(1, 21, 0, 0, 1);                // allocates one, frees another
         expect_eq("pops", r_pop, 1);
         checks++;
@@ -320,6 +356,40 @@ module tb_PrfDispatcher;
         nfree = $countones(m_free);
         commit_oldest();
         expect_eq("one more free", $countones(m_free), nfree + 1);
+
+        // ------------------------------------------------------------
+        section("committed copies: change only at commit, as a swap");
+        do_reset();
+        cycle(1, 5, 0, 0, 1); a = r_pd;               // x5 -> a
+        cycle(1, 5, 0, 0, 1); b = r_pd;               // x5 -> b, old_pd a
+        check_committed("after dispatch (nothing committed)");
+        expect_eq("committed x5 still p5", dut.commited_rat[5], 5);
+        commit_oldest();
+        check_committed("after the first commit");
+        expect_eq("committed x5 -> first pd", dut.commited_rat[5], a);
+        expect_eq("first pd taken in the committed free list", dut.commited_free[a], 0);
+        expect_eq("p5 freed in the committed free list", dut.commited_free[5], 1);
+        expect_eq("p5 freed in the free list", dut.free[5], 1);
+        commit_oldest();
+        check_committed("after the second commit");
+        expect_eq("committed x5 -> second pd", dut.commited_rat[5], b);
+        expect_eq("first pd freed again", dut.commited_free[a], 1);
+
+        section("commit of an instruction that writes no register frees nothing");
+        cycle(1, 7, 1, 2, 0);                         // e.g. a branch, rd field 7
+        nfree = $countones(m_free);
+        commit_oldest();
+        expect_eq("free list unchanged", $countones(m_free), nfree);
+        expect_eq("p0 never freed", dut.free[0], 0);
+        expect_eq("p0 never free in the committed list", dut.commited_free[0], 0);
+        expect_eq("committed x7 unchanged", dut.commited_rat[7], 7);
+        check_committed("after a non-writer commit");
+
+        section("reset restores the committed copies too");
+        cycle(1, 9, 0, 0, 1);
+        commit_oldest();
+        do_reset();
+        check_committed("after reset");
 
         // ------------------------------------------------------------
         section("reset in the middle restores everything");
@@ -337,7 +407,8 @@ module tb_PrfDispatcher;
             int cnt, k;
             logic [4:0] rd, rs1, rs2;
             logic wr, iqf, wbv, cmt;
-            logic [5:0] wbpd, cmtpd;
+            logic [5:0] wbpd;
+            prf_rob_entry_t cmte, head;
 
             cnt = ($urandom % 4 == 0) ? 0 : 1 + $urandom % 4;
             rd  = 5'($urandom);
@@ -353,12 +424,16 @@ module tb_PrfDispatcher;
                 wbv = 1; wbpd = 6'(k);
             end
 
-            // Commit in order: the oldest writer, once its value is written
-            cmt = 0; cmtpd = 0;
-            if (q_pd.size() > 0 && !m_busy[q_pd[0]] && !(wbv && wbpd == q_pd[0])
-                    && $urandom % 3 != 0) begin
-                cmt = 1;
-                cmtpd = 6'(q_old[0]);
+            // Commit in order: the oldest, once its value is written (a
+            // non-writer can commit at once)
+            cmt = 0; cmte = '0;
+            if (q_rob.size() > 0) begin
+                head = prf_rob_entry_t'(q_rob[0]);
+                if ((!head.write || (!m_busy[head.pd] && !(wbv && wbpd == head.pd)))
+                        && $urandom % 3 != 0) begin
+                    cmt = 1;
+                    cmte = head;
+                end
             end
 
             // Count the edge cases
@@ -367,28 +442,27 @@ module tb_PrfDispatcher;
             if (cnt >= 1 && wbv && (wbpd == m_rat[rs1] || wbpd == m_rat[rs2])) hit_bypass++;
             if (cnt >= 1 && wr && cmt && m_free != 0 && !iqf) hit_commit_alloc++;
             if (cnt >= 1 && !wr && m_free == 0 && !iqf) hit_nowrite_while_empty++;
-            if (cnt >= 1 && wr && m_free == 0 && cmt) hit_commit_while_stalled++;
+            if (cnt >= 1 && wr && m_free == 0 && cmt && cmte.write) hit_commit_while_stalled++;
+            if (cmt && !cmte.write) hit_commit_nowrite++;
 
-            cycle(cnt, rd, rs1, rs2, wr, iqf, wbv, wbpd, cmt, cmtpd,
+            if (cmt) void'(q_rob.pop_front());
+            cycle(cnt, rd, rs1, rs2, wr, iqf, wbv, wbpd, cmt, cmte,
                   execution_units_e'($urandom % 7), $urandom);
-
-            if (cmt) begin
-                void'(q_old.pop_front());
-                void'(q_pd.pop_front());
-            end
 
             // The free list, the registers in use and p0 never overlap
             checks++;
             if (dut.free !== m_free) fail("free list differs from the model");
             checks++;
             if (dut.busy !== m_busy) fail("busy table differs from the model");
+            check_committed("(random)");
         end
 
         $display("edge cases in the random run: no free register %0d, issue queue full %0d,",
                  hit_stall_free, hit_stall_iq);
         $display("  same-cycle write-back %0d, commit + allocate %0d, non-writer while empty %0d,",
                  hit_bypass, hit_commit_alloc, hit_nowrite_while_empty);
-        $display("  commit while stalled %0d", hit_commit_while_stalled);
+        $display("  commit while stalled %0d, commit of a non-writer %0d",
+                 hit_commit_while_stalled, hit_commit_nowrite);
         $display("checks %0d, errors %0d", checks, errors);
         if (errors == 0) $display("PASS");
         else             $display("FAIL");

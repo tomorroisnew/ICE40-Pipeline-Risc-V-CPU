@@ -14,12 +14,20 @@ Written at rename, at the instruction's ROB index:
 
 | Field | Width | Meaning |
 |---|---|---|
-| `instr[31:7]` | 25 | Everything after the opcode: `rd`, `funct3`, `rs1`, `rs2`, `funct7`, and with them every immediate format, the CSR address and `zimm` |
+| `instr[31:0]` | 32 | The whole instruction: opcode, `rd`, `funct3`, `rs1`, `rs2`, `funct7`, and with them every immediate format, the CSR address and `zimm` |
 | `pc[31:2]` | 30 | The instruction's address (the low 2 bits are always 0) |
 | `pred_taken` | 1 | The front end's prediction, for the BRU ([predicted direction](#predicted-direction)) |
 
-56 bits, so **4 block RAMs** side by side (16 bits wide each). Only 8 of their
-256 rows are used.
+63 bits, so **4 block RAMs** side by side (16 bits wide each, 64 bits per
+row). Only 8 of their 256 rows are used.
+
+**Why the whole instruction:** the decoder has already used the opcode, and
+`unit` and `fmt` travel in the issue-queue entry, but they don't tell `lui`
+(`rd = imm`) from `auipc` (`rd = pc + imm`): both go to the ALU with `fmt` U,
+and only the opcode (bit 5) differs. Dropping the opcode would save nothing
+anyway: 4 block RAMs hold 64 bits per row, and 56 bits would leave 8 unused.
+`pc[1:0]` stays out, because instructions are 4-byte aligned (no C extension)
+and 65 bits would need a fifth block RAM.
 
 The immediate isn't stored decoded: the raw bits contain every format, and the
 single [immediate generator](execute.md#immediate-generator) after this RAM
@@ -65,17 +73,17 @@ The front end sends `pred_taken` and `pred_next_pc`
 `pred_taken`, and the BRU rebuilds the predicted next PC as
 `pred_taken ? pc + imm : pc + 4`. That holds as long as the front end only
 predicts direct targets (`pc + imm`). If it ever predicts `jalr` targets (a
-return-address stack), store `pred_next_pc` too: 30 more bits, still 4 block
-RAMs.
+return-address stack), store `pred_next_pc` too: 30 more bits, 93 in all, so 6
+block RAMs.
 
 ## Interface (proposed)
 
 | Signal | Dir | Meaning |
 |---|---|---|
 | `clk` | in | |
-| `we`, `waddr[2:0]`, `wdata[55:0]` | in | From rename |
+| `we`, `waddr[2:0]`, `wdata[62:0]` | in | From rename: `{instr[31:0], pc[31:2], pred_taken}` |
 | `raddr[2:0]` | in | Issuing `rob_idx`, or the ROB head when commit needs `pc` |
-| `rdata[55:0]` | out | To the immediate generator, the units and the ROB |
+| `rdata[62:0]` | out | To the immediate generator, the units and the ROB |
 
 ## Later: 2-wide
 

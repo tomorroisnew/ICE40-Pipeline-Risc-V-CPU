@@ -27,7 +27,7 @@ block RAM. Architectural registers (`x0`–`x31`) become names that point into i
 - **`x0` always maps to `p0`**, which always reads 0 and is never renamed.
 - The ROB and the issue queue hold only **small numbers** (register numbers,
   ROB indexes, a few decode bits), never values. The wide fields that are
-  written once and read once (`instr[31:7]`, `pc`) go to a block-RAM
+  written once and read once (the instruction bits, `pc`) go to a block-RAM
   [payload RAM](payload-ram.md) instead.
 
 **Why:** values stop being copied into the ROB and the reservation stations,
@@ -45,7 +45,7 @@ write a register.
 | One shared issue queue | Fewer entries and comparators than one station per unit | [issue queue](issue-queue.md#why-one-queue) |
 | Units: ALU, MDU, BRU, CSR unit, LSU, sharing one result bus | One PRF write port | [execute](execute.md#result-bus) |
 | Recovery at commit, from a committed RAT | No per-branch snapshots, no partial flushes | [recovery](recovery.md#why-at-commit) |
-| Payload RAM for `instr[31:7]`, `pc`, `pred_taken` | About 380 flip-flops moved into 4 block RAMs | [payload RAM](payload-ram.md#why-a-payload-ram) |
+| Payload RAM for the instruction, `pc`, `pred_taken` | About 380 flip-flops moved into 4 block RAMs | [payload RAM](payload-ram.md#why-a-payload-ram) |
 | Raw instruction bits instead of a decoded `imm` and `op`; one immediate generator | Units read `funct3`/`funct7` from the bits; one small generator instead of a 32-bit `imm` per entry | [execute](execute.md#immediate-generator) |
 | ROB holds only metadata, with one flush bit + 4-bit code | 24 bits per entry instead of ~57 | [reorder buffer](reorder-buffer.md#entry) |
 | Only the predicted direction stored | 32 bits less per payload entry | [payload RAM](payload-ram.md#predicted-direction) |
@@ -55,51 +55,67 @@ write a register.
 ## Block diagram
 
 ```mermaid
-flowchart TB
+flowchart LR
+    classDef done fill:#d8f0dc,stroke:#3a7d44,color:#000
+    classDef partial fill:#fff3cd,stroke:#b08800,color:#000
     classDef planned fill:#eeeeee,stroke:#888,stroke-dasharray:4 3,color:#000
 
-    FE([Front end]):::planned
-    DEC[Decoder]:::planned
-    REN[Rename<br/>RAT, free list, busy table]:::planned
-    ROB[Reorder Buffer<br/>8 entries, metadata only]:::planned
-    IQ[Issue queue<br/>4 entries, numbers only]:::planned
-    PL[(Payload RAM<br/>instr 31:7, pc, pred_taken)]:::planned
-    PRF[(Physical register file<br/>40 × 32, 2 read, 1 write)]:::planned
-    IMM[Immediate generator]:::planned
-    UNITS[ALU · MDU · BRU · CSR unit · LSU]:::planned
-    MEM([Memory Mapper → data memory]):::planned
-    RB{{Result bus<br/>1 per cycle}}:::planned
-    CRAT[Committed RAT<br/>+ committed free list]:::planned
+    FE([Front end<br/>fetcher, predictor,<br/>Instruction Buffer]):::done
 
-    FE -- instruction + prediction --> DEC
-    DEC -. pop .-> FE
-    DEC -- rs1, rs2, rd --> REN
-    DEC -- rd, flags --> ROB
-    DEC -- unit, fmt --> IQ
-    DEC -- "instr[31:7], pc" --> PL
-    REN -- pd, old_pd --> ROB
-    REN -- ps1, ps2, pd --> IQ
-    IQ -- ps1, ps2 --> PRF
+    subgraph DISP ["PrfDispatcher"]
+        DEC[Decoder]:::partial --> REN[RAT, free list,<br/>busy table<br/>+ committed copies]:::partial
+    end
+
+    IQ[Issue queue<br/>4 entries]:::planned
+    PL[(Payload RAM<br/>instr, pc, pred_taken)]:::planned
+    PRF[(PRF<br/>40 × 32)]:::done
+    IMM[Immediate<br/>generator]:::planned
+    UNITS[ALU · MDU · BRU<br/>CSR unit · LSU]:::planned
+    MEM([Memory Mapper,<br/>data memory]):::planned
+    RB{{Result bus}}:::planned
+    ROB[Reorder buffer<br/>8 entries]:::planned
+
+    FE -- entry0 --> DEC
+    REN -- issue_entry --> IQ
+    REN -- "instr, pc" --> PL
     IQ -- rob_idx --> PL
-    IQ -- fmt --> IMM
-    PL --> IMM
+    IQ -- "ps1, ps2" --> PRF
+    PL -- instr --> IMM
+    PL -- "instr, pc" --> UNITS
     PRF -- operands --> UNITS
     IMM -- imm --> UNITS
-    PL -- funct bits, pc --> UNITS
     UNITS <--> MEM
     UNITS --> RB
-    RB -- write value --> PRF
-    RB -. wake up .-> IQ
     RB -- done --> ROB
-    ROB -- commit --> CRAT
-    ROB -. redirect + flush .-> FE
+    PRF --- |"◀ write pd"| RB
+    RB -. wake-up .-> IQ
+    REN -- "rd, pd, old_pd" --> ROB
+    ROB -. "commit: free old_pd" .-> REN
+    ROB -. redirect .-> FE
 ```
+
+Green: implemented and tested · yellow: partly implemented · grey, dashed:
+planned. Solid arrows carry data, dotted ones go backwards: from a later stage
+to an earlier one. The result bus writes the PRF; that line has no arrowhead
+because Mermaid would otherwise place the PRF after the result bus.
+
+The handshakes are left out of the diagram to keep it readable:
+
+| Signal | From → to | What it does |
+|---|---|---|
+| `count`, `pop0` | Instruction Buffer ↔ dispatcher | How many instructions are waiting; the dispatcher takes `entry0` |
+| `issue_full` | Issue queue → dispatcher | No free entry: stall dispatch |
+| `rob_full` | ROB → dispatcher | No free entry: stall dispatch |
+| `rob_idx` (tail) | ROB → issue queue, payload RAM | The new instruction's ROB entry; also its payload RAM row |
+| `wb_valid`, `wb_pd` | Result bus → dispatcher | Clear `pd`'s busy bit |
+| `commit`, `commit_entry` | ROB → dispatcher | The retiring instruction's `rd`, `pd`, `old_pd`, `write` (what dispatch sent as `rob_entry`): free `old_pd`; update the committed RAT and free list |
+| `redirect_valid`, `redirect_pc` | ROB → front end | Restart fetch after a mispredict, trap, `mret` or `fence.i`; flush the buffer |
 
 ## Pipeline
 
 | Stage | What happens | Page |
 |---|---|---|
-| **Rename / dispatch** | Decode `entry0`. Write its `instr[31:7]` and `pc` into the payload RAM. Look up the sources' physical registers in the RAT, and whether they're ready in the busy table. If it writes `rd`, take a free physical register and point `rd` at it. Allocate a ROB entry and an issue-queue entry (plus a load/store-queue entry for memory operations). Pop. | [dispatcher](dispatcher.md) |
+| **Rename / dispatch** | Decode `entry0`. Write its instruction bits and `pc` into the payload RAM. Look up the sources' physical registers in the RAT, and whether they're ready in the busy table. If it writes `rd`, take a free physical register and point `rd` at it. Allocate a ROB entry and an issue-queue entry (plus a load/store-queue entry for memory operations). Pop. | [dispatcher](dispatcher.md) |
 | **Issue** | The oldest issue-queue entry whose sources are ready, and whose unit can take it, is selected. Its sources are read from the PRF, and its instruction bits and `pc` from the payload RAM. | [issue queue](issue-queue.md), [payload RAM](payload-ram.md) |
 | **Execute** | The immediate generator builds `imm`, and the unit computes. ALU, BRU and CSR take 1 cycle; the MDU and loads take longer. | [execute](execute.md) |
 | **Write-back** | One result per cycle on the result bus: the value is written to the PRF, the destination is marked ready, waiting entries wake up, and the ROB entry is marked done. | [execute](execute.md#result-bus) |
