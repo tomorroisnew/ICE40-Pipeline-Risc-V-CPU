@@ -181,7 +181,7 @@ Still to add:
 |---|---|---|
 | ROB | allocate: `rd`, `pd`, `old_pd`, `done`, `flush`, `code`, `is_store`; `rob_full`, `alloc_idx` | out / in |
 | Commit | `rd`, `pd` for the committed RAT; `flush` | in |
-| Payload RAM *(phase 6; until then these travel in `issue_entry`)* | `we`, `waddr` (= `alloc_idx`), `instr[31:7]`, `pc[31:2]`, `pred_taken` | out |
+| Payload RAM | `we`, `waddr` (= `alloc_idx`), `instr[31:7]`, `pc[31:2]`, `pred_taken` | out |
 | LSU | `rob_idx`, `is_store`, `size`, `unsigned`; `lsq_full` | out / in |
 
 ## Tests

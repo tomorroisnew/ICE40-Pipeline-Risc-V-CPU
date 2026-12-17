@@ -33,6 +33,7 @@ Every module also has its own self-checking testbench.
 - [x] [Physical register file](docs/backend/one-width-prf/physical-register-file.md): 2 read ports, 4 block RAMs
 - [ ] [Reorder buffer](docs/backend/one-width-prf/reorder-buffer.md)
 - [ ] [Issue queue](docs/backend/one-width-prf/issue-queue.md)
+- [ ] [Payload RAM](docs/backend/one-width-prf/payload-ram.md)
 - [ ] [Immediate generator](docs/backend/one-width-prf/execute.md#immediate-generator)
 - [ ] [ALU](docs/backend/one-width-prf/execute.md)
 - [ ] [Result bus](docs/backend/one-width-prf/execute.md#result-bus)
@@ -54,7 +55,6 @@ Every module also has its own self-checking testbench.
 - [ ] Registered [Instruction Buffer](docs/frontend/instruction-buffer.md#later) `stall`
 - [ ] FPGA memory ([memory on the UP5K](docs/fpga.md#memory-on-the-up5k))
 - [ ] FPGA top level: pins, clock, reset, LED/UART
-- [ ] [Payload RAM](docs/backend/one-width-prf/payload-ram.md): smaller issue-queue entries, if space is short
 
 **Later**
 - [ ] `jal` prediction, dynamic branch predictor

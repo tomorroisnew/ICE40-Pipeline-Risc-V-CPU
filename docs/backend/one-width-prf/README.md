@@ -28,9 +28,7 @@ block RAM. Architectural registers (`x0`–`x31`) become names that point into i
 - The ROB and the issue queue hold only **small numbers** (register numbers,
   ROB indexes, a few decode bits), never values. The wide fields that are
   written once and read once (`instr[31:7]`, `pc`) go to a block-RAM
-  [payload RAM](payload-ram.md) instead. That RAM is an optimization for
-  [phase 6](roadmap.md#phase-6-fit-the-up5k); until then the issue-queue
-  entries carry those fields.
+  [payload RAM](payload-ram.md) instead.
 
 **Why:** values stop being copied into the ROB and the reservation stations,
 which saves most of the flip-flops a Tomasulo design needs. Commit no longer
