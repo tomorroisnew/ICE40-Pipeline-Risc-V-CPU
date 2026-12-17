@@ -64,7 +64,7 @@ One instruction per cycle, when the head entry is valid and `done`:
 | otherwise | Commit |
 
 "Commit" for an instruction with `rd ≠ 0` means updating the committed RAT
-and freeing `old_pd` ([rename at commit](rename.md#at-commit)). Every commit
+and freeing `old_pd` ([dispatcher, at commit](dispatcher.md#at-commit)). Every commit
 also counts toward `minstret`.
 
 Reading `pc` takes the payload RAM's only read port, so the issue queue holds

@@ -27,7 +27,7 @@ Yosys `synth_ice40` and nextpnr, with today's code:
 | `InstructionBuffer` | 689 | 0 | Circular buffer, 4 × 65-bit entries; mostly multiplexers ([cost](frontend/instruction-buffer.md#cost)). The old shifting queue was 967. |
 | `RegisterFile` | 133 | 8 | 4 copies × 2 blocks |
 | `PrfRegFile` (one-width-prf) | 3 | 4 | 2 copies × 2 blocks; `p0` holds 0 instead of being forced, which was 71 LUTs ([cost](backend/one-width-prf/physical-register-file.md#cost)). Not in `top` yet. |
-| `PrfDispatcher` (one-width-prf rename) | 784 | 0 | 272 flip-flops (RAT 32 × 6, free list, busy table). Measured with a stand-in decoder that only extracts the register fields, as the real one has no logic yet. Most LUTs are the RAT's combinational reads and its variable-index write ([why](backend/one-width-prf/rename.md#tables)). Not in `top` yet. |
+| `PrfDispatcher` (one-width-prf rename/dispatch) | 784 | 0 | 272 flip-flops (RAT 32 × 6, free list, busy table). Measured with a stand-in decoder that only extracts the register fields, as the real one has no logic yet. Most LUTs are the RAT's combinational reads and its variable-index write ([why](backend/one-width-prf/dispatcher.md#tables)). Not in `top` yet. |
 | `top` (front end + register file) | 1,311 logic cells (25%) | 8 (26%) | f<sub>max</sub> ≈ 23–25 MHz |
 
 `top` (`src/core/top.sv`) is a utilization harness: it feeds the modules from a

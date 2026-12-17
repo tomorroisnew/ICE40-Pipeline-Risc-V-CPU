@@ -16,7 +16,7 @@ commit, for ALU instructions only.
   with the `TOHOST` and `CONSOLE` registers. Plus the linker script, startup
   code and build commands ([building test programs](../../verification.md#building-test-programs)).
 - **Decoder** ([page](../../shared/decoder.md)), shared by every back end.
-- **Rename** ([page](rename.md)): RAT, committed RAT, free lists, busy table,
+- **Dispatcher (rename)** ([page](dispatcher.md)): RAT, committed RAT, free lists, busy table,
   and the rename/dispatch stage.
 - **Physical register file** ([page](physical-register-file.md)).
 - **Reorder buffer** ([page](reorder-buffer.md)).

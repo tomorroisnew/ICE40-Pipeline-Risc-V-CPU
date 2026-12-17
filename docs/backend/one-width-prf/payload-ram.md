@@ -38,7 +38,7 @@ on the FPGA (about 2 KB, [memory on the UP5K](../../fpga.md#memory-on-the-up5k))
 
 ## Ports
 
-- **Write** (1 per cycle): from [rename](rename.md), at `alloc_idx`.
+- **Write** (1 per cycle): from the [dispatcher](dispatcher.md), at `alloc_idx`.
 - **Read** (1 per cycle), shared by two users:
   - **Issue:** the issuing instruction's `rob_idx`, read on the same edge as
     the [PRF](physical-register-file.md). The output goes to the immediate

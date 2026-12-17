@@ -10,7 +10,7 @@ This was called the *Scoreboard* in earlier versions of these docs. The
 classic *CDC 6600 scoreboard* is a different, older scheme (in-order issue, no
 ROB); combined with a ROB, this table is the register alias table of
 Tomasulo's algorithm. In this back end it maps registers to **ROB tags**; in
-[one-width-prf](../one-width-prf/rename.md) the RAT maps them to physical
+[one-width-prf](../one-width-prf/dispatcher.md) the RAT maps them to physical
 registers instead.
 
 ## Interface (proposed)

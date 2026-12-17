@@ -1,4 +1,4 @@
-# one-width-prf: rename
+# one-width-prf: dispatcher (rename)
 
 **Status:** 🟡 partly implemented: RAT, free list and busy table done and
 tested; committed copies, flush and the ROB side not yet ·

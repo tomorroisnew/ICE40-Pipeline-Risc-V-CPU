@@ -99,7 +99,7 @@ flowchart TB
 
 | Stage | What happens | Page |
 |---|---|---|
-| **Rename / dispatch** | Decode `entry0`. Write its `instr[31:7]` and `pc` into the payload RAM. Look up the sources' physical registers in the RAT, and whether they're ready in the busy table. If it writes `rd`, take a free physical register and point `rd` at it. Allocate a ROB entry and an issue-queue entry (plus a load/store-queue entry for memory operations). Pop. | [rename](rename.md) |
+| **Rename / dispatch** | Decode `entry0`. Write its `instr[31:7]` and `pc` into the payload RAM. Look up the sources' physical registers in the RAT, and whether they're ready in the busy table. If it writes `rd`, take a free physical register and point `rd` at it. Allocate a ROB entry and an issue-queue entry (plus a load/store-queue entry for memory operations). Pop. | [dispatcher](dispatcher.md) |
 | **Issue** | The oldest issue-queue entry whose sources are ready, and whose unit can take it, is selected. Its sources are read from the PRF, and its instruction bits and `pc` from the payload RAM. | [issue queue](issue-queue.md), [payload RAM](payload-ram.md) |
 | **Execute** | The immediate generator builds `imm`, and the unit computes. ALU, BRU and CSR take 1 cycle; the MDU and loads take longer. | [execute](execute.md) |
 | **Write-back** | One result per cycle on the result bus: the value is written to the PRF, the destination is marked ready, waiting entries wake up, and the ROB entry is marked done. | [execute](execute.md#result-bus) |
@@ -161,7 +161,7 @@ Two kinds of identifiers travel through this back end:
 | Page | What it covers |
 |---|---|
 | [roadmap.md](roadmap.md) | Build order, phases 2–6 |
-| [rename.md](rename.md) | RAT, committed RAT, free list, busy table; the rename/dispatch stage |
+| [dispatcher.md](dispatcher.md) | `PrfDispatcher`: RAT, committed RAT, free list, busy table; the rename/dispatch stage |
 | [physical-register-file.md](physical-register-file.md) | The 40-entry register file |
 | [reorder-buffer.md](reorder-buffer.md) | In-flight instructions in order; commit |
 | [issue-queue.md](issue-queue.md) | Waiting for operands; wake-up and select |

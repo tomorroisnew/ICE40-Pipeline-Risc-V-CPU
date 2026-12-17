@@ -37,7 +37,7 @@ instruction per cycle.
 
 ## How it works
 
-- **Insert:** into any free entry, from [rename](rename.md).
+- **Insert:** into any free entry, from the [dispatcher](dispatcher.md).
 - **Wake-up:** each cycle, every not-ready source compares its register with
   the result bus's `pd`. On a match it becomes ready. With one result bus port
   that is 2 comparators per entry, 8 in total.

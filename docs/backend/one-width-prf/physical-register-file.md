@@ -10,7 +10,7 @@ Holds every value in the core, committed or not: 40 registers × 32 bits, with
 
 It knows nothing about renaming: it is read and written by physical register
 number (`p0`–`p39`) only. Which numbers those are is decided by the
-[rename tables](rename.md).
+[rename tables](dispatcher.md).
 
 ## Why 40 registers
 

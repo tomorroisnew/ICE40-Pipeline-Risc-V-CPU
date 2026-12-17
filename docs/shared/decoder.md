@@ -2,7 +2,7 @@
 
 **Status:** ⬜ planned · **Used by:** every back end ([boundary](../conventions.md#front-end-and-back-end))
 
-**So far** ([source](../../src/core/backend/shared/Decoder.sv)): ports only, no logic. `rs1`, `rs2`, `rd`, `unit` (`cpu_pkg::execution_units_e`) and `write_register` (this page's `writes_rd`), the outputs [rename](../backend/one-width-prf/rename.md#the-stage) uses today. `write_register` must come from the opcode, not only `rd ≠ 0`: in stores and branches, bits 11:7 are immediate bits.
+**So far** ([source](../../src/core/backend/shared/Decoder.sv)): ports only, no logic. `rs1`, `rs2`, `rd`, `unit` (`cpu_pkg::execution_units_e`) and `write_register` (this page's `writes_rd`), the outputs the [dispatcher](../backend/one-width-prf/dispatcher.md#the-stage) uses today. `write_register` must come from the opcode, not only `rd ≠ 0`: in stores and branches, bits 11:7 are immediate bits.
 
 Turns a 32-bit instruction into the fields a back end needs: which kind of unit
 runs it, the operation, the registers it reads and writes, and its immediate.

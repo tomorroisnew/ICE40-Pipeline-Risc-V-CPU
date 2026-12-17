@@ -35,7 +35,7 @@ these pages disagree, change one of them so they match again.
 | Decoder | ⬜ | [shared/decoder.md](shared/decoder.md) |
 | Functional units (ALU, MDU, BRU, LSU, CSR) | ⬜ | [shared/functional-units.md](shared/functional-units.md) |
 | Memory system and Memory Mapper | ⬜ | [shared/memory-system.md](shared/memory-system.md) |
-| **one-width-prf:** rename (`PrfDispatcher`: RAT, free list, busy table) | 🟡 | [rename.md](backend/one-width-prf/rename.md) |
+| **one-width-prf:** dispatcher (`PrfDispatcher`, rename: RAT, free list, busy table) | 🟡 | [dispatcher.md](backend/one-width-prf/dispatcher.md) |
 | **one-width-prf:** physical register file | ✅ | [physical-register-file.md](backend/one-width-prf/physical-register-file.md) |
 | **one-width-prf:** reorder buffer | ⬜ | [reorder-buffer.md](backend/one-width-prf/reorder-buffer.md) |
 | **one-width-prf:** issue queue | ⬜ | [issue-queue.md](backend/one-width-prf/issue-queue.md) |
