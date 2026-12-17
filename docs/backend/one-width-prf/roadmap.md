@@ -75,8 +75,10 @@ and continues.
 
 - **Registered `stall`** in the Instruction Buffer, and smaller entries if
   space is short ([later](../../frontend/instruction-buffer.md#later)).
-- **FPGA memory:** instruction and data memories behind the same two ports
-  ([memory on the UP5K](../../fpga.md#memory-on-the-up5k)).
+- **FPGA memory:** one 128 KB SPRAM memory for code and data behind the same
+  two ports, with an arbiter for its single port (the fetcher gets a
+  "not granted" input), and a boot loader that copies the program from the SPI
+  flash ([memory on the UP5K](../../fpga.md#memory-on-the-up5k)).
 - **FPGA top level:** pins (`pins.pcf`), clock, reset, an output (LED or UART)
   driven by MMIO.
 

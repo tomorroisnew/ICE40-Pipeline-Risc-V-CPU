@@ -23,7 +23,14 @@ module PrfDispatcher (
 
     // From commit: the ROB entry of the instruction retiring this cycle
     input cpu_pkg::prf_rob_entry_t commit_entry,
-    input logic commit
+    input logic commit,
+
+    // From rob, the tail of the rob buffer
+    input logic [2:0] rob_idx,
+
+    // To Payload Ram. All big data that the execution units will need
+    output cpu_pkg::instruction_entry_t wdata,
+    output logic we
 );
     // Fetch instructions from the buffer in order
     // Assign a rd its own physical destination in prf
@@ -84,7 +91,8 @@ module PrfDispatcher (
         issue_entry.ps2         = ps2;
         issue_entry.ready2      = ready2;
         issue_entry.pd          = pd;
-        issue_entry.instruction = instruction;
+        issue_entry.rob_idx     = rob_idx;
+        // issue_entry.instruction = instruction;
 
         rob_entry.rd     = rd;
         rob_entry.pd     = pd;
@@ -146,5 +154,9 @@ module PrfDispatcher (
             end
         end
     end
+
+    // To payload ram bullshits
+    assign wdata = entry0;
+    assign we    = pop0;
     
 endmodule

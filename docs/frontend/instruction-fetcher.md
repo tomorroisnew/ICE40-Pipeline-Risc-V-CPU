@@ -76,6 +76,11 @@ Example: a 2-cycle stall while the pair at `0x08` is waiting.
 - **`jalr`** (function returns) would need a return-address stack.
 - **Reset PC is fixed at `0x0`.** A parameter would let tests linked elsewhere
   run unchanged ([memory system](../shared/memory-system.md)).
+- **It assumes the memory answers every cycle.** On the FPGA, code and data
+  share one single-ported SPRAM, and a load or store takes the port for a
+  cycle ([arbiter](../fpga.md#one-port-the-arbiter)). The fetcher will need a
+  "not granted" input that holds `pc` like `stall`, with IF2 knowing that no
+  data comes back for that cycle.
 
 ## Tests
 

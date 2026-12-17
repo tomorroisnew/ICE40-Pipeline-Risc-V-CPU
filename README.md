@@ -29,11 +29,11 @@ Every module also has its own self-checking testbench.
 **Phase 2. Minimal core** (one-width-prf, ALU only)
 - [ ] [Simulation memory](docs/shared/memory-system.md#simulation-memory-model): program loading, `TOHOST` and `CONSOLE`
 - [ ] [Decoder](docs/shared/decoder.md)
-- [ ] [Dispatcher](docs/backend/one-width-prf/dispatcher.md) (`PrfDispatcher`, rename): RAT, free list, busy table, committed copies and the ROB entry done; `rob_full`, `rob_idx` and flush to do
+- [ ] [Dispatcher](docs/backend/one-width-prf/dispatcher.md) (`PrfDispatcher`, rename): RAT, free list, busy table, committed copies, ROB entry, `rob_idx` and payload write done; `rob_full` and flush to do
 - [x] [Physical register file](docs/backend/one-width-prf/physical-register-file.md): 2 read ports, 4 block RAMs
 - [ ] [Reorder buffer](docs/backend/one-width-prf/reorder-buffer.md)
 - [ ] [Issue queue](docs/backend/one-width-prf/issue-queue.md)
-- [ ] [Payload RAM](docs/backend/one-width-prf/payload-ram.md)
+- [x] [Payload RAM](docs/backend/one-width-prf/payload-ram.md): 8 rows, 5 block RAMs (4 once `pc[1:0]` is dropped)
 - [ ] [Immediate generator](docs/backend/one-width-prf/execute.md#immediate-generator)
 - [ ] [ALU](docs/backend/one-width-prf/execute.md)
 - [ ] [Result bus](docs/backend/one-width-prf/execute.md#result-bus)
@@ -53,7 +53,7 @@ Every module also has its own self-checking testbench.
 
 **Phase 6. Fit the UP5K**
 - [ ] Registered [Instruction Buffer](docs/frontend/instruction-buffer.md#later) `stall`
-- [ ] FPGA memory ([memory on the UP5K](docs/fpga.md#memory-on-the-up5k))
+- [ ] FPGA memory: code and data in SPRAM, port arbiter, boot loader from flash ([memory on the UP5K](docs/fpga.md#memory-on-the-up5k))
 - [ ] FPGA top level: pins, clock, reset, LED/UART
 
 **Later**
@@ -132,7 +132,7 @@ simulation, and opens the waveform in GTKWave.
 
 `MODULE` defaults to `RegisterFile`. Modules with a testbench:
 `BranchPredictor`, `InstructionFetcher`, `InstructionBuffer`, `RegisterFile`,
-`PrfRegFile`, `PrfDispatcher`, `Decoder`. Testbenches for several modules
+`PrfRegFile`, `PrfDispatcher`, `PrfPayloadRam`, `Decoder`. Testbenches for several modules
 together: `FrontEnd` (fetcher + buffer, with redirects) and `PrfPipeline`
 (front end + dispatcher, running a program).
 

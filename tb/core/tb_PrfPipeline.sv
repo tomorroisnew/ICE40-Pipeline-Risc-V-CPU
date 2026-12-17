@@ -23,6 +23,8 @@
 //     and bits), so nothing is lost, repeated or reordered on the way;
 //   - pop0, ps1, ps2, the ready bits, that pd is free, and unit;
 //   - rob_entry (rd, old_pd, write), and the committed RAT and free list;
+//   - rob_idx (the ROB stand-in's tail) in issue_entry, and the payload RAM
+//     write (wdata = entry0, we = pop0);
 //   - that the pipeline never stops for good.
 // The first instructions are printed as a trace.
 module tb_PrfPipeline;
@@ -86,6 +88,9 @@ module tb_PrfPipeline;
     logic issue_full = 0, wb_valid = 0, commit = 0, disp_flush;
     logic [5:0] wb_pd = 0;
     prf_rob_entry_t rob_entry, commit_entry = '0;
+    logic [2:0] rob_idx = 0;                  // the ROB stand-in's tail
+    instruction_entry_t payload_wdata;
+    logic payload_we;
 
     PrfDispatcher disp (
         .clk(clk),
@@ -100,6 +105,9 @@ module tb_PrfPipeline;
         .wb_pd(wb_pd),
         .rob_entry(rob_entry),
         .commit_entry(commit_entry),
+        .rob_idx(rob_idx),
+        .wdata(payload_wdata),
+        .we(payload_we),
         .commit(commit)
     );
 
@@ -276,6 +284,10 @@ module tb_PrfPipeline;
                     if (issue_entry.pd == 0 || issue_entry.pd >= NPHYS || !m_free[issue_entry.pd])
                         fail($sformatf("pd = p%0d is not a free register", issue_entry.pd));
                 end
+                checks += 3;
+                if (issue_entry.rob_idx !== rob_idx) fail($sformatf("issue_entry.rob_idx = %0d, expected %0d", issue_entry.rob_idx, rob_idx));
+                if (payload_wdata !== entry0)         fail("payload wdata differs from entry0");
+                if (payload_we !== exp_pop)           fail($sformatf("payload we = %0d, expected %0d", payload_we, exp_pop));
                 checks += 4;
                 if (rob_entry.rd !== rd)              fail($sformatf("rob_entry.rd = x%0d, expected x%0d", rob_entry.rd, rd));
                 if (rob_entry.write !== wr)           fail($sformatf("rob_entry.write = %0d, expected %0d", rob_entry.write, wr));
@@ -298,6 +310,7 @@ module tb_PrfPipeline;
             // Model: the same updates as the edge
             if (exp_pop) begin
                 q_rob.push_back(int'(e_seen));
+                rob_idx = rob_idx + 1;
                 if (wr) begin
                     m_rat[rd] = pd_seen;
                     m_free[pd_seen] = 0;

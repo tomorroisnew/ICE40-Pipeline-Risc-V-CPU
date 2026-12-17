@@ -202,7 +202,7 @@ Rough estimates (±50%) in iCE40 logic cells, each a LUT4 plus a flip-flop:
 | ROB (8 × 24 bits, metadata only) | 250 – 400 |
 | Issue queue (4 × 33 bits) with wake-up and select | 250 – 450 |
 | PRF | ~50, plus 4 block RAMs |
-| Payload RAM | ~20, plus 4 block RAMs |
+| Payload RAM | 1, plus 5 block RAMs (4 with `pc[1:0]` dropped) |
 | Immediate generator | 50 – 100 |
 | ALU | 300 – 450 |
 | MDU (multiply on DSPs, iterative divide) | 250 – 450 |

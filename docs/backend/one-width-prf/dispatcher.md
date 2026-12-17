@@ -1,8 +1,8 @@
 # one-width-prf: dispatcher (rename)
 
 **Status:** 🟡 partly implemented: RAT, free list, busy table, committed
-copies and the ROB entry done and tested; `rob_full`, `rob_idx` and flush not
-yet ·
+copies, the ROB entry, `rob_idx` and the payload write done and tested;
+`rob_full` and flush not yet ·
 **Roadmap:** [phase 2](roadmap.md#phase-2-minimal-core) ·
 **Module:** `PrfDispatcher` ([source](../../../src/core/backend/one-width-prf/PrfDispatcher.sv),
 [test](../../../tb/core/tb_PrfDispatcher.sv))
@@ -151,6 +151,13 @@ instruction from dispatch to commit, in order. Keeping a second in-order list
 in the dispatcher would mean two FIFOs that must move in lockstep. One struct
 port each way keeps the port list short, and what goes in comes back out.
 
+**Why the dispatcher drives the payload RAM write:** the moment an instruction
+enters the back end is one event, `pop0`, and it fills three places: the
+issue queue (`issue_entry`), the ROB (`rob_entry`) and the payload RAM
+(`wdata`). One module sending all three keeps them together, even though the
+payload data is `entry0` unchanged. The issue queue then holds only small
+numbers; the instruction bits wait in block RAM until issue.
+
 **Why two free lists:** they free at the same moment but take at different
 ones. The free list takes `pd` at dispatch, so it knows about every
 instruction in flight and is the one registers are handed out from. The
@@ -194,19 +201,20 @@ What `PrfDispatcher` has today:
 |---|---|---|
 | Front end | `entry0`, `count` | in |
 | | `pop0` | out |
-| Issue queue | `issue_entry` (`cpu_pkg::prf_issue_entry_t`): `unit`, `ps1`, `ready1`, `ps2`, `ready2`, `pd` (p0 = no destination), `instruction` | out |
+| Issue queue | `issue_entry` (`cpu_pkg::prf_issue_entry_t`, 32 bits): `unit`, `ps1`, `ready1`, `ps2`, `ready2`, `pd` (p0 = no destination), `rob_idx` | out |
 | | `issue_full` | in |
 | Result bus | `wb_valid`, `wb_pd` | in |
 | ROB | `rob_entry` (`cpu_pkg::prf_rob_entry_t`): `rd`, `pd`, `old_pd`, `write`; the ROB pushes it when `pop0` is 1 | out |
+| | `rob_idx`: the ROB's tail register, the entry this instruction gets; goes into `issue_entry` | in |
 | Commit | `commit`, `commit_entry` (the same struct, for the instruction retiring) | in |
+| Payload RAM | `wdata` (`cpu_pkg::instruction_entry_t`, `entry0` as is), `we` (= `pop0`); the payload RAM writes it at `rob_idx` | out |
 
 Still to add:
 
 | Group | Signals | Dir |
 |---|---|---|
-| ROB | `rob_full` (into `pop0`), `alloc_idx` (into `issue_entry`); later `is_store` and the trap fields | in / out |
+| ROB | `rob_full` (into `pop0`); later `is_store` and the trap fields | in / out |
 | Flush | `flush` (an input, replacing today's unused output) | in |
-| Payload RAM | `we`, `waddr` (= `alloc_idx`), `instr[31:0]`, `pc[31:2]`, `pred_taken` | out |
 | LSU | `rob_idx`, `is_store`, `size`, `unsigned`; `lsq_full` | out / in |
 
 ## Tests
@@ -214,7 +222,7 @@ Still to add:
 `make test MODULE=PrfDispatcher WAVES=0`. The testbench drives the decoder's
 outputs inside the DUT with `force`, so it tests the dispatcher alone. It also
 plays the ROB: it keeps every popped `rob_entry` in order and hands the oldest
-back as `commit_entry`.
+back as `commit_entry`, and its tail (pushes counted mod 8) drives `rob_idx`.
 
 - **Directed:** reset mapping; `instruction`/`unit` pass through; no pop with an
   empty buffer or a full issue queue; instructions without a destination;
@@ -231,14 +239,16 @@ back as `commit_entry`.
   compares the whole free list and busy table with the model. It checks
   `rob_entry` (`old_pd` is the previous mapping) and compares the committed
   RAT and free list after every cycle; about 15% of commits have no
-  destination. It doesn't assume which free register is picked.
+  destination. Every cycle it also checks that `issue_entry` carries `rob_idx`
+  and that the payload write is `entry0` with `we = pop0`. It doesn't assume which free register is picked.
 - **Checked against bugs:** each of these, put in on purpose, makes it fail:
   no same-cycle write-back check, `issue_full` missing from `pop0`, no free
   check, `free[pd]` or `busy[pd]` not updated, busy not cleared at write-back,
   wrong free-list reset, tables updated without `pop0`, commit only while
   popping; committing without checking `write`, the committed RAT indexed by
   `old_pd`, `pd` not taken from the committed free list, the committed RAT not
-  reset, `old_pd` read after the write.
+  reset, `old_pd` read after the write; `we` without `pop0`, `rob_idx` not
+  passed on, `pred_taken` dropped from `wdata`.
 
 Still to test, with the missing parts: flush restores the committed copies;
 an unused source is ready.

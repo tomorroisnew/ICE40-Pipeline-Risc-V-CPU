@@ -89,11 +89,11 @@ ever be acted on, because acting on it flushes all the others.
 
 | Group | Signals | Dir |
 |---|---|---|
-| Rename | allocate: `rd`, `pd`, `old_pd`, `done`, `flush`, `code`, `is_store`; `alloc_idx`, `rob_full` | in / out |
+| Dispatcher | allocate: `rob_entry` (`rd`, `pd`, `old_pd`, `write`) when `pop0`; later `is_store`; out: `rob_idx` (the tail), `rob_full` | in / out |
 | Result bus | `valid`, `rob_idx`, `flush`, `code`, `redirect_pc` | in |
 | Payload RAM | `pc_read` (use the read port for the head), `pc` | out / in |
 | Issue queue | `hold_issue` | out |
-| Rename tables | commit: `valid`, `rd`, `pd`, `old_pd` | out |
+| Dispatcher | commit: `commit`, `commit_entry` (the head's `rob_entry`) | out |
 | LSU | `store_commit` | out |
 | CSR unit | `trap_valid`, `trap_pc`, `trap_cause`; reads `mtvec`, `mepc` | out / in |
 | Everyone | `rob_head`; `flush`, `redirect_valid`, `redirect_pc` | out |

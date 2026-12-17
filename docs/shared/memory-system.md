@@ -39,9 +39,9 @@ GCC and riscv-tests produce one image where data follows code. With one RAM,
 the testbench loads it as is. Separate instruction and data RAMs need a linker
 script that places data at another address, and a loader for each memory.
 
-On the UP5K the memory has to be split anyway, because SPRAM is single-ported
-([FPGA](../fpga.md#memory-on-the-up5k)). The core's two ports don't change;
-only what sits behind them does.
+The UP5K keeps the one RAM, made of its 4 SPRAMs, but SPRAM has a single port,
+so fetch and the LSU take turns ([FPGA](../fpga.md#memory-on-the-up5k)). The
+core's two ports don't change; only what sits behind them does.
 
 ## Memory Mapper
 
@@ -57,6 +57,11 @@ that device's read data. It also tells the LSU when an address is unmapped,
 | `is_mmio` | out | The address is I/O: loads must not run speculatively |
 | `fault` | out | The address is unmapped |
 | per-region ports | out/in | RAM data port; MMIO registers |
+
+On the FPGA it also owns the single SPRAM port and arbitrates it: the LSU
+first, fetch in every other cycle, and a "not granted" signal to the fetcher
+when the LSU takes it ([arbiter](../fpga.md#one-port-the-arbiter)). In
+simulation the RAM model has two ports and nothing waits.
 
 ## Simulation memory model
 
@@ -85,6 +90,7 @@ core.
 
 ## On an FPGA
 
-Fetching 64 bits while the LSU accesses data needs two memories or two ports.
-The UP5K's SPRAM is single-ported, so the FPGA layout differs from the
-simulation map: see [FPGA notes](../fpga.md#memory-on-the-up5k).
+The UP5K uses one 128 KB RAM made of its 4 SPRAMs for code and data, with the
+same memory map as simulation. The differences: one port instead of two, so
+fetch and the LSU take turns, and SPRAM starts empty, so a boot loader copies
+the program in from the SPI flash ([FPGA notes](../fpga.md#memory-on-the-up5k)).

@@ -1,7 +1,8 @@
 # one-width-prf: payload RAM
 
-**Status:** ⬜ planned · **Roadmap:** [phase 2](roadmap.md#phase-2-minimal-core)
-· **Module:** `PrfPayloadRam`
+**Status:** ✅ implemented and tested · **Roadmap:** [phase 2](roadmap.md#phase-2-minimal-core)
+· **Module:** `PrfPayloadRam` ([source](../../../src/core/backend/one-width-prf/PrfPayloadRam.sv),
+[test](../../../tb/core/tb_PrfPayloadRam.sv))
 
 Holds the wide fields of each instruction in flight, which are written once at
 rename and read once at issue. They live in block RAM, indexed by ROB index,
@@ -20,6 +21,11 @@ Written at rename, at the instruction's ROB index:
 
 63 bits, so **4 block RAMs** side by side (16 bits wide each, 64 bits per
 row). Only 8 of their 256 rows are used.
+
+**Today the module stores the whole 65-bit `cpu_pkg::instruction_entry_t`,
+`address[1:0]` included, so it takes 5 block RAMs.** Storing
+`{instruction, address[31:2], pred_taken}` and putting `2'b00` back on the
+read side brings it to 4.
 
 **Why the whole instruction:** the decoder has already used the opcode, and
 `unit` and `fmt` travel in the issue-queue entry, but they don't tell `lui`
@@ -41,12 +47,14 @@ immediate in each of the 4 issue-queue entries and a 32-bit `pc` in each of the
 8 ROB entries, plus the multiplexers to read them. That's about 7% of the UP5K
 for values that are written once and read once. The iCE40 has no small
 distributed RAM, so block RAM is the place for them, even with most of its
-depth unused. The cost is 4 block RAMs that the instruction memory can't use
-on the FPGA (about 2 KB, [memory on the UP5K](../../fpga.md#memory-on-the-up5k)).
+depth unused. Block RAM isn't needed for program memory on the FPGA (code and
+data live in SPRAM, [memory on the UP5K](../../fpga.md#memory-on-the-up5k)), so
+the blocks are free to spend here.
 
 ## Ports
 
-- **Write** (1 per cycle): from the [dispatcher](dispatcher.md), at `alloc_idx`.
+- **Write** (1 per cycle): from the [dispatcher](dispatcher.md) (`wdata`, `we`),
+  at `rob_idx`, the ROB's tail.
 - **Read** (1 per cycle), shared by two users:
   - **Issue:** the issuing instruction's `rob_idx`, read on the same edge as
     the [PRF](physical-register-file.md). The output goes to the immediate
@@ -76,14 +84,37 @@ predicts direct targets (`pc + imm`). If it ever predicts `jalr` targets (a
 return-address stack), store `pred_next_pc` too: 30 more bits, 93 in all, so 6
 block RAMs.
 
-## Interface (proposed)
+## Interface
 
 | Signal | Dir | Meaning |
 |---|---|---|
 | `clk` | in | |
-| `we`, `waddr[2:0]`, `wdata[62:0]` | in | From rename: `{instr[31:0], pc[31:2], pred_taken}` |
-| `raddr[2:0]` | in | Issuing `rob_idx`, or the ROB head when commit needs `pc` |
-| `rdata[62:0]` | out | To the immediate generator, the units and the ROB |
+| `rst` | in | Unused: block RAM has no reset |
+| `we`, `wdata`, `w_rob_idx[2:0]` | in | From the dispatcher: `we = pop0`, `wdata` a `cpu_pkg::instruction_entry_t`; `w_rob_idx` is the ROB's tail |
+| `r_rob_idx[2:0]` | in | The issuing instruction's `rob_idx` (later also the ROB head, when commit needs `pc`) |
+| `payload` | out | `cpu_pkg::instruction_entry_t`, registered on the falling edge; to the immediate generator, the units and the ROB |
+
+The array is declared `logic [$bits(wdata)-1:0] paylods [8]`: plain vectors,
+because Yosys shrinks an array of structs to 1 bit per row, and `$bits` of
+the signal, because Yosys can't parse `$bits` of a package type.
+
+## Tests
+
+`make test MODULE=PrfPayloadRam WAVES=0`. Inputs change after the rising
+edge, as in the core; the testbench checks the read after the falling edge
+against a model of the 8 rows, and that `payload` doesn't change between
+falling edges.
+
+- **Directed:** all 8 rows written and read back; all-ones and all-zeros rows
+  and `address[1:0]` survive; `we = 0` writes nothing; a write changes only its
+  row; a write and a read of different rows in one cycle, the written row
+  readable the next cycle; the same row written and read in one cycle (the
+  read sees the old value: the read is mid-cycle, the write at the end); the
+  output holds between reads.
+- **Random:** 20,000 cycles of random writes and reads against the model.
+- **Checked against bugs:** each of these, put in on purpose, makes it fail:
+  `we` ignored, 4 rows instead of 8, read on the rising edge, a combinational
+  read, a wrong write index, `pred_taken` dropped.
 
 ## Later: 2-wide
 

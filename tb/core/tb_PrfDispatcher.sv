@@ -18,7 +18,9 @@
 // The testbench is also the ROB: it keeps every popped instruction's
 // rob_entry in order and hands the oldest back as commit_entry. It checks
 // rob_entry against the model, and the committed RAT and free list after every
-// random cycle.
+// random cycle. Its tail (pushes counted mod 8) drives rob_idx; the testbench
+// checks that issue_entry carries it, and that the payload RAM write (wdata,
+// we) is entry0 and pop0.
 module tb_PrfDispatcher;
     import cpu_pkg::*;
 
@@ -33,18 +35,21 @@ module tb_PrfDispatcher;
     prf_rob_entry_t commit_entry = '0;
     prf_rob_entry_t rob_entry;
     logic        commit = 0;
+    logic [2:0]  rob_idx = 0;                 // the ROB stand-in's tail
+    instruction_entry_t wdata;
+    logic        we;
     logic        pop0, flush;
     prf_issue_entry_t issue_entry;
     // The issue-queue fields, unpacked for the checks
     execution_units_e unit;
     logic [5:0]  ps1, ps2, pd;
-    logic [31:0] instruction;
+    logic [2:0]  iq_rob_idx;
     logic        ready1, ready2;
     assign unit        = issue_entry.unit;
     assign ps1         = issue_entry.ps1;
     assign ps2         = issue_entry.ps2;
     assign pd          = issue_entry.pd;
-    assign instruction = issue_entry.instruction;
+    assign iq_rob_idx  = issue_entry.rob_idx;
     assign ready1      = issue_entry.ready1;
     assign ready2      = issue_entry.ready2;
     logic        issue_full = 0;
@@ -83,6 +88,7 @@ module tb_PrfDispatcher;
         m_cfree = 40'hFF_0000_0000;
         m_busy = '0;
         q_rob.delete();
+        rob_idx = 0;
     endtask
 
     task automatic fail(input string msg);
@@ -114,6 +120,8 @@ module tb_PrfDispatcher;
         count = 3'(cnt);
         d_rd = rd; d_rs1 = rs1; d_rs2 = rs2; d_wr = wr; d_unit = u;
         entry0.instruction = instr;
+        entry0.address = $urandom;
+        entry0.pred_taken = 1'($urandom);
         issue_full = iqfull;
         wb_valid = wbv; wb_pd = wbpd;
         commit = cmt; commit_entry = cmte;
@@ -121,8 +129,12 @@ module tb_PrfDispatcher;
 
         exp_pop = (cnt >= 1) && (!wr || m_free != 0) && !iqfull;
         expect_eq("pop0", pop0, exp_pop);
-        expect_eq("instruction", instruction, instr);
         expect_eq("unit", unit, u);
+        expect_eq("issue_entry.rob_idx", iq_rob_idx, rob_idx);
+        // The payload RAM write: entry0 as is, enabled by pop0
+        checks++;
+        if (wdata !== entry0) fail("wdata differs from entry0");
+        expect_eq("we", we, exp_pop);
 
         if (cnt >= 1) begin
             exp_r1 = !m_busy[m_rat[rs1]] || (wbv && wbpd == m_rat[rs1]);
@@ -149,7 +161,10 @@ module tb_PrfDispatcher;
 
         @(posedge clk);
         // Model: the same updates as the edge
-        if (exp_pop) q_rob.push_back(int'(e));
+        if (exp_pop) begin
+            q_rob.push_back(int'(e));
+            rob_idx = rob_idx + 1;                    // the tail moves on a push
+        end
         if (exp_pop && wr) begin
             m_rat[rd] = pd;
             m_free[pd] = 0;
@@ -230,7 +245,7 @@ module tb_PrfDispatcher;
         end
 
         // ------------------------------------------------------------
-        section("instruction and unit pass through");
+        section("unit, rob_idx and the payload write pass through");
         cycle(1, 0, 1, 2, 0, .u(LSU), .instr(32'hDEAD_BEEF));
         cycle(1, 0, 1, 2, 0, .u(MDU), .instr(32'h0123_4567));
 

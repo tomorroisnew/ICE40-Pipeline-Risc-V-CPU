@@ -28,7 +28,7 @@ package cpu_pkg;
         logic [5:0]  ps2;
         logic        ready2;
         logic [5:0]  pd;           // p0 when it writes no register
-        logic [31:0] instruction;
+        logic [2:0] rob_idx;
     } prf_issue_entry_t;
 
     // one-width-prf: what the dispatcher sends to the ROB for one instruction,

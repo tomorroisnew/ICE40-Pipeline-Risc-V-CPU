@@ -13,7 +13,7 @@ Lattice iCE40 UP5K, `sg48` package (`make pnr` uses `--up5k --package sg48`):
 |---|---|
 | Logic cells (LUT4 + flip-flop) | 5,280 |
 | Block RAM (EBR) | 30 × 4 Kbit (15 KB), dual-port, 16-bit max width |
-| SPRAM | 4 × 256 Kbit (128 KB total), single-port, 16-bit wide each |
+| SPRAM | 4 × 256 Kbit (128 KB total), single-port, 16-bit wide each; used as the core's memory ([below](#memory-on-the-up5k)) |
 | DSP (`SB_MAC16`) | 8 |
 
 ## Measured
@@ -27,6 +27,7 @@ Yosys `synth_ice40` and nextpnr, with today's code:
 | `InstructionBuffer` | 689 | 0 | Circular buffer, 4 × 65-bit entries; mostly multiplexers ([cost](frontend/instruction-buffer.md#cost)). The old shifting queue was 967. |
 | `RegisterFile` | 133 | 8 | 4 copies × 2 blocks |
 | `PrfRegFile` (one-width-prf) | 3 | 4 | 2 copies × 2 blocks; `p0` holds 0 instead of being forced, which was 71 LUTs ([cost](backend/one-width-prf/physical-register-file.md#cost)). Not in `top` yet. |
+| `PrfPayloadRam` (one-width-prf) | 1 | 5 | 8 rows × 65 bits, read on the falling edge (`SB_RAM40_4KNR`). 4 blocks once `address[1:0]` is dropped ([entry](backend/one-width-prf/payload-ram.md#entry)). Not in `top` yet. |
 | `PrfDispatcher` (one-width-prf rename/dispatch) | 961 | 0 | 272 flip-flops (RAT 32 × 6, free list, busy table), with the real decoder. Most LUTs are the RAT's three combinational reads (`rs1`, `rs2`, and `rd` for `old_pd`, about 180 LUTs each) and its variable-index write ([why](backend/one-width-prf/dispatcher.md#tables)). The committed RAT and free list are removed by synthesis until a flush reads them; expect about 230 more flip-flops then. Not in `top` yet. |
 | `top` (front end + register file) | 1,311 logic cells (25%) | 8 (26%) | f<sub>max</sub> ≈ 23–25 MHz |
 
@@ -63,20 +64,51 @@ already tops out around 25 MHz.
 ## Memory on the UP5K
 
 The simulation uses one RAM with two ports
-([why](shared/memory-system.md#why-one-ram)). On the UP5K:
+([why](shared/memory-system.md#why-one-ram)). On the UP5K, code and data share
+**one RAM made of all 4 SPRAMs**, as in simulation, but with a single port.
 
-- **SPRAM is single-ported**, so fetch and the LSU can't share it in the same
-  cycle. Split the memory: instructions in one memory, data in another.
-- **64-bit fetch:** 4 block RAMs side by side (16 bits each) give 64 bits ×
-  256 words = 2 KB of instruction memory; 4 SPRAMs side by side give 64 bits ×
-  16K = 128 KB, but then no SPRAM is left for data.
-- A workable split:
-  - **Instructions in block RAM:** 4 blocks per 2 KB at 64 bits wide; about
-    10 KB using the 22 blocks the physical register file and payload RAM
-    leave.
-  - **Data in SPRAM:** 2 SPRAMs give 64 KB at 32 bits wide; all 4 give 128 KB.
-  - The two memories sit at different addresses, so the linker script places
-    `.data`, `.bss` and the stack in the data RAM. The startup code copies the
-    initial `.data` values there.
-- Program images go into block RAM at configuration time (Yosys
-  `$readmemh`); SPRAM can't be initialized that way and starts empty.
+| | |
+|---|---|
+| Layout | 4 SPRAMs side by side: 64 bits × 16K words = **128 KB**, the fetcher's 64-bit block in one access |
+| Data accesses | The LSU uses the same 64-bit words: a 32-bit access selects one half, and the SPRAM write mask (`MASKWREN`, one bit per 4-bit nibble) writes only the bytes of `sb`, `sh` and `sw` |
+| Block RAM | None for memory: all 30 stay free for the core (9 used today) |
+
+**Why one SPRAM memory instead of instructions in block RAM and data in
+SPRAM:**
+
+- **Much more room for programs.** After the core's block RAMs, the rest would
+  hold about 10 KB of code (4 blocks per 2 KB at 64 bits wide), and less as
+  the payload RAM grows. Unified SPRAM gives code and data 128 KB together.
+- **Fetch has bandwidth to spare.** It delivers 2 instructions per cycle and
+  the back end dispatches 1, so a cycle lent to a load or store is mostly
+  absorbed by the [Instruction Buffer](frontend/instruction-buffer.md).
+- **The same memory map as simulation:** one image with code and data, no
+  linker script that splits them, no copy of `.data` at startup.
+- **Cost:** an arbiter for the single port, and a boot loader, because SPRAM
+  can't be loaded from the bitstream.
+
+### One port: the arbiter
+
+SPRAM does one access per cycle, a read or a write. The
+[Memory Mapper](shared/memory-system.md#memory-mapper) decides each cycle who
+gets it:
+
+- **The LSU first.** Its accesses are older work: a waiting load holds up
+  instructions behind it, and a waiting store holds up commit.
+- **Fetch otherwise.** When it loses the port, the fetcher holds `pc` as it
+  does for `stall`, and IF2 must know that no data comes back for the lost
+  cycle ([fetcher](frontend/instruction-fetcher.md#limits)).
+
+The core's two ports stay as they are; the arbiter sits behind them.
+
+### Starting empty: the boot loader
+
+Block RAM gets its contents from the bitstream; SPRAM powers up undefined. The
+program is stored in the iCEBreaker's SPI flash, after the bitstream (for
+example at 1 MB), and a boot loader copies it into SPRAM after reset, holding
+the core in reset until it's done. It can be a small hardware state machine
+that reads the flash, or a short program in 1–2 block RAMs. Simulation needs
+neither: the testbench loads the hex file directly.
+
+Because stores can now overwrite code that is already fetched, programs that
+write code must run `fence.i` before executing it (phase 5).
