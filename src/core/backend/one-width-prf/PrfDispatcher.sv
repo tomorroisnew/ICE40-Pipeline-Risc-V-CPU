@@ -6,7 +6,7 @@ module PrfDispatcher (
     input logic [2:0] count,
 
     // To InstructionBuffer
-    output logic pop0, flush,
+    output logic pop0,
 
     // To issue queue
     output cpu_pkg::prf_issue_entry_t issue_entry,
@@ -27,6 +27,7 @@ module PrfDispatcher (
 
     // From rob, the tail of the rob buffer
     input logic [2:0] rob_idx,
+    input logic flush, rob_full,
 
     // To Payload Ram. All big data that the execution units will need
     output cpu_pkg::instruction_entry_t wdata,
@@ -120,7 +121,7 @@ module PrfDispatcher (
     end
 
     // Pop when there is an instruction, and a free register if it needs one
-    assign pop0 = count >= 1 && (!write_register || free != 0) && !issue_full;
+    assign pop0 = count >= 1 && (!write_register || free != 0) && !issue_full && !rob_full && !flush;
 
     always_ff @( posedge clk) begin
         if (rst) begin
@@ -152,7 +153,19 @@ module PrfDispatcher (
             if (wb_valid) begin
                 busy[wb_pd] <= 1'b0;
             end
-        end
+
+            if (flush) begin
+                rat <= commited_rat;
+                free <= commited_free;
+                busy <= 40'b0;
+                // The instruction committing this cycle is part of the committed state
+                if (commit && commit_write) begin
+                    rat[commit_rd]      <= commit_pd;
+                    free[commit_old_pd] <= 1'b1;
+                    free[commit_pd]     <= 1'b0;
+                end
+            end
+        end 
     end
 
     // To payload ram bullshits

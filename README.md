@@ -29,7 +29,7 @@ Every module also has its own self-checking testbench.
 **Phase 2. Minimal core** (one-width-prf, ALU only)
 - [ ] [Simulation memory](docs/shared/memory-system.md#simulation-memory-model): program loading, `TOHOST` and `CONSOLE`
 - [ ] [Decoder](docs/shared/decoder.md)
-- [ ] [Dispatcher](docs/backend/one-width-prf/dispatcher.md) (`PrfDispatcher`, rename): RAT, free list, busy table, committed copies, ROB entry, `rob_idx` and payload write done; `rob_full` and flush to do
+- [x] [Dispatcher](docs/backend/one-width-prf/dispatcher.md) (`PrfDispatcher`, rename): RAT, free list, busy table, committed copies, flush
 - [x] [Physical register file](docs/backend/one-width-prf/physical-register-file.md): 2 read ports, 4 block RAMs
 - [ ] [Reorder buffer](docs/backend/one-width-prf/reorder-buffer.md)
 - [ ] [Issue queue](docs/backend/one-width-prf/issue-queue.md)

@@ -197,12 +197,11 @@ Rough estimates (±50%) in iCE40 logic cells, each a LUT4 plus a flip-flop:
 | Block | Logic cells |
 |---|---:|
 | Front end (measured: fetcher + circular [buffer](../../frontend/instruction-buffer.md#cost)) | ~1,050 |
-| Decoder | 100 – 200 |
-| Rename: RAT (3 read ports), committed RAT, free lists, busy table | 500 – 800 |
+| Dispatcher (measured): decoder, RAT (3 read ports), committed RAT, free lists, busy table, flush | ~1,400 |
 | ROB (8 × 24 bits, metadata only) | 250 – 400 |
-| Issue queue (4 × 33 bits) with wake-up and select | 250 – 450 |
-| PRF | ~50, plus 4 block RAMs |
-| Payload RAM | 1, plus 5 block RAMs (4 with `pc[1:0]` dropped) |
+| Issue queue (4 × 26 bits) with wake-up and select | 250 – 450 |
+| PRF (measured) | 3, plus 4 block RAMs |
+| Payload RAM (measured) | 1, plus 5 block RAMs (4 with `pc[1:0]` dropped) |
 | Immediate generator | 50 – 100 |
 | ALU | 300 – 450 |
 | MDU (multiply on DSPs, iterative divide) | 250 – 450 |
@@ -211,9 +210,12 @@ Rough estimates (±50%) in iCE40 logic cells, each a LUT4 plus a flip-flop:
 | LSU with a 4-entry queue | 400 – 700 |
 | Result bus, commit and flush control | 150 – 300 |
 | Memory Mapper and MMIO | 50 – 150 |
-| **Total** | **~3,800 – 5,900** (the UP5K has 5,280), plus 8 block RAMs |
+| **Total** | **~4,600 – 6,300** (the UP5K has 5,280), plus 9 block RAMs |
 
-It should fit if most blocks land in the lower half of their estimates. Run
+The dispatcher came in above its estimate of 600 – 1,000, so the rest has to
+land in the lower half of its estimates to fit. Where the dispatcher could
+shrink if space runs out: the three RAT read ports (about 540 LUTs) and the
+flush copy (a choice in front of each of 232 bits). Run
 `make synth MODULE=<module>` on each module as you build it and compare with
 this table. The ROB, issue queue and rename tables are where flip-flops add up;
 the [payload RAM](payload-ram.md), the slim [ROB entry](reorder-buffer.md#entry)

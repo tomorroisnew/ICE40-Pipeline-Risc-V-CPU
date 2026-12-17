@@ -28,7 +28,7 @@ Yosys `synth_ice40` and nextpnr, with today's code:
 | `RegisterFile` | 133 | 8 | 4 copies × 2 blocks |
 | `PrfRegFile` (one-width-prf) | 3 | 4 | 2 copies × 2 blocks; `p0` holds 0 instead of being forced, which was 71 LUTs ([cost](backend/one-width-prf/physical-register-file.md#cost)). Not in `top` yet. |
 | `PrfPayloadRam` (one-width-prf) | 1 | 5 | 8 rows × 65 bits, read on the falling edge (`SB_RAM40_4KNR`). 4 blocks once `address[1:0]` is dropped ([entry](backend/one-width-prf/payload-ram.md#entry)). Not in `top` yet. |
-| `PrfDispatcher` (one-width-prf rename/dispatch) | 961 | 0 | 272 flip-flops (RAT 32 × 6, free list, busy table), with the real decoder. Most LUTs are the RAT's three combinational reads (`rs1`, `rs2`, and `rd` for `old_pd`, about 180 LUTs each) and its variable-index write ([why](backend/one-width-prf/dispatcher.md#tables)). The committed RAT and free list are removed by synthesis until a flush reads them; expect about 230 more flip-flops then. Not in `top` yet. |
+| `PrfDispatcher` (one-width-prf rename/dispatch) | 1,398 | 0 | 504 flip-flops: RAT and committed RAT (32 × 6 each), free list and committed free list, busy table (40 each); with the real decoder. Most LUTs are the RAT's three combinational reads (`rs1`, `rs2`, and `rd` for `old_pd`, about 180 LUTs each), the variable-index writes to both RATs, and the flush copy, a 2-to-1 choice in front of each of the 232 restored bits ([why](backend/one-width-prf/dispatcher.md#tables)). Not in `top` yet. |
 | `top` (front end + register file) | 1,311 logic cells (25%) | 8 (26%) | f<sub>max</sub> ≈ 23–25 MHz |
 
 `top` (`src/core/top.sv`) is a utilization harness: it feeds the modules from a

@@ -85,7 +85,9 @@ module tb_PrfPipeline;
 
     // ---------------- Dispatcher ----------------
     prf_issue_entry_t issue_entry;
-    logic issue_full = 0, wb_valid = 0, commit = 0, disp_flush;
+    logic issue_full = 0, wb_valid = 0, commit = 0;
+    logic disp_flush = 0;     // no flushes here: they need a redirect of the front end too
+    logic rob_full = 0;       // the ROB stand-in holds 8, like the real one
     logic [5:0] wb_pd = 0;
     prf_rob_entry_t rob_entry, commit_entry = '0;
     logic [2:0] rob_idx = 0;                  // the ROB stand-in's tail
@@ -99,6 +101,7 @@ module tb_PrfPipeline;
         .count(count),
         .pop0(pop0),
         .flush(disp_flush),
+        .rob_full(rob_full),
         .issue_entry(issue_entry),
         .issue_full(issue_full),
         .wb_valid(wb_valid),
@@ -191,7 +194,7 @@ module tb_PrfPipeline;
 
     int errors = 0, checks = 0, dispatched = 0, idle_run = 0, max_idle = 0;
     int n_empty = 0, n_iq_full = 0, n_no_reg = 0, n_fetch_stall = 0, n_bypass = 0,
-        n_commits = 0, n_wraps = 0;
+        n_commits = 0, n_wraps = 0, n_rob_full = 0;
     int expect_idx = 0;
 
     task automatic fail(input string msg);
@@ -245,6 +248,7 @@ module tb_PrfPipeline;
                 end
             end
             commit = do_cmt; commit_entry = cmte;
+            rob_full = (q_rob.size() >= 8);
             #1;
 
             // Checks
@@ -264,11 +268,12 @@ module tb_PrfPipeline;
                     fail($sformatf("dispatcher sees %h at 0x%h, expected %h at 0x%h (instruction lost, repeated or out of order)",
                                    ins, entry0.address, prog[expect_idx], 4 * expect_idx));
 
-                exp_pop = !issue_full && (!wr || m_free != 0);
+                exp_pop = !issue_full && !rob_full && (!wr || m_free != 0);
                 exp_r1 = !m_busy[m_rat[rs1]] || (do_wb && wbpd == m_rat[rs1]);
                 exp_r2 = !m_busy[m_rat[rs2]] || (do_wb && wbpd == m_rat[rs2]);
                 got_u = issue_entry.unit;
                 if (issue_full) n_iq_full++;
+                else if (rob_full) n_rob_full++;
                 else if (wr && m_free == 0) n_no_reg++;
                 if (do_wb && (wbpd == m_rat[rs1] || wbpd == m_rat[rs2])) n_bypass++;
 
@@ -350,8 +355,8 @@ module tb_PrfPipeline;
 
         $display("-- %0d cycles: %0d instructions dispatched (%0d times around the loop), %0d committed writers",
                  CYCLES, dispatched, n_wraps, n_commits);
-        $display("   no pop because: buffer empty %0d cycles, issue queue full %0d, no free register %0d",
-                 n_empty, n_iq_full, n_no_reg);
+        $display("   no pop because: buffer empty %0d cycles, issue queue full %0d, ROB full %0d, no free register %0d",
+                 n_empty, n_iq_full, n_rob_full, n_no_reg);
         $display("   fetch stalled by a full buffer %0d cycles; same-cycle write-back of a source %0d times; longest gap %0d cycles",
                  n_fetch_stall, n_bypass, max_idle);
         $display("   (* = source not ready yet)");

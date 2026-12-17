@@ -21,6 +21,12 @@
 // random cycle. Its tail (pushes counted mod 8) drives rob_idx; the testbench
 // checks that issue_entry carries it, and that the payload RAM write (wdata,
 // we) is entry0 and pop0.
+//
+// Flush, as the ROB will drive it: the RAT and free list come back from the
+// committed copies, including a commit in the same cycle (a mispredicted jal
+// commits and flushes at once), the ROB stand-in empties and its tail goes
+// back to its head. Busy bits are only compared for registers in use: a busy
+// bit left on a free register is harmless, since dispatch sets it again.
 module tb_PrfDispatcher;
     import cpu_pkg::*;
 
@@ -38,7 +44,8 @@ module tb_PrfDispatcher;
     logic [2:0]  rob_idx = 0;                 // the ROB stand-in's tail
     instruction_entry_t wdata;
     logic        we;
-    logic        pop0, flush;
+    logic        pop0;
+    logic        flush = 0, rob_full = 0;
     prf_issue_entry_t issue_entry;
     // The issue-queue fields, unpacked for the checks
     execution_units_e unit;
@@ -80,7 +87,8 @@ module tb_PrfDispatcher;
     int errors = 0, checks = 0;
     // How often each edge case came up in the random run
     int hit_stall_free = 0, hit_stall_iq = 0, hit_bypass = 0, hit_commit_alloc = 0,
-        hit_nowrite_while_empty = 0, hit_commit_while_stalled = 0, hit_commit_nowrite = 0;
+        hit_nowrite_while_empty = 0, hit_commit_while_stalled = 0, hit_commit_nowrite = 0,
+        hit_rob_full = 0, hit_flush = 0, hit_flush_commit = 0;
 
     task automatic model_reset();
         for (int i = 0; i < 32; i++) begin m_rat[i] = 6'(i); m_crat[i] = 6'(i); end
@@ -114,7 +122,8 @@ module tb_PrfDispatcher;
                          input logic wbv = 0, input logic [5:0] wbpd = 0,
                          input logic cmt = 0, input prf_rob_entry_t cmte = '0,
                          input execution_units_e u = ALU1,
-                         input logic [31:0] instr = 32'h0);
+                         input logic [31:0] instr = 32'h0,
+                         input logic rfull = 0, input logic fl = 0);
         logic exp_pop, exp_r1, exp_r2;
         prf_rob_entry_t e;
         count = 3'(cnt);
@@ -125,9 +134,10 @@ module tb_PrfDispatcher;
         issue_full = iqfull;
         wb_valid = wbv; wb_pd = wbpd;
         commit = cmt; commit_entry = cmte;
+        rob_full = rfull; flush = fl;
         #1;
 
-        exp_pop = (cnt >= 1) && (!wr || m_free != 0) && !iqfull;
+        exp_pop = (cnt >= 1) && (!wr || m_free != 0) && !iqfull && !rfull && !fl;
         expect_eq("pop0", pop0, exp_pop);
         expect_eq("unit", unit, u);
         expect_eq("issue_entry.rob_idx", iq_rob_idx, rob_idx);
@@ -177,6 +187,14 @@ module tb_PrfDispatcher;
             m_crat[cmte.rd] = cmte.pd;
         end
         if (wbv) m_busy[wbpd] = 0;
+        if (fl) begin
+            // Back to the committed state, this cycle's commit included
+            for (int i = 0; i < 32; i++) m_rat[i] = m_crat[i];
+            m_free = m_cfree;
+            m_busy = '0;
+            rob_idx = rob_idx - 3'(q_rob.size());     // tail back to head
+            q_rob.delete();
+        end
         #1;
     endtask
 
@@ -195,10 +213,10 @@ module tb_PrfDispatcher;
     // Commit the oldest instruction in the ROB stand-in
     task automatic commit_oldest(input int cnt = 0, input logic [4:0] rd = 0,
                                  input logic [4:0] rs1 = 0, input logic [4:0] rs2 = 0,
-                                 input logic wr = 0);
+                                 input logic wr = 0, input logic fl = 0);
         prf_rob_entry_t e;
         e = prf_rob_entry_t'(q_rob.pop_front());
-        cycle(cnt, rd, rs1, rs2, wr, .cmt(1), .cmte(e));
+        cycle(cnt, rd, rs1, rs2, wr, .cmt(1), .cmte(e), .fl(fl));
     endtask
 
     // The committed RAT and free list match the model
@@ -407,6 +425,55 @@ module tb_PrfDispatcher;
         check_committed("after reset");
 
         // ------------------------------------------------------------
+        section("ROB full: no pop, nothing changes");
+        do_reset();
+        cycle(1, 5, 0, 0, 1, .rfull(1));
+        expect_eq("writer doesn't pop when the ROB is full", r_pop, 0);
+        cycle(1, 0, 1, 2, 0, .rfull(1));
+        expect_eq("non-writer doesn't pop either", r_pop, 0);
+        cycle(1, 0, 5, 0, 0);
+        expect_eq("x5 not renamed", r_ps1, 5);
+
+        // ------------------------------------------------------------
+        section("flush: RAT and free list come back from the committed copies");
+        do_reset();
+        cycle(1, 5, 0, 0, 1); a = r_pd;               // x5 -> a
+        cycle(1, 6, 0, 0, 1); b = r_pd;               // x6 -> b (will be wrong path)
+        cycle(0, 0, 0, 0, 0, .wbv(1), .wbpd(a));      // x5's value written
+        commit_oldest();                              // x5 -> a committed
+        cycle(0, 0, 0, 0, 0, .fl(1));                 // flush (a trap at the head)
+        expect_eq("ROB tail back to its head", rob_idx, 1);
+        cycle(1, 0, 5, 6, 0);
+        expect_eq("x5 keeps its committed register", r_ps1, a);
+        expect_eq("x6 back to p6", r_ps2, 6);
+        expect_eq("x5 ready", r_ready1, 1);
+        expect_eq("x6 ready", r_ready2, 1);
+        expect_eq("wrong-path register free again", dut.free[b], 1);
+        expect_eq("committed register not free", dut.free[a], 0);
+        checks++;                                     // 40 bits: too wide for expect_eq's int
+        if (dut.free !== m_cfree) fail("free list differs from the committed free list after flush");
+
+        section("flush blocks the pop in its cycle");
+        cycle(1, 10, 0, 0, 1, .fl(1));
+        expect_eq("no pop while flushing", r_pop, 0);
+        cycle(1, 0, 10, 0, 0);
+        expect_eq("x10 not renamed", r_ps1, 10);
+
+        section("flush in the same cycle as a commit that writes (a mispredicted jal)");
+        do_reset();
+        cycle(1, 7, 0, 0, 1); a = r_pd;               // jal x7: x7 -> a
+        cycle(1, 8, 0, 0, 1); b = r_pd;               // wrong path: x8 -> b
+        cycle(0, 0, 0, 0, 0, .wbv(1), .wbpd(a));      // the jal's result written
+        commit_oldest(.fl(1));                        // commits AND flushes
+        cycle(1, 0, 7, 8, 0);
+        expect_eq("x7 -> the jal's register", r_ps1, a);
+        expect_eq("x8 back to p8", r_ps2, 8);
+        expect_eq("the jal's register is not free", dut.free[a], 0);
+        expect_eq("x7's old register p7 is free", dut.free[7], 1);
+        expect_eq("wrong-path register free", dut.free[b], 1);
+        check_committed("after commit + flush");
+
+        // ------------------------------------------------------------
         section("reset in the middle restores everything");
         do_reset();
         for (int r = 0; r < 32; r++) begin
@@ -424,6 +491,7 @@ module tb_PrfDispatcher;
             logic wr, iqf, wbv, cmt;
             logic [5:0] wbpd;
             prf_rob_entry_t cmte, head;
+            logic rfull, fl;
 
             cnt = ($urandom % 4 == 0) ? 0 : 1 + $urandom % 4;
             rd  = 5'($urandom);
@@ -451,6 +519,15 @@ module tb_PrfDispatcher;
                 end
             end
 
+            // ROB full when 8 are in flight (counted before this cycle's
+            // commit frees one), sometimes at random; flush now and then, with
+            // or without a commit of the head in the same cycle
+            rfull = (q_rob.size() >= 8) || ($urandom % 16 == 0);
+            fl = ($urandom % 40 == 0);
+            if (cnt >= 1 && rfull) hit_rob_full++;
+            if (fl) hit_flush++;
+            if (fl && cmt && cmte.write) hit_flush_commit++;
+
             // Count the edge cases
             if (cnt >= 1 && wr && m_free == 0 && !iqf) hit_stall_free++;
             if (cnt >= 1 && iqf) hit_stall_iq++;
@@ -462,13 +539,14 @@ module tb_PrfDispatcher;
 
             if (cmt) void'(q_rob.pop_front());
             cycle(cnt, rd, rs1, rs2, wr, iqf, wbv, wbpd, cmt, cmte,
-                  execution_units_e'($urandom % 7), $urandom);
+                  execution_units_e'($urandom % 7), $urandom, rfull, fl);
 
             // The free list, the registers in use and p0 never overlap
             checks++;
             if (dut.free !== m_free) fail("free list differs from the model");
             checks++;
-            if (dut.busy !== m_busy) fail("busy table differs from the model");
+            if ((dut.busy & ~m_free) !== (m_busy & ~m_free))
+                fail("busy table differs from the model (registers in use)");
             check_committed("(random)");
         end
 
@@ -476,8 +554,10 @@ module tb_PrfDispatcher;
                  hit_stall_free, hit_stall_iq);
         $display("  same-cycle write-back %0d, commit + allocate %0d, non-writer while empty %0d,",
                  hit_bypass, hit_commit_alloc, hit_nowrite_while_empty);
-        $display("  commit while stalled %0d, commit of a non-writer %0d",
+        $display("  commit while stalled %0d, commit of a non-writer %0d,",
                  hit_commit_while_stalled, hit_commit_nowrite);
+        $display("  ROB full %0d, flush %0d (with a commit that writes %0d)",
+                 hit_rob_full, hit_flush, hit_flush_commit);
         $display("checks %0d, errors %0d", checks, errors);
         if (errors == 0) $display("PASS");
         else             $display("FAIL");

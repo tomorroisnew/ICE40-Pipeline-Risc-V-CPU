@@ -1,8 +1,7 @@
 # one-width-prf: dispatcher (rename)
 
-**Status:** 🟡 partly implemented: RAT, free list, busy table, committed
-copies, the ROB entry, `rob_idx` and the payload write done and tested;
-`rob_full` and flush not yet ·
+**Status:** ✅ implemented and tested for phase 2, flush included (phase 3
+needs it); the LSU fields come in phase 4 ·
 **Roadmap:** [phase 2](roadmap.md#phase-2-minimal-core) ·
 **Module:** `PrfDispatcher` ([source](../../../src/core/backend/one-width-prf/PrfDispatcher.sv),
 [test](../../../tb/core/tb_PrfDispatcher.sv))
@@ -189,9 +188,33 @@ first); fewer would stall rename while ROB entries are free.
 
 ## On a flush
 
-See [recovery](recovery.md). The RAT is restored from the committed RAT, the
-free list from the committed free list, and the busy table is cleared. Not
-implemented yet: `flush` is still an unused output of `PrfDispatcher`.
+`flush` comes from the ROB, which is the only place that decides to throw
+instructions away ([recovery](recovery.md)); the Instruction Buffer is emptied
+by `redirect_valid` from the same event, not by the dispatcher. At the edge:
+
+- **RAT ← committed RAT, free list ← committed free list**, then this cycle's
+  commit on top: if `commit` and `commit_write`, `RAT[rd] ← pd`, `old_pd`
+  freed, `pd` taken. Later nonblocking assignments to the same entry win, so
+  the per-entry writes override the whole-table copy.
+- **Busy table ← all clear.**
+- **No pop:** `pop0` includes `!flush`. The instruction in `entry0` is on the
+  wrong path, and its rename would collide with the copy.
+
+**Why this cycle's commit counts:** the instruction that flushes is the ROB
+head, and it often commits in the same cycle: a mispredicted branch does, and a
+mispredicted `jal` or `jalr` also writes `rd`. The committed copies only take
+that commit at the edge, so copying them alone would restore the state from
+one instruction too early: `rd` back to `old_pd`, and the `jal`'s `pd` on the
+free list while it holds `rd`'s value, ready to be handed out twice. A trap
+doesn't commit (`commit` is 0), so nothing is added.
+
+**Why clearing busy is safe, and why it isn't strictly needed:** every register
+the committed RAT points to belongs to a committed instruction, and an
+instruction commits only after its result is written, so those bits are
+already 0. The only busy bits left at 1 belong to wrong-path registers, which
+go back to the free list; nobody reads a free register, and dispatch sets the
+bit again when it hands one out. Clearing them anyway leaves the tables in a
+clean state at no cost.
 
 ## Interface
 
@@ -201,21 +224,22 @@ What `PrfDispatcher` has today:
 |---|---|---|
 | Front end | `entry0`, `count` | in |
 | | `pop0` | out |
-| Issue queue | `issue_entry` (`cpu_pkg::prf_issue_entry_t`, 32 bits): `unit`, `ps1`, `ready1`, `ps2`, `ready2`, `pd` (p0 = no destination), `rob_idx` | out |
+| Issue queue | `issue_entry` (`cpu_pkg::prf_issue_entry_t`, 26 bits): `unit`, `ps1`, `ready1`, `ps2`, `ready2`, `pd` (p0 = no destination), `rob_idx` | out |
 | | `issue_full` | in |
 | Result bus | `wb_valid`, `wb_pd` | in |
+| ROB | `rob_full`: no free ROB entry, no pop | in |
 | ROB | `rob_entry` (`cpu_pkg::prf_rob_entry_t`): `rd`, `pd`, `old_pd`, `write`; the ROB pushes it when `pop0` is 1 | out |
 | | `rob_idx`: the ROB's tail register, the entry this instruction gets; goes into `issue_entry` | in |
 | Commit | `commit`, `commit_entry` (the same struct, for the instruction retiring) | in |
+| Flush | `flush`: back to the committed state ([on a flush](#on-a-flush)) | in |
 | Payload RAM | `wdata` (`cpu_pkg::instruction_entry_t`, `entry0` as is), `we` (= `pop0`); the payload RAM writes it at `rob_idx` | out |
 
 Still to add:
 
 | Group | Signals | Dir |
 |---|---|---|
-| ROB | `rob_full` (into `pop0`); later `is_store` and the trap fields | in / out |
-| Flush | `flush` (an input, replacing today's unused output) | in |
-| LSU | `rob_idx`, `is_store`, `size`, `unsigned`; `lsq_full` | out / in |
+| ROB | `is_store` and the trap fields (phases 4–5) | out |
+| LSU | `rob_idx`, `is_store`, `size`, `unsigned`; `lsq_full` (phase 4) | out / in |
 
 ## Tests
 
@@ -223,6 +247,8 @@ Still to add:
 outputs inside the DUT with `force`, so it tests the dispatcher alone. It also
 plays the ROB: it keeps every popped `rob_entry` in order and hands the oldest
 back as `commit_entry`, and its tail (pushes counted mod 8) drives `rob_idx`.
+`rob_full` is set when it holds 8, and sometimes at random; a flush empties it
+and moves the tail back to the head.
 
 - **Directed:** reset mapping; `instruction`/`unit` pass through; no pop with an
   empty buffer or a full issue queue; instructions without a destination;
@@ -232,7 +258,10 @@ back as `commit_entry`, and its tail (pushes counted mod 8) drives `rob_idx`.
   still pop); a commit during the stall; commit and allocation in one cycle;
   commit with an empty buffer; reset in the middle of a run; the committed
   copies change only at commit, as a swap; a commit without a destination
-  frees nothing (never p0); reset restores the committed copies.
+  frees nothing (never p0); reset restores the committed copies; no pop when
+  the ROB is full; a flush restores the RAT and free list and blocks the pop in
+  its cycle; a flush in the same cycle as a committing `jal` keeps the `jal`'s
+  mapping.
 - **Random:** 20,000 cycles against a model with its own RAT, free list and
   busy table, committing in order after write-back like the ROB. It checks
   `pop0`, `ps1`, `ps2`, the ready bits and that `pd` is free every cycle, and
@@ -240,7 +269,10 @@ back as `commit_entry`, and its tail (pushes counted mod 8) drives `rob_idx`.
   `rob_entry` (`old_pd` is the previous mapping) and compares the committed
   RAT and free list after every cycle; about 15% of commits have no
   destination. Every cycle it also checks that `issue_entry` carries `rob_idx`
-  and that the payload write is `entry0` with `we = pop0`. It doesn't assume which free register is picked.
+  and that the payload write is `entry0` with `we = pop0`. About 1 cycle in 40
+  flushes, with or without a commit in the same cycle. Busy bits are compared
+  for registers in use only (see [on a flush](#on-a-flush)). It doesn't assume
+  which free register is picked.
 - **Checked against bugs:** each of these, put in on purpose, makes it fail:
   no same-cycle write-back check, `issue_full` missing from `pop0`, no free
   check, `free[pd]` or `busy[pd]` not updated, busy not cleared at write-back,
@@ -248,7 +280,9 @@ back as `commit_entry`, and its tail (pushes counted mod 8) drives `rob_idx`.
   popping; committing without checking `write`, the committed RAT indexed by
   `old_pd`, `pd` not taken from the committed free list, the committed RAT not
   reset, `old_pd` read after the write; `we` without `pop0`, `rob_idx` not
-  passed on, `pred_taken` dropped from `wdata`.
+  passed on, `pred_taken` dropped from `wdata`; `rob_full` ignored, the pop
+  not blocked during a flush, the RAT or the free list not restored, a flush
+  ignoring the commit of its own cycle.
 
-Still to test, with the missing parts: flush restores the committed copies;
-an unused source is ready.
+Still to test: an unused source is ready (needs the decoder to say which
+sources an instruction uses).

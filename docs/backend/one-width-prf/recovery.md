@@ -26,6 +26,10 @@ In the cycle the head acts, the ROB raises `flush` together with
 | Payload RAM | Nothing to do: entries are only read for ROB indexes in use |
 | Front end | Restarts at `redirect_pc`; buffer emptied |
 
+The dispatcher's part (RAT, free list, busy table) is implemented and tested
+([dispatcher: on a flush](dispatcher.md#on-a-flush)); the rest comes with the
+ROB, the issue queue and the BRU.
+
 Restoring the free list from the **committed free list** avoids recomputing
 "every register the committed RAT doesn't use", which would need 40 × 31
 comparators. The committed free list costs only 40 flip-flops.
