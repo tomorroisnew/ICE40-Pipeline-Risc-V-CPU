@@ -24,7 +24,7 @@ make targets) and [docs/README.md](docs/README.md) (design docs, module status).
 - `src/core/`: front end (fetcher, predictor, buffer), `cpu_pkg.sv`, `top.sv`
   (FPGA utilization harness, not part of the CPU).
 - `src/core/backend/<back end>/`: back-end modules, prefixed with the back end
-  (`PrfRegFile`, `PrfRename`). `src/core/backend/shared/`: modules any back end
+  (`PrfRegFile`, `PrfDispatcher`). `src/core/backend/shared/`: modules any back end
   uses (`Decoder`).
 - `tb/core/tb_<Module>.sv`: one testbench per module, self-checking where
   possible (print `PASS`/`FAIL`).

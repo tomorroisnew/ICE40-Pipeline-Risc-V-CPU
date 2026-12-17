@@ -35,7 +35,7 @@ these pages disagree, change one of them so they match again.
 | Decoder | ⬜ | [shared/decoder.md](shared/decoder.md) |
 | Functional units (ALU, MDU, BRU, LSU, CSR) | ⬜ | [shared/functional-units.md](shared/functional-units.md) |
 | Memory system and Memory Mapper | ⬜ | [shared/memory-system.md](shared/memory-system.md) |
-| **one-width-prf:** rename (RAT, free list) | ⬜ | [rename.md](backend/one-width-prf/rename.md) |
+| **one-width-prf:** rename (`PrfDispatcher`: RAT, free list, busy table) | 🟡 | [rename.md](backend/one-width-prf/rename.md) |
 | **one-width-prf:** physical register file | ✅ | [physical-register-file.md](backend/one-width-prf/physical-register-file.md) |
 | **one-width-prf:** reorder buffer | ⬜ | [reorder-buffer.md](backend/one-width-prf/reorder-buffer.md) |
 | **one-width-prf:** issue queue | ⬜ | [issue-queue.md](backend/one-width-prf/issue-queue.md) |
@@ -45,7 +45,7 @@ these pages disagree, change one of them so they match again.
 | **one-width-prf:** recovery | ⬜ | [recovery.md](backend/one-width-prf/recovery.md) |
 | **two-width-ooo:** Register File (architectural) | ✅ | [register-file.md](backend/two-width-ooo/register-file.md) |
 
-Status: ✅ implemented and tested · 🟡 implemented, needs rework · ⬜ planned.
+Status: ✅ implemented and tested · 🟡 partly implemented, or needs rework · ⬜ planned.
 The future back ends' pages are listed in their READMEs:
 [two-width-ooo](backend/two-width-ooo/README.md), [in-order](backend/in-order/README.md).
 

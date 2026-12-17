@@ -1,0 +1,388 @@
+// Self-checking testbench for the one-width-prf dispatcher (rename: RAT, free
+// list, busy table).
+//
+// The shared Decoder has no logic yet, so this testbench drives the decoder's
+// outputs inside the DUT with `force` (dut.rs1, dut.rs2, dut.rd,
+// dut.write_register, dut.unit). The tests therefore check the dispatcher
+// alone, and keep working when the Decoder is filled in. As the real decoder
+// guarantees, write_register is never 1 when rd is x0.
+//
+// Timing: inputs change just after a rising edge; the combinational outputs
+// (pop0, ps1, ps2, pd, ready1, ready2) are checked before the next edge, and
+// the model takes the edge's updates.
+//
+// The model keeps its own RAT, free list and busy table. It doesn't assume
+// which free register the DUT picks: it checks that pd is free and not p0,
+// then follows the DUT's choice.
+module tb_PrfDispatcher;
+    import cpu_pkg::*;
+
+    localparam int NPHYS  = 40;
+    localparam int CYCLES = 20000;
+
+    logic clk = 0, rst = 1;
+    always #5 clk = ~clk;
+
+    instruction_entry_t entry0 = '0;
+    logic [2:0]  count = 0;
+    logic [5:0]  commit_pd = 0;
+    logic        commit = 0;
+    logic        pop0, flush;
+    execution_units_e unit;
+    logic [5:0]  ps1, ps2, pd;
+    logic [31:0] instruction;
+    logic        ready1, ready2;
+    logic        issue_full = 0;
+    logic        wb_valid = 0;
+    logic [5:0]  wb_pd = 0;
+
+    PrfDispatcher dut (.*);
+
+    // Decoder stand-in
+    logic [4:0] d_rs1 = 0, d_rs2 = 0, d_rd = 0;
+    logic       d_wr = 0;
+    execution_units_e d_unit = NONE;
+    initial begin
+        force dut.rs1 = d_rs1;
+        force dut.rs2 = d_rs2;
+        force dut.rd = d_rd;
+        force dut.write_register = d_wr;
+        force dut.unit = d_unit;
+    end
+
+    // ---------------- Model ----------------
+    logic [5:0]  m_rat [32];
+    logic [39:0] m_free, m_busy;
+    // In-order list of renamed writers, oldest first, for commit: each frees old_pd
+    int q_old [$], q_pd [$];
+
+    int errors = 0, checks = 0;
+    // How often each edge case came up in the random run
+    int hit_stall_free = 0, hit_stall_iq = 0, hit_bypass = 0, hit_commit_alloc = 0,
+        hit_nowrite_while_empty = 0, hit_commit_while_stalled = 0;
+
+    task automatic model_reset();
+        for (int i = 0; i < 32; i++) m_rat[i] = 6'(i);
+        m_free = 40'hFF_0000_0000;
+        m_busy = '0;
+        q_old.delete(); q_pd.delete();
+    endtask
+
+    task automatic fail(input string msg);
+        errors++;
+        if (errors <= 20) $display("FAIL t=%0t: %s", $time, msg);
+    endtask
+
+    task automatic expect_eq(input string what, input int got, input int exp);
+        checks++;
+        if (got !== exp) fail($sformatf("%s = %0d, expected %0d", what, got, exp));
+    endtask
+
+    // Results of the last cycle, for the directed tests
+    logic       r_pop, r_ready1, r_ready2;
+    logic [5:0] r_ps1, r_ps2, r_pd;
+
+    // One clock cycle. Drives every input, checks the outputs against the model,
+    // then lets the edge happen and updates the model the same way.
+    task automatic cycle(input int cnt,
+                         input logic [4:0] rd, input logic [4:0] rs1, input logic [4:0] rs2,
+                         input logic wr,
+                         input logic iqfull = 0,
+                         input logic wbv = 0, input logic [5:0] wbpd = 0,
+                         input logic cmt = 0, input logic [5:0] cmtpd = 0,
+                         input execution_units_e u = ALU1,
+                         input logic [31:0] instr = 32'h0);
+        logic exp_pop, exp_r1, exp_r2;
+        count = 3'(cnt);
+        d_rd = rd; d_rs1 = rs1; d_rs2 = rs2; d_wr = wr; d_unit = u;
+        entry0.instruction = instr;
+        issue_full = iqfull;
+        wb_valid = wbv; wb_pd = wbpd;
+        commit = cmt; commit_pd = cmtpd;
+        #1;
+
+        exp_pop = (cnt >= 1) && (!wr || m_free != 0) && !iqfull;
+        expect_eq("pop0", pop0, exp_pop);
+        expect_eq("instruction", instruction, instr);
+        expect_eq("unit", unit, u);
+
+        if (cnt >= 1) begin
+            exp_r1 = !m_busy[m_rat[rs1]] || (wbv && wbpd == m_rat[rs1]);
+            exp_r2 = !m_busy[m_rat[rs2]] || (wbv && wbpd == m_rat[rs2]);
+            expect_eq("ps1", ps1, m_rat[rs1]);
+            expect_eq("ps2", ps2, m_rat[rs2]);
+            expect_eq("ready1", ready1, exp_r1);
+            expect_eq("ready2", ready2, exp_r2);
+            if (exp_pop && wr) begin
+                checks++;
+                if (pd == 0 || pd >= NPHYS || !m_free[pd])
+                    fail($sformatf("pd = p%0d is not a free register", pd));
+            end
+        end
+
+        r_pop = pop0; r_ps1 = ps1; r_ps2 = ps2; r_pd = pd;
+        r_ready1 = ready1; r_ready2 = ready2;
+
+        @(posedge clk);
+        // Model: the same updates as the edge
+        if (exp_pop && wr) begin
+            q_old.push_back(m_rat[rd]);
+            q_pd.push_back(pd);
+            m_rat[rd] = pd;
+            m_free[pd] = 0;
+            m_busy[pd] = 1;
+        end
+        if (cmt) m_free[cmtpd] = 1;
+        if (wbv) m_busy[wbpd] = 0;
+        #1;
+    endtask
+
+    // Helpers for the directed tests
+    task automatic idle();
+        cycle(0, 0, 0, 0, 0);
+    endtask
+
+    task automatic do_reset();
+        rst = 1;
+        idle();
+        rst = 0;
+        model_reset();
+    endtask
+
+    // Commit the oldest renamed writer: frees its old_pd
+    task automatic commit_oldest(input int cnt = 0, input logic [4:0] rd = 0,
+                                 input logic [4:0] rs1 = 0, input logic [4:0] rs2 = 0,
+                                 input logic wr = 0);
+        int old;
+        old = q_old.pop_front();
+        void'(q_pd.pop_front());
+        cycle(cnt, rd, rs1, rs2, wr, .cmt(1), .cmtpd(6'(old)));
+    endtask
+
+    task automatic section(input string name);
+        $display("-- %s", name);
+    endtask
+
+    logic [5:0] a, b, c, held;
+    int nfree;
+
+    initial begin
+        $dumpfile("dump.vcd");
+        $dumpvars(0, tb_PrfDispatcher);
+
+        model_reset();
+        idle();
+        rst = 0;
+
+        // ------------------------------------------------------------
+        section("reset: xN -> pN, everything ready");
+        for (int r = 0; r < 32; r++) begin
+            cycle(1, 0, 5'(r), 5'(31 - r), 0);
+            expect_eq("ps1 after reset", r_ps1, r);
+            expect_eq("ps2 after reset", r_ps2, 31 - r);
+            expect_eq("ready1 after reset", r_ready1, 1);
+            expect_eq("ready2 after reset", r_ready2, 1);
+        end
+
+        // ------------------------------------------------------------
+        section("instruction and unit pass through");
+        cycle(1, 0, 1, 2, 0, .u(LSU), .instr(32'hDEAD_BEEF));
+        cycle(1, 0, 1, 2, 0, .u(MDU), .instr(32'h0123_4567));
+
+        // ------------------------------------------------------------
+        section("empty buffer: no pop, nothing changes");
+        cycle(0, 3, 1, 2, 1);
+        expect_eq("pop0 with count 0", r_pop, 0);
+        cycle(1, 0, 3, 3, 0);       // x3 still p3, still ready
+        expect_eq("x3 unchanged", r_ps1, 3);
+        expect_eq("x3 ready", r_ready1, 1);
+        cycle(4, 0, 3, 0, 0);       // count = 4 (full buffer) also pops
+        expect_eq("pop0 with count 4", r_pop, 1);
+
+        // ------------------------------------------------------------
+        section("instruction that writes no register (store, branch, rd = x0)");
+        nfree = $countones(m_free);
+        cycle(1, 5, 6, 7, 0);       // rd field 5, but write_register = 0
+        expect_eq("pops", r_pop, 1);
+        cycle(1, 0, 5, 0, 0);
+        expect_eq("x5 not renamed", r_ps1, 5);
+        expect_eq("free list unchanged", $countones(m_free), nfree);
+
+        // ------------------------------------------------------------
+        section("add x1, x1, x1: reads the old x1, writes a new one");
+        cycle(1, 1, 1, 1, 1);
+        expect_eq("ps1 = old x1", r_ps1, 1);
+        expect_eq("ps2 = old x1", r_ps2, 1);
+        a = r_pd;
+        cycle(1, 0, 1, 0, 0);
+        expect_eq("next reader of x1 gets pd", r_ps1, a);
+        expect_eq("and it is busy", r_ready1, 0);
+        expect_eq("x0 is p0", r_ps2, 0);
+        expect_eq("x0 is ready", r_ready2, 1);
+
+        // ------------------------------------------------------------
+        section("write after write: each write gets its own register");
+        cycle(1, 2, 0, 0, 1); b = r_pd;
+        cycle(1, 2, 0, 0, 1); c = r_pd;
+        checks++;
+        if (b == c) fail("two writes to x2 got the same pd");
+        cycle(1, 0, 2, 0, 0);
+        expect_eq("reader sees the newest x2", r_ps1, c);
+
+        // ------------------------------------------------------------
+        section("write-back clears busy");
+        cycle(1, 0, 1, 0, 0);
+        expect_eq("x1 busy before write-back", r_ready1, 0);
+        cycle(0, 0, 0, 0, 0, .wbv(1), .wbpd(a));
+        cycle(1, 0, 1, 0, 0);
+        expect_eq("x1 ready after write-back", r_ready1, 1);
+
+        // ------------------------------------------------------------
+        section("write-back in the same cycle as the read counts as ready");
+        cycle(1, 0, 2, 2, 0, .wbv(1), .wbpd(c));
+        expect_eq("ready1 by bypass", r_ready1, 1);
+        expect_eq("ready2 by bypass", r_ready2, 1);
+        cycle(1, 0, 2, 0, 0);
+        expect_eq("and stays ready", r_ready1, 1);
+        cycle(1, 0, 2, 0, 0, .wbv(1), .wbpd(b));     // a different register
+        expect_eq("still ready (unrelated write-back)", r_ready1, 1);
+
+        section("write-back of an unrelated register doesn't wake a source");
+        cycle(1, 4, 0, 0, 1); a = r_pd;               // x4 -> a, busy
+        cycle(1, 0, 4, 0, 0, .wbv(1), .wbpd(b));
+        expect_eq("x4 still busy", r_ready1, 0);
+
+        section("write-back and allocation in the same cycle");
+        cycle(1, 6, 4, 0, 1, .wbv(1), .wbpd(a));      // x4 written while x6 renamed
+        expect_eq("x4 ready by bypass", r_ready1, 1);
+        b = r_pd;
+        cycle(1, 0, 4, 6, 0);
+        expect_eq("x4 ready", r_ready1, 1);
+        expect_eq("x6 busy", r_ready2, 0);
+        expect_eq("x6 -> new pd", r_ps2, b);
+
+        // ------------------------------------------------------------
+        section("issue queue full: no pop, nothing changes");
+        cycle(1, 7, 0, 0, 1, .iqfull(1));
+        expect_eq("pop0 when issue queue full", r_pop, 0);
+        cycle(1, 0, 7, 0, 0);
+        expect_eq("x7 not renamed", r_ps1, 7);
+        cycle(1, 7, 0, 0, 0, .iqfull(1));
+        expect_eq("no pop even without a destination", r_pop, 0);
+
+        // ------------------------------------------------------------
+        section("free list runs out");
+        do_reset();
+        for (int i = 0; i < 8; i++) begin
+            cycle(1, 5'(8 + i), 0, 0, 1);
+            expect_eq("pop while registers are free", r_pop, 1);
+        end
+        expect_eq("free list empty", m_free, 0);
+        cycle(1, 20, 0, 0, 1);
+        expect_eq("writer stalls when none free", r_pop, 0);
+        cycle(1, 20, 0, 0, 1);
+        expect_eq("still stalled", r_pop, 0);
+        cycle(1, 0, 8, 9, 0);
+        expect_eq("an instruction that writes nothing still pops", r_pop, 1);
+        cycle(1, 0, 20, 0, 0);
+        expect_eq("x20 not renamed by the stalled writer", r_ps1, 20);
+
+        section("commit while stalled frees a register, used the next cycle");
+        held = q_old[0];                              // p8, freed by the oldest
+        commit_oldest(1, 20, 0, 0, 1);
+        expect_eq("no pop in the commit cycle (freed next cycle)", r_pop, 0);
+        cycle(1, 20, 0, 0, 1);
+        expect_eq("pops after the commit", r_pop, 1);
+        expect_eq("gets the freed register", r_pd, held);
+        cycle(1, 0, 20, 0, 0);
+        expect_eq("x20 -> freed register", r_ps1, held);
+
+        section("commit and allocation in the same cycle");
+        commit_oldest();                              // one register free
+        held = q_old[0];
+        commit_oldest(1, 21, 0, 0, 1);                // allocates one, frees another
+        expect_eq("pops", r_pop, 1);
+        checks++;
+        if (r_pd == held) fail("allocated the register being freed this cycle");
+        cycle(1, 22, 0, 0, 1);
+        expect_eq("the freed one is usable next cycle", r_pd, held);
+
+        section("commit with an empty buffer still frees");
+        nfree = $countones(m_free);
+        commit_oldest();
+        expect_eq("one more free", $countones(m_free), nfree + 1);
+
+        // ------------------------------------------------------------
+        section("reset in the middle restores everything");
+        do_reset();
+        for (int r = 0; r < 32; r++) begin
+            cycle(1, 0, 5'(r), 0, 0);
+            expect_eq("ps1 after second reset", r_ps1, r);
+            expect_eq("ready after second reset", r_ready1, 1);
+        end
+
+        // ------------------------------------------------------------
+        section($sformatf("random: %0d cycles against the model", CYCLES));
+        do_reset();
+        for (int n = 0; n < CYCLES; n++) begin
+            int cnt, k;
+            logic [4:0] rd, rs1, rs2;
+            logic wr, iqf, wbv, cmt;
+            logic [5:0] wbpd, cmtpd;
+
+            cnt = ($urandom % 4 == 0) ? 0 : 1 + $urandom % 4;
+            rd  = 5'($urandom);
+            wr  = (rd != 0) && ($urandom % 5 != 0);
+            rs1 = 5'($urandom);
+            rs2 = 5'($urandom);
+            iqf = ($urandom % 8 == 0);
+
+            // Write-back: any busy register
+            wbv = 0; wbpd = 0;
+            if (m_busy != 0 && $urandom % 2) begin
+                do k = $urandom % NPHYS; while (!m_busy[k]);
+                wbv = 1; wbpd = 6'(k);
+            end
+
+            // Commit in order: the oldest writer, once its value is written
+            cmt = 0; cmtpd = 0;
+            if (q_pd.size() > 0 && !m_busy[q_pd[0]] && !(wbv && wbpd == q_pd[0])
+                    && $urandom % 3 != 0) begin
+                cmt = 1;
+                cmtpd = 6'(q_old[0]);
+            end
+
+            // Count the edge cases
+            if (cnt >= 1 && wr && m_free == 0 && !iqf) hit_stall_free++;
+            if (cnt >= 1 && iqf) hit_stall_iq++;
+            if (cnt >= 1 && wbv && (wbpd == m_rat[rs1] || wbpd == m_rat[rs2])) hit_bypass++;
+            if (cnt >= 1 && wr && cmt && m_free != 0 && !iqf) hit_commit_alloc++;
+            if (cnt >= 1 && !wr && m_free == 0 && !iqf) hit_nowrite_while_empty++;
+            if (cnt >= 1 && wr && m_free == 0 && cmt) hit_commit_while_stalled++;
+
+            cycle(cnt, rd, rs1, rs2, wr, iqf, wbv, wbpd, cmt, cmtpd,
+                  execution_units_e'($urandom % 7), $urandom);
+
+            if (cmt) begin
+                void'(q_old.pop_front());
+                void'(q_pd.pop_front());
+            end
+
+            // The free list, the registers in use and p0 never overlap
+            checks++;
+            if (dut.free !== m_free) fail("free list differs from the model");
+            checks++;
+            if (dut.busy !== m_busy) fail("busy table differs from the model");
+        end
+
+        $display("edge cases in the random run: no free register %0d, issue queue full %0d,",
+                 hit_stall_free, hit_stall_iq);
+        $display("  same-cycle write-back %0d, commit + allocate %0d, non-writer while empty %0d,",
+                 hit_bypass, hit_commit_alloc, hit_nowrite_while_empty);
+        $display("  commit while stalled %0d", hit_commit_while_stalled);
+        $display("checks %0d, errors %0d", checks, errors);
+        if (errors == 0) $display("PASS");
+        else             $display("FAIL");
+        $finish;
+    end
+endmodule

@@ -1,90 +1,212 @@
 # one-width-prf: rename
 
-**Status:** ⬜ planned · **Roadmap:** [phase 2](roadmap.md#phase-2-minimal-core)
-· **Modules:** `PrfRename` (tables), `PrfDispatch` (the stage)
+**Status:** 🟡 partly implemented: RAT, free list and busy table done and
+tested; committed copies, flush and the ROB side not yet ·
+**Roadmap:** [phase 2](roadmap.md#phase-2-minimal-core) ·
+**Module:** `PrfDispatcher` ([source](../../../src/core/backend/one-width-prf/PrfDispatcher.sv),
+[test](../../../tb/core/tb_PrfDispatcher.sv))
 
 The rename/dispatch stage takes one instruction per cycle from the front end,
 gives its registers physical names, and sends it into the ROB and the issue
-queue.
+queue. One module holds the tables and the stage: the tables are small, and
+separate modules would mostly add ports. Synthesis flattens the hierarchy
+anyway.
+
+The module is called a dispatcher, not an issuer: *dispatch* puts an
+instruction into the issue queue in program order; *issue* is the
+[issue queue](issue-queue.md) picking a ready one later, in any order.
+
+## Why rename
+
+Without renaming, `x1` always lives in one place, and two kinds of false
+dependency stop instructions from running out of order:
+
+| Hazard | Example | After renaming |
+|---|---|---|
+| **RAW** (read after write) | `add x2, x1, x3` reads the `x1` an older `lw` writes | Real: the `add` waits |
+| **WAW** (write after write) | two instructions write `x1` | Gone: they write different physical registers |
+| **WAR** (write after read) | a later instruction writes `x3` while an older one still has to read it | Gone: the write goes to a new register |
+
+Rename never compares an instruction with the ones in flight. It gives every
+write a fresh physical register, whether or not the architectural register is
+in use, and turns every source into the physical register holding its newest
+value. What is left is RAW, and two table reads find it: `RAT[rs]` gives the
+register, `busy[...]` says whether its value exists yet.
+
+Rename must run in program order: each instruction must see the RAT exactly as
+the instructions before it left it. After rename, every dependency is written in
+the issue-queue entry as "wait for pN", so execution order no longer matters.
+
+### Worked example
+
+At reset `xN → pN`, free: p32–p39. The first `lw` is slow.
+
+| # | Instruction | Sources | `pd` | `old_pd` | RAT after |
+|---|---|---|---|---|---|
+| I1 | `lw x1, 0(x5)` | p5 | p32 | p1 | x1 → p32 |
+| I2 | `add x2, x1, x3` | **p32** (busy), p3 | p33 | p2 | x2 → p33 |
+| I3 | `lw x1, 8(x0)` | p0 | p34 | p32 | x1 → **p34** |
+| I4 | `sub x3, x1, x8` | **p34** (busy), p8 | p35 | p3 | x3 → p35 |
+
+- I2 copied p32 into its issue-queue entry when it was renamed, so I3
+  overwriting `RAT[x1]` doesn't affect it.
+- I4 reads `x1` after I3, so it waits for I3, not I1. I3 and I4 can finish
+  before I1.
+- I4 writes `x3` while I2 still has to read it; they use p35 and p3, so both
+  values exist at once.
+- p32 is freed when I3 commits. Commit is in order, so by then I2 has read it.
+
+(`PrfDispatcher` takes the **highest** free register, so it would hand out p39,
+p38, … instead; any free register works.)
 
 ## Tables
 
 | Table | Size | Written at | Meaning |
 |---|---|---|---|
-| **RAT** | 31 × 6 bits (`x1`–`x31`) | rename | Newest physical register for each architectural register, including uncommitted ones |
-| **Committed RAT** | 31 × 6 bits | commit | Physical register holding each register's *committed* value |
-| **Free list** | 40-bit mask | rename (allocate), commit (free) | Physical registers not in use |
-| **Committed free list** | 40-bit mask | commit | Physical registers free as of the committed state |
+| **RAT** | 32 × 6 bits | rename, flush | Newest physical register for each architectural register, including uncommitted ones |
+| **Free list** | 40-bit mask | rename (allocate), commit (free), flush | Physical registers not in use |
 | **Busy table** | 40 bits | rename (set), write-back (clear) | The physical register's value hasn't been written yet |
+| **Committed RAT** *(not yet)* | 32 × 6 bits | commit | Physical register holding each register's *committed* value |
+| **Committed free list** *(not yet)* | 40-bit mask | commit | Physical registers free as of the committed state |
 
-`x0` isn't in either RAT: it is always `p0`, which is never free and never
-busy.
+- **RAT: 32 entries, not 31.** Indexing it directly with `rs1`/`rs2`/`rd` needs
+  no `-1`. Entry 0 holds p0 and is never written (`write_register` is 0 when
+  `rd = x0`), so Yosys turns it into a constant.
+- **6 bits** because there are 40 physical registers.
+- **All three are flip-flops**, not block RAM: the RAT is read three times in
+  one cycle (`rs1`, `rs2`, and `rd` for `old_pd`) and combinationally, and a
+  flush copies whole tables at once.
+- **Reads are combinational, writes are on the clock edge.** An instruction sees
+  the tables as the instructions before it left them, and its own writes are
+  seen by the next one. That is program order with no extra logic:
+  `add x1, x1, x1` reads the old `x1` and writes a new one. A clocked read would
+  add a cycle and a bypass for back-to-back dependent instructions.
+- **Reset**, not `initial`: `RAT[i] = pi`, free = p32–p39 (`40'hFF_0000_0000`),
+  nothing busy. They must return to this state together on every reset, not
+  only at power-on. `x0` is always p0, which is never free and never busy.
 
-**At reset:** both RATs map `xN → pN`; both free lists hold `p32`–`p39`;
-nothing is busy.
+## The stage
 
-## The rename/dispatch stage
+For the instruction in `entry0`, when `count ≥ 1`, all in one cycle:
 
-For the instruction in `entry0`, when `entry_count ≥ 1`:
+1. **Decode** it with the shared [Decoder](../../shared/decoder.md):
+   `rs1`, `rs2`, `rd`, `unit`, `write_register`.
+2. **Sources:** `ps1 = RAT[rs1]`, `ps2 = RAT[rs2]`. Each is ready if it isn't
+   busy **or if the result bus is writing it this cycle**
+   (`ready1 = !busy[ps1] || (wb_valid && wb_pd == ps1)`). In that cycle the
+   instruction is in neither place that notices the write: the busy bit is
+   cleared only at the edge, and the issue-queue entry doesn't exist yet to see
+   the broadcast. Without the check it would wait forever.
+3. **Destination**, if `write_register`: `pd` = a free register, found by a
+   priority encoder (a `for` loop over the 40-bit mask, unrolled by synthesis).
+4. **Pop** (`pop0`) if there is an instruction, a free register when it needs
+   one, and room in the issue queue:
+   `pop0 = count ≥ 1 && (!write_register || free != 0) && !issue_full`.
+5. **At the clock edge, only if `pop0`:** `RAT[rd] ← pd`, `free[pd] ← 0`,
+   `busy[pd] ← 1`, and the issue queue takes the entry.
 
-1. **Decode** it with the shared [Decoder](../../shared/decoder.md).
-2. **Check room:** a free ROB entry; an issue-queue entry (unless it needs no
-   unit); a load/store-queue entry for loads and stores; a free physical
-   register if it writes `rd`. If anything is missing, nothing happens this cycle.
-3. **Sources:** `ps1 = RAT[rs1]`, `ps2 = RAT[rs2]` (`p0` for `x0`). Each is
-   ready if it isn't busy, **or if the result bus is writing it this cycle**.
-   Without that second check, a value written in the same cycle is missed and
-   the entry waits forever. Unused sources are ready.
-4. **Destination**, if it writes `rd` (`rd ≠ x0`):
-   - `pd` = the lowest free physical register (a priority encoder on the free
-     mask), removed from the free list;
-   - `old_pd = RAT[rd]`, kept in the ROB so it can be freed at commit;
-   - `RAT[rd] ← pd`, and `pd` is marked busy.
-5. **Allocate** the ROB entry ([fields](reorder-buffer.md#entry)), write
-   `instr[31:7]`, `pc` and `pred_taken` into the
-   [payload RAM](payload-ram.md) at the same index, and insert into the issue
-   queue ([fields](issue-queue.md#entry)) and the load/store queue. Instructions that need no unit
-   ([list](../../shared/decoder.md#instructions-that-need-no-unit)) go to the
-   ROB only, already marked done.
-6. **Pop** `entry0` (`pop0`; this back end never uses `pop1`).
+`pop0` is the single enable for every table update. If the pop and the updates
+used different conditions, an instruction could be popped without being renamed
+(lost), or renamed without being popped (renamed twice). Instructions that write
+no register (stores, branches, `rd = x0`) still pop; they only skip step 3.
+
+Rename takes one pipeline stage; its table writes happen on the same edge that
+moves the instruction into the issue queue. Its combinational path (decoder,
+RAT read, busy read, ready bits, `pop0` back to the buffer) is long; if it
+limits the clock, the fix is splitting rename into two stages.
+
+**Not yet:** the ROB and payload-RAM writes, the ROB room check, `old_pd`
+(read as `RAT[rd]` before the write, stored in the ROB), and
+`uses_rs1`/`uses_rs2`. Until the decoder gives those, an instruction may wait
+on a source it doesn't read; that is only slower, never wrong.
+
+## Write-back
+
+`busy[wb_pd] ← 0` when the result bus writes a register. Waiting issue-queue
+entries wake up by comparing their sources with the same broadcast; the busy
+table only covers values written *before* an instruction was renamed. Clearing
+busy at commit instead would make readers wait until a later write to the same
+architectural register commits.
 
 ## At commit
 
-For the committing instruction, if it wrote a register:
+For the committing instruction, if it wrote a register, `old_pd` goes back to
+the free list (`commit`, `commit_pd` in `PrfDispatcher`). With the committed
+copies: `committed_RAT[rd] ← pd`, `old_pd` back to **both** free lists, `pd`
+out of the committed free list.
 
-- `committed_RAT[rd] ← pd`;
-- `old_pd` goes back to **both** free lists;
-- `pd` leaves the committed free list.
+**Why `old_pd`:** every write takes a fresh register, so something has to give
+registers back. The register this instruction's write replaces (`old_pd`, the
+previous `RAT[rd]`) is dead once the instruction commits: every older
+instruction has committed and read it, and every younger one reads the new
+`pd`. It can't be freed at rename, because older instructions may still need
+it, and it can't be looked up at commit, because the RAT has moved on. So
+rename reads it and the ROB keeps it.
 
-Freeing `old_pd` only at commit matters: until then, an older instruction may
-still need the value in it, and a flush may need it back.
+A register freed by a commit can be allocated from the next cycle; one freed
+and one allocated in the same cycle are always different registers (the
+allocated one is free, `old_pd` is in use). The same holds for setting and
+clearing busy bits. Commit must free even while rename is stalled: when the
+free list is empty, `pop0` is 0, and only a commit can unblock it.
+
+## Physical register count
+
+PRF = architectural registers + ROB entries = 32 + 8 = 40. The committed
+values of x0–x31 always need a home (a flush returns to them), and each
+uncommitted writer holds one more. More would never be used (the ROB fills
+first); fewer would stall rename while ROB entries are free.
 
 ## On a flush
 
 See [recovery](recovery.md). The RAT is restored from the committed RAT, the
-free list from the committed free list, and the busy table is cleared.
+free list from the committed free list, and the busy table is cleared. Not
+implemented yet: `flush` is still an unused output of `PrfDispatcher`.
 
-## Interface (proposed)
+## Interface
+
+What `PrfDispatcher` has today:
 
 | Group | Signals | Dir |
 |---|---|---|
-| Front end | `entry0` (`.instruction`, `.address`, `.pred_taken`), `entry_count` | in |
+| Front end | `entry0`, `count` | in |
 | | `pop0` | out |
-| ROB | allocate: `rd` (0 = none), `pd`, `old_pd`, `done`, `flush`, `code`, `is_store` | out |
-| | `rob_full`, `alloc_idx` | in |
-| | commit: `valid`, `rd`, `pd`, `old_pd`; `flush` | in |
+| Issue queue | `unit`, `ps1`, `ps2`, `pd`, `ready1`, `ready2`, `instruction` | out |
+| | `issue_full` | in |
+| Result bus | `wb_valid`, `wb_pd` | in |
+| Commit | `commit`, `commit_pd` (the committing instruction's `old_pd`) | in |
+
+Still to add:
+
+| Group | Signals | Dir |
+|---|---|---|
+| ROB | allocate: `rd`, `pd`, `old_pd`, `done`, `flush`, `code`, `is_store`; `rob_full`, `alloc_idx` | out / in |
+| Commit | `rd`, `pd` for the committed RAT; `flush` | in |
 | Payload RAM | `we`, `waddr` (= `alloc_idx`), `instr[31:7]`, `pc[31:2]`, `pred_taken` | out |
-| Issue queue | insert: [entry fields](issue-queue.md#entry) | out |
-| | `iq_full` | in |
-| LSU | allocate: `rob_idx`, `is_store`, `size`, `unsigned`; `lsq_full` | out / in |
-| Result bus | `valid`, `pd`, `pd_valid` | in |
+| LSU | `rob_idx`, `is_store`, `size`, `unsigned`; `lsq_full` | out / in |
 
-## Tests to have
+## Tests
 
-- Rename a sequence and check every `ps1`, `ps2`, `pd`, `old_pd`.
-- Write the same register several times in a row: each write gets a new `pd`,
-  and the previous one is freed only when the next write commits.
-- Run until the free list is empty: dispatch stops, and continues after a
-  commit.
-- Flush: the RAT and free list equal the committed copies, nothing is busy.
-- A source written by the result bus in the rename cycle is marked ready.
+`make test MODULE=PrfDispatcher WAVES=0`. The shared Decoder has no logic yet,
+so the testbench drives the decoder's outputs inside the DUT with `force`; it
+tests the dispatcher alone and keeps working once the decoder is written.
+
+- **Directed:** reset mapping; `instruction`/`unit` pass through; no pop with an
+  empty buffer or a full issue queue; instructions without a destination;
+  `add x1, x1, x1`; write after write; `x0`; write-back clears busy, counts in
+  the same cycle, and an unrelated write-back wakes nothing; write-back and
+  allocation together; the free list running out (writers stall, non-writers
+  still pop); a commit during the stall; commit and allocation in one cycle;
+  commit with an empty buffer; reset in the middle of a run.
+- **Random:** 20,000 cycles against a model with its own RAT, free list and
+  busy table, committing in order after write-back like the ROB. It checks
+  `pop0`, `ps1`, `ps2`, the ready bits and that `pd` is free every cycle, and
+  compares the whole free list and busy table with the model. It doesn't assume
+  which free register is picked.
+- **Checked against bugs:** each of these, put in on purpose, makes it fail:
+  no same-cycle write-back check, `issue_full` missing from `pop0`, no free
+  check, `free[pd]` or `busy[pd]` not updated, busy not cleared at write-back,
+  wrong free-list reset, tables updated without `pop0`, commit only while
+  popping.
+
+Still to test, with the missing parts: flush restores the committed copies;
+`old_pd` is the previous mapping; an unused source is ready.
