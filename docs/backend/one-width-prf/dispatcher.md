@@ -286,3 +286,47 @@ and moves the tail back to the head.
 
 Still to test: an unused source is ready (needs the decoder to say which
 sources an instruction uses).
+
+## Later: RAT in block RAM
+
+An alternative module for phase 6, if LUTs run short: same ports, same
+behavior at the interface, a different inside. In `PrfDispatcher` the RAT's
+three combinational read ports cost about 540 LUTs and the one-cycle flush
+copy about 300 ([fpga](../../fpga.md#measured)); in block RAM most of
+that goes away, and block RAMs are spare now that program memory lives in
+SPRAM.
+
+| Block RAM needs | How the RAT can meet it |
+|---|---|
+| One write port | The RAT already writes one entry per cycle |
+| One read port per block | Three copies, each written alike, one per read (`rs1`, `rs2`, `rd` for `old_pd`), as the [PRF](physical-register-file.md) keeps two |
+| A clocked read | Read on the **falling edge**, as the PRF does: `rs1`/`rs2`/`rd` come from `entry0`, a register, so they are ready early; a write at the rising edge is seen by the next cycle's read, so back-to-back instructions need no bypass. The cost: the busy lookup, the free-register pick and `pop0` must fit in the second half of the cycle |
+| No reset | Power-on values from an `initial` block; a later reset runs a 32-cycle loop writing `RAT[i] = pi` |
+| One write per cycle | A flush can't rewrite 32 entries at once: see below |
+
+**The flush becomes several cycles.** The ROB still raises `flush` for one
+cycle; the module then restores the RAT on its own while holding `pop0` at 0,
+so the interface doesn't change. Two ways to restore it:
+
+- **Copy from the committed RAT**, one entry per cycle: 32 cycles. The
+  committed RAT can live in block RAM too (one write at commit, one read for
+  the copy). Simple, and needs nothing new from the ROB.
+- **Walk the ROB backwards:** undo each younger instruction's rename
+  (`RAT[rd] ← old_pd`), newest first. At most 8 cycles, and no committed RAT at
+  all, but the ROB must hand out its entries in reverse, which changes its
+  interface.
+
+The free list and busy table stay in flip-flops: 40 bits each, restored in one
+cycle as today.
+
+| | `PrfDispatcher` (flip-flops) | Block RAM RAT |
+|---|---|---|
+| LUTs | 1,398 | roughly 500 – 600 |
+| Block RAMs | 0 | 3 (4 with the committed RAT) |
+| Flush | 1 cycle | 32 cycles (copy) or up to 8 (ROB walk) |
+| Timing | a full cycle after the table read | half a cycle |
+
+A mispredict already waits for the branch to reach commit, and the front end
+needs a few cycles to refill after the redirect, so part of a short restore
+hides behind the refill. The same testbench checks it, with the model
+holding `pop0` at 0 while the restore runs.

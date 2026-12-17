@@ -62,6 +62,7 @@ Every module also has its own self-checking testbench.
 - [ ] Interrupts
 - [ ] FPU (F extension)
 - [ ] Caches (not needed while programs run from on-chip memory)
+- [ ] Dispatcher with the [RAT in block RAM](docs/backend/one-width-prf/dispatcher.md#later-rat-in-block-ram): same ports, ~800 fewer LUTs, multi-cycle flush
 - [ ] [in-order](docs/backend/in-order/README.md) back end
 - [ ] [two-width-ooo](docs/backend/two-width-ooo/README.md) back end
 
