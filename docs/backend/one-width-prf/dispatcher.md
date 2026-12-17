@@ -170,7 +170,7 @@ What `PrfDispatcher` has today:
 |---|---|---|
 | Front end | `entry0`, `count` | in |
 | | `pop0` | out |
-| Issue queue | `unit`, `ps1`, `ps2`, `pd`, `ready1`, `ready2`, `instruction` | out |
+| Issue queue | `issue_entry` (`cpu_pkg::prf_issue_entry_t`): `unit`, `ps1`, `ready1`, `ps2`, `ready2`, `pd` (p0 = no destination), `instruction` | out |
 | | `issue_full` | in |
 | Result bus | `wb_valid`, `wb_pd` | in |
 | Commit | `commit`, `commit_pd` (the committing instruction's `old_pd`) | in |
@@ -181,7 +181,7 @@ Still to add:
 |---|---|---|
 | ROB | allocate: `rd`, `pd`, `old_pd`, `done`, `flush`, `code`, `is_store`; `rob_full`, `alloc_idx` | out / in |
 | Commit | `rd`, `pd` for the committed RAT; `flush` | in |
-| Payload RAM | `we`, `waddr` (= `alloc_idx`), `instr[31:7]`, `pc[31:2]`, `pred_taken` | out |
+| Payload RAM *(phase 6; until then these travel in `issue_entry`)* | `we`, `waddr` (= `alloc_idx`), `instr[31:7]`, `pc[31:2]`, `pred_taken` | out |
 | LSU | `rob_idx`, `is_store`, `size`, `unsigned`; `lsq_full` | out / in |
 
 ## Tests

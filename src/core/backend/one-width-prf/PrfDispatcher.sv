@@ -9,10 +9,7 @@ module PrfDispatcher (
     output logic pop0, flush,
 
     // To issue queue
-    output cpu_pkg::execution_units_e unit,
-    output logic [5:0] ps1, ps2, pd,
-    output logic [31:0] instruction,
-    output logic ready1, ready2,
+    output cpu_pkg::prf_issue_entry_t issue_entry,
 
     // From issue queue
     input logic issue_full,
@@ -33,6 +30,12 @@ module PrfDispatcher (
     // Outputs of the decoder
     logic [4:0] rs1, rs2, rd;
     logic write_register;
+    cpu_pkg::execution_units_e unit;
+
+    // Fields of issue_entry
+    logic [5:0] ps1, ps2, pd;
+    logic ready1, ready2;
+    logic [31:0] instruction;
 
     // Decoder not done yet
     // Combinational logic that extracts important info from the instruction
@@ -53,8 +56,20 @@ module PrfDispatcher (
     logic [39:0] free;
     logic [39:0] busy;
 
-    // outside the always_comb because iverilog error on it 
+    // outside the always_comb because iverilog error on it
     assign instruction = entry0.instruction;
+
+    // Pack the fields for the issue queue
+    // (field by field: Yosys doesn't support '{name: value} patterns)
+    always_comb begin
+        issue_entry.unit        = unit;
+        issue_entry.ps1         = ps1;
+        issue_entry.ready1      = ready1;
+        issue_entry.ps2         = ps2;
+        issue_entry.ready2      = ready2;
+        issue_entry.pd          = pd;
+        issue_entry.instruction = instruction;
+    end
 
     always_comb begin
         ps1 = rat[rs1];

@@ -42,8 +42,8 @@ once, in order, with the right prediction, under random pops and redirects.
 
 ## Phase 2. Minimal core
 
-Simulation memory, the shared Decoder, and one-width-prf's rename tables,
-physical register file, reorder buffer, issue queue, payload RAM, immediate
+Simulation memory, the shared Decoder, and one-width-prf's dispatcher (rename
+tables), physical register file, reorder buffer, issue queue, immediate
 generator, ALU and result bus,
 joined into `CorePrf` ([details](backend/one-width-prf/roadmap.md#phase-2-minimal-core)).
 
@@ -75,7 +75,8 @@ The CSR unit, traps, and the MDU
 
 ## Phase 6. Fit the UP5K
 
-A registered buffer `stall`, FPGA memory and an FPGA top level
+A registered buffer `stall`, FPGA memory, an FPGA top level, and the payload
+RAM if space is short
 ([details](backend/one-width-prf/roadmap.md#phase-6-fit-the-up5k)).
 
 **Milestone:** the core places and routes on the UP5K, and the tests still

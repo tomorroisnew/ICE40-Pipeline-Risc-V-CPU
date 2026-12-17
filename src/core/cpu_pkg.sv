@@ -17,5 +17,18 @@ package cpu_pkg;
         CSR = 3'b101,
         LSU = 3'b110
     } execution_units_e;
+
+    // one-width-prf: what the dispatcher sends to the issue queue for one
+    // instruction. The issue queue stores it as a plain vector
+    // (logic [$bits(cpu_pkg::prf_issue_entry_t)-1:0]), not as an array of structs.
+    typedef struct packed {
+        execution_units_e unit;
+        logic [5:0]  ps1;
+        logic        ready1;
+        logic [5:0]  ps2;
+        logic        ready2;
+        logic [5:0]  pd;           // p0 when it writes no register
+        logic [31:0] instruction;
+    } prf_issue_entry_t;
 endpackage
 

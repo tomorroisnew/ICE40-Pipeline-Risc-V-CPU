@@ -85,6 +85,8 @@ Icarus and Verilator accept more than Yosys; write for Yosys.
 
 - **Write package types in full:** `cpu_pkg::instruction_entry_t`. Yosys can't
   `import` a type. Testbenches may import.
+- **No named assignment patterns:** `'{field: value}` fails in Yosys (Icarus
+  accepts it). Assign struct fields one by one.
 - **No unpacked arrays of structs:** Yosys shrinks each element to 1 bit,
   silently. Store plain vectors (`logic [$bits(sig)-1:0] mem [N]`).
 - **Packages compile first:** add new packages to `PKG_FILES` in the Makefile.

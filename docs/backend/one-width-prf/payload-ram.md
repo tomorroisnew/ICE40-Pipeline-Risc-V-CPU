@@ -1,6 +1,6 @@
 # one-width-prf: payload RAM
 
-**Status:** ⬜ planned · **Roadmap:** [phase 2](roadmap.md#phase-2-minimal-core)
+**Status:** ⬜ planned, as an optimization · **Roadmap:** [phase 6](roadmap.md#phase-6-fit-the-up5k)
 · **Module:** `PrfPayloadRam`
 
 Holds the wide fields of each instruction in flight, which are written once at
@@ -25,6 +25,26 @@ The immediate isn't stored decoded: the raw bits contain every format, and the
 single [immediate generator](execute.md#immediate-generator) after this RAM
 builds it at issue. The units also read their operation (`funct3`, `instr[30]`)
 straight from these bits, so the issue queue needs no `op` field.
+
+## First version: without it
+
+The payload RAM saves space; it isn't needed for the core to work. Until it
+exists, the [issue-queue](issue-queue.md) entries carry these fields
+themselves: the dispatcher sends the whole `instruction` in
+`cpu_pkg::prf_issue_entry_t`, and `pc` and `pred_taken` join it when the BRU,
+`auipc` and `jal` need them. The entry and the code reading it change in one
+place each when the fields move out, because they travel as one struct.
+
+| Version | Bits per issue-queue entry | 4 entries |
+|---|---:|---:|
+| Now: `instruction`, no `pc` | 61 | 244 flip-flops |
+| With `pc` and `pred_taken` | 94 | 376 flip-flops |
+| Wide fields in the payload RAM, `rob_idx` in the entry | ~32 | ~128 flip-flops |
+
+Each wide field also needs a 4-to-1 multiplexer to read out the issuing entry.
+Moving them saves roughly 250 flip-flops and a couple of hundred LUTs, for 4
+block RAMs. It needs `rob_idx`, so it comes after the ROB; it is planned for
+when the core has to [fit the UP5K](roadmap.md#phase-6-fit-the-up5k).
 
 ## Why a payload RAM
 

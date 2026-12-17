@@ -20,8 +20,8 @@ commit, for ALU instructions only.
   and the rename/dispatch stage.
 - **Physical register file** ([page](physical-register-file.md)).
 - **Reorder buffer** ([page](reorder-buffer.md)).
-- **Issue queue** ([page](issue-queue.md)).
-- **Payload RAM** ([page](payload-ram.md)).
+- **Issue queue** ([page](issue-queue.md)), with the instruction bits in its
+  entries until the payload RAM.
 - **Immediate generator** ([page](execute.md#immediate-generator)).
 - **ALU** ([execute](execute.md), [what it computes](../../shared/functional-units.md#alu)).
 - **Result bus** ([page](execute.md#result-bus)): one port, no arbitration
@@ -79,6 +79,9 @@ and continues.
   ([memory on the UP5K](../../fpga.md#memory-on-the-up5k)).
 - **FPGA top level:** pins (`pins.pcf`), clock, reset, an output (LED or UART)
   driven by MMIO.
+- **Payload RAM** ([page](payload-ram.md)): move the instruction bits, `pc` and
+  `pred_taken` out of the issue-queue entries into block RAM, if space is short
+  ([cost](payload-ram.md#first-version-without-it)).
 
 **Milestone:** `make pnr MODULE=<FPGA top>` fits the UP5K, and the
 riscv-tests still pass in simulation on the same RTL.

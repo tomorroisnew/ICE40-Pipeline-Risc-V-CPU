@@ -12,6 +12,12 @@ few decode bits. Values are read from the [PRF](physical-register-file.md) at
 issue, and the instruction bits, `pc` and prediction from the
 [payload RAM](payload-ram.md).
 
+**First version:** until the payload RAM exists, an entry also carries the
+instruction bits (and later `pc` and `pred_taken`): the whole
+`cpu_pkg::prf_issue_entry_t` from the [dispatcher](dispatcher.md), stored as a
+plain vector. The table below is the final entry, with the payload RAM
+([cost of each](payload-ram.md#first-version-without-it)).
+
 ## Entry
 
 | Field | Width | Meaning |
