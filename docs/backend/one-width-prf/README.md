@@ -105,6 +105,39 @@ flowchart TB
 | **Write-back** | One result per cycle on the result bus: the value is written to the PRF, the destination is marked ready, waiting entries wake up, and the ROB entry is marked done. | [execute](execute.md#result-bus) |
 | **Commit** | The oldest finished instruction retires: the committed RAT is updated and the register `rd` used to point to is freed. Stores write memory, and traps and mispredicts flush. | [reorder buffer](reorder-buffer.md), [recovery](recovery.md) |
 
+### One instruction, cycle by cycle
+
+The fastest path for an `add` whose sources are already ready, from the front
+end's two stages to commit:
+
+| Cycle | Stage | Where it is | What happens |
+|---|---|---|---|
+| 1 | IF1 | [Fetcher](../../frontend/instruction-fetcher.md) | `pc` goes to the instruction memory |
+| 2 | IF2 | Fetcher, [predictor](../../frontend/branch-predictor.md) | The 64-bit block arrives; the instruction and its prediction are pushed into the [buffer](../../frontend/instruction-buffer.md) at the end of the cycle |
+| 3 | Rename / dispatch | `entry0` of the buffer | Decoded; `ps1`/`ps2` looked up in the RAT, a free `pd` taken for `rd`; ROB, issue-queue and payload-RAM entries written; popped |
+| 4 | Issue | Issue queue | Selected (sources ready, ALU free); `ps1`/`ps2` sent to the PRF as read addresses |
+| 5 | Execute + write-back | ALU, result bus | Operands arrive, the ALU computes; the result is written to the PRF, `pd` marked ready, waiting instructions woken, the ROB entry marked done |
+| 6 | Commit | ROB head | Retires: the committed RAT now points `rd` at `pd`, and the register `rd` pointed to before is freed |
+
+Waiting stretches this: in the buffer when rename is blocked (ROB, issue queue
+or free list full), in the issue queue until the sources are ready, and in the
+ROB until every older instruction has committed. A dependent instruction can
+issue in cycle 6 at the earliest, the cycle after the write-back
+([timing](execute.md#timing)).
+
+Three points that are easy to mix up:
+
+- **No register is read at rename.** Rename only finds out *which* physical
+  registers hold the sources. The values are read at issue, once they exist.
+- **The ROB is not a stage.** It is a queue that every instruction sits in
+  from rename to commit, so they retire in program order whatever order they
+  execute in.
+- **Write-back and commit are different.** Write-back puts the value in the
+  PRF as soon as the unit finishes, out of order, so dependent instructions can
+  use it. Commit writes no register: it makes the result architectural by
+  updating the committed RAT. Stores are the exception: memory can't be undone,
+  so a store writes memory only at commit.
+
 ## Parameters
 
 | Parameter | Value | Meaning |

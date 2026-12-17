@@ -56,7 +56,7 @@ The front end's stages are the same for every back end:
 | **IF1** | [Fetcher](frontend/instruction-fetcher.md) | `pc` goes to the instruction memory as an 8-byte aligned address. |
 | **IF2** | [Fetcher](frontend/instruction-fetcher.md) + [Branch Predictor](frontend/branch-predictor.md) | The 64-bit block arrives. Valid slots are picked, backward branches are predicted taken, and up to 2 instructions go to the buffer, each with its prediction. |
 | **IB** | [Instruction Buffer](frontend/instruction-buffer.md) | A queue that separates fetch from the back end. It raises `stall` when it can't take another pair. |
-| **Back end** | One of the [back ends](backend/README.md) | Decodes, executes and retires. The [one-width-prf pipeline](backend/one-width-prf/README.md#pipeline) is rename → issue → execute → write-back → commit. |
+| **Back end** | One of the [back ends](backend/README.md) | Decodes, executes and retires. The [one-width-prf pipeline](backend/one-width-prf/README.md#pipeline) is rename → issue → execute → write-back → commit ([one instruction, cycle by cycle](backend/one-width-prf/README.md#one-instruction-cycle-by-cycle)). |
 
 ## Front end and back end
 

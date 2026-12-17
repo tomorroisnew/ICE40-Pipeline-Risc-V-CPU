@@ -1,4 +1,4 @@
-module Prf (
+module PrfRegFile (
     input logic clk, rst,
 
     

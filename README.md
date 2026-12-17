@@ -132,7 +132,7 @@ simulation, and opens the waveform in GTKWave.
 
 `MODULE` defaults to `RegisterFile`. Modules with a testbench:
 `BranchPredictor`, `InstructionFetcher`, `InstructionBuffer`, `RegisterFile`,
-`Prf`.
+`PrfRegFile`.
 
 ## Project layout
 

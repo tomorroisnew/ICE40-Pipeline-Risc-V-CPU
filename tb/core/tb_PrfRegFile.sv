@@ -4,7 +4,7 @@
 // on the ports, and in cycle N+1 the execute stage uses rdata0/rdata1. The
 // checks sample rdata early in cycle N+1, so they pass with either a posedge or
 // a negedge read.
-module tb_Prf;
+module tb_PrfRegFile;
 
     localparam int NREGS  = 40;
     localparam int CYCLES = 3000;
@@ -16,7 +16,7 @@ module tb_Prf;
     logic [5:0]  waddr = 0;
     logic [31:0] wdata = 0;
 
-    Prf dut (.*);
+    PrfRegFile dut (.*);
 
     always #5 clk = ~clk;
 
@@ -60,7 +60,7 @@ module tb_Prf;
 
     initial begin
         $dumpfile("dump.vcd");
-        $dumpvars(0, tb_Prf);
+        $dumpvars(0, tb_PrfRegFile);
         repeat (2) @(posedge clk);
         #1;
 

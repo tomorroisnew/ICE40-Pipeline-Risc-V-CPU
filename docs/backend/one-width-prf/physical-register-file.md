@@ -1,8 +1,8 @@
 # one-width-prf: physical register file
 
 **Status:** ✅ implemented · **Roadmap:** [phase 2](roadmap.md#phase-2-minimal-core)
-· **Source:** [`src/core/backend/one-width-prf/Prf.sv`](../../../src/core/backend/one-width-prf/Prf.sv)
-· **Test:** [`tb/core/tb_Prf.sv`](../../../tb/core/tb_Prf.sv) (self-checking, random reads and writes against a model)
+· **Source:** [`src/core/backend/one-width-prf/PrfRegFile.sv`](../../../src/core/backend/one-width-prf/PrfRegFile.sv)
+· **Test:** [`tb/core/tb_PrfRegFile.sv`](../../../tb/core/tb_PrfRegFile.sv) (self-checking, random reads and writes against a model)
 
 Holds every value in the core, committed or not: 40 registers × 32 bits, with
 **2 read ports** (the issuing instruction's two sources) and **1 write port**
@@ -98,7 +98,7 @@ hardware.
 
 ## Cost
 
-Measured with `make synth MODULE=Prf`:
+Measured with `make synth MODULE=PrfRegFile`:
 
 | Version | LUT4s | Flip-flops | Block RAMs |
 |---|---:|---:|---:|
@@ -119,7 +119,7 @@ so the skipped write only guards against a bug.
 
 ## Tests
 
-[`tb_Prf.sv`](../../../tb/core/tb_Prf.sv) checks `rdata0`/`rdata1` early in
+[`tb_PrfRegFile.sv`](../../../tb/core/tb_PrfRegFile.sv) checks `rdata0`/`rdata1` early in
 the cycle after the read, which is when the execute stage uses them, so it
 passes with either read edge. It covers:
 
@@ -129,5 +129,5 @@ passes with either read edge. It covers:
 - `p0` reads 0, also after a write to it;
 - 3,000 random cycles of reads and writes against a model.
 
-Run with `make test MODULE=Prf WAVES=0`. Writing only one copy makes it fail
+Run with `make test MODULE=PrfRegFile WAVES=0`. Writing only one copy makes it fail
 (checked by editing the RTL), so it catches a missing write.

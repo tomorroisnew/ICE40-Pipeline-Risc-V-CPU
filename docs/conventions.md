@@ -122,7 +122,7 @@ SRC_FILES  = $(PKG_FILES) $(filter-out $(SRC_DIR)/top.sv $(PKG_FILES),$(wildcard
 ```
 
 Back-end modules live in `src/core/backend/<back end>/` (e.g.
-`one-width-prf/Prf.sv`) and are picked up by `BACKEND_FILES`; their
+`one-width-prf/PrfRegFile.sv`) and are picked up by `BACKEND_FILES`; their
 testbenches stay in `tb/core/`. The `pnr` target builds its own file list in
 the same order.
 

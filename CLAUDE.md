@@ -1,0 +1,95 @@
+# CLAUDE.md
+
+A learning project: a pipelined, out-of-order RV32IM CPU in SystemVerilog,
+developed in simulation first and sized for the Lattice iCE40 UP5K
+(iCEBreaker board). Start with [README.md](README.md) (status checklist, setup,
+make targets) and [docs/README.md](docs/README.md) (design docs, module status).
+
+## Working with the owner
+
+- **They are learning CPU design.** Explain how and why things work, with
+  trade-offs. When they pick between a practical design and one that teaches
+  more, they pick the one that teaches more.
+- **Don't write CPU RTL unasked.** They write the modules in `src/core/`; review
+  their code and explain problems instead of rewriting it. Testbenches, build
+  files and fixes they ask for are fine.
+- **Commit and push only when asked**, directly on `main`.
+- **Docs:** a design choice and its reason go on the page of the part it
+  affects. No decision log, no dates. When code changes, update the module's
+  page, the status in `README.md` and `docs/README.md`, and measured numbers in
+  `docs/fpga.md`.
+
+## Layout
+
+- `src/core/`: front end (fetcher, predictor, buffer), `cpu_pkg.sv`, `top.sv`
+  (FPGA utilization harness, not part of the CPU).
+- `src/core/backend/<back end>/`: back-end modules, prefixed with the back end
+  (`PrfRegFile`, `PrfRename`). `src/core/backend/shared/`: modules any back end
+  uses (`Decoder`).
+- `tb/core/tb_<Module>.sv`: one testbench per module, self-checking where
+  possible (print `PASS`/`FAIL`).
+- `docs/`: `frontend/`, `shared/`, `backend/<back end>/`. The first back end
+  is `one-width-prf` (1-wide, 40-entry physical register file, 8-entry ROB).
+
+## Build and check
+
+```bash
+make test MODULE=X WAVES=0   # simulate tb/core/tb_X.sv with Icarus
+make synth MODULE=X          # Yosys synth_ice40, prints cell counts
+```
+
+- Run every testbench after changing a shared file (`cpu_pkg.sv`, the
+  Makefile). `tb_InstructionFetcher` only prints a trace.
+- After synthesis, check the cell counts: block RAMs (`SB_RAM40_4K*`), LUTs,
+  flip-flops. A memory that should be block RAM but shows up as thousands of
+  flip-flops (warning `Replacing memory ... with list of registers`) has a
+  reset, a combinational read or a second write.
+- `make synth` leaves out `top.sv`; synthesize `top` with Yosys directly.
+
+## Tools
+
+OSS CAD Suite (yosys, nextpnr-ice40, icestorm, iverilog, gtkwave), RISC-V GCC
+(`riscv-none-elf-gcc`, for test programs) and make. The install scripts fetch
+them and add them to PATH; see [README.md](README.md#1-install-the-tools).
+
+**Linux** (`bash scripts/install-tools.sh`, installs to `~/tools`):
+
+- The script adds a PATH block to `~/.bashrc`; open a new terminal or
+  `source ~/.bashrc` before running `make`.
+- Flashing the iCEBreaker with `iceprog` needs access to its FTDI USB chip
+  (vendor `0403`, product `6010`). Without a udev rule it only works with
+  `sudo`. A rule such as
+  `ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6010", MODE="0660", GROUP="plugdev", TAG+="uaccess"`
+  in `/etc/udev/rules.d/53-lattice-ftdi.rules`, then
+  `sudo udevadm control --reload-rules` and replugging the board, fixes it.
+  Only needed for the board, not for simulation.
+
+**Windows** (`scripts/install-tools.ps1`, installs to `C:\tools`):
+
+- Put the suite's `lib` and `bin` **first** on PATH before running yosys or
+  nextpnr, or they fail with exit code -1073741511 (a DLL clash).
+  PowerShell: `$env:PATH = "C:\tools\oss-cad-suite\lib;C:\tools\oss-cad-suite\bin;" + $env:PATH`.
+  Git Bash: `export PATH="/c/tools/oss-cad-suite/lib:/c/tools/oss-cad-suite/bin:$PATH"`.
+- `make` runs its recipes through Git for Windows' `sh`, so Git must be
+  installed.
+- Working copies may have CRLF line endings (`core.autocrlf`); scripted edits
+  must keep them. `.sh` files are always LF (`.gitattributes`).
+
+**Both:** Yosys `-p` scripts break on paths with spaces; run Yosys from a
+folder without spaces, or use a `.ys` script file. File names are
+case-sensitive on Linux and in make's wildcards: keep `.sv` lowercase.
+
+## Yosys 0.71 rules
+
+Icarus and Verilator accept more than Yosys; write for Yosys.
+
+- **Write package types in full:** `cpu_pkg::instruction_entry_t`. Yosys can't
+  `import` a type. Testbenches may import.
+- **No unpacked arrays of structs:** Yosys shrinks each element to 1 bit,
+  silently. Store plain vectors (`logic [$bits(sig)-1:0] mem [N]`).
+- **Packages compile first:** add new packages to `PKG_FILES` in the Makefile.
+- **Block RAM:** one write and one clocked read per array, no reset; use an
+  `initial` block for power-on values. A read and a write on the same clock
+  edge make Yosys add bypass logic unless the array is marked
+  `(* no_rw_check *)` (see `docs/backend/one-width-prf/physical-register-file.md`).
+- Icarus can't make queues of structs; testbench models use plain vectors.
