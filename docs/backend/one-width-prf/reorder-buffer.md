@@ -19,7 +19,7 @@ the [BRU](execution-units/bru.md#redirect-register).
 | Dispatcher | `rob_push`, `rob_entry` | in | Store this instruction: `rd`, `pd`, `old_pd`, `write`. `rob_push` is the dispatcher's `pop0` |
 | | `rob_idx` | out | The tail: the entry a new instruction gets |
 | | `rob_full` | out | All 8 entries used, don't push |
-| [Result bus](result-bus.md) | `wb_done`, `wb_rob_idx` | in | This instruction finished. `wb_done` is the bus's `wb_valid` |
+| [Result bus](result-bus.md) | `wb_done`, `wb_rob_idx` | in | This instruction finished |
 | | `wb_flush` | in | It must flush when it commits. Any unit can raise it; tied to 0 until the BRU exists |
 | Commit | `commit`, `commit_entry` | out | The head retires this cycle, and its `rob_entry` |
 | | `flush` | out | The head retires and flushes: drop everything in flight, restart fetch |
@@ -86,7 +86,7 @@ the same test.
 - **Stores (phase 4):** an `is_store` bit in `rob_entry`; committing one raises
   `store_commit`, and the LSU writes memory.
 - **Traps and system instructions (phase 5):** a 4-bit `code` beside each
-  `flush_bit`, set by `wb_code` or at push.
+  `flush_bit`, set by the result bus or at push.
 
 ### Flush codes
 

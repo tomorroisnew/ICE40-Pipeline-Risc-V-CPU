@@ -20,9 +20,10 @@ module tb_PrfIssueQueueBasic;
     assign unit    = execute_payload.unit;
     assign rob_idx = execute_payload.rob_idx;
     logic       execute_ready;
+    logic [7:0] unit_ready = '1;        // every unit can always take one
 
     PrfIssueQueue dut (.clk, .rst, .issue_entry, .issue_valid, .issue_full, .flush,
-                       .wb_valid, .wb_pd, .rob_head, .execute_payload, .execute_ready);
+                       .wb_valid, .wb_pd, .rob_head, .unit_ready, .execute_payload, .execute_ready);
 
     int errors = 0, n_out = 0;
     logic [2:0] out_rob [64];

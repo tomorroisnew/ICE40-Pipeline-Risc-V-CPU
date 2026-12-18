@@ -27,8 +27,8 @@ commit, for ALU instructions only.
 - **Register before execute** ([why](execution-units/README.md#the-register-before-execute)):
   holds `valid`, `unit`, `pd` and `rob_idx` while the RAMs read.
 - **ALU** ([page](execution-units/alu.md), [what it computes](../../shared/functional-units.md#alu)).
-- **Result bus** ([page](result-bus.md)): one port, no arbitration
-  needed yet.
+- **Result bus** ([page](result-bus.md)): picks one unit's result per cycle. With
+  only the ALU, it always wins.
 - **`PrfBackEnd` and `CorePrf`**: the back end holding all of the above, and
   the top level joining it to `FrontEnd`, with the two memory ports as its
   ports. Its testbench prints the [commit trace](../../verification.md#commit-trace).
@@ -56,8 +56,9 @@ that mispredict while the ROB is full and no physical register is free.
 - **LSU** ([page](execution-units/lsu.md)): address generation and the
   load/store queue; loads at the queue head only, stores written at commit.
 - **Memory Mapper** ([page](../../shared/memory-system.md#memory-mapper)).
-- Result-bus **arbitration**, now that loads finish late
-  ([result bus](result-bus.md)).
+- **Holding results**: a load can now take the bus from the ALU or BRU, so they
+  need a holding register and a real `unit_ready`
+  ([two results in one cycle](result-bus.md#two-results-in-one-cycle)).
 
 **Milestone:** `rv32ui` from riscv-tests passes with a minimal test
 environment ([riscv-tests](../../verification.md#riscv-tests)); `fence_i`

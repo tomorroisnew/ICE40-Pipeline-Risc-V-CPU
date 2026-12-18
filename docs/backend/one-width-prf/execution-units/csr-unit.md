@@ -31,7 +31,7 @@ The CSR address is `instr[31:20]`. The operand is `rs1_value`, or the 5-bit
 
 - `rd` gets the **old** value.
 - Set and clear don't write when `instr[19:15]` is 0.
-- A CSR that doesn't exist, or a write to a read-only one, sends `wb_flush` with
+- A CSR that doesn't exist, or a write to a read-only one, sends `flush` with
   code 2 (illegal instruction) and changes nothing.
 
 **Only as the oldest instruction:** a CSR write can't be undone by a flush, so

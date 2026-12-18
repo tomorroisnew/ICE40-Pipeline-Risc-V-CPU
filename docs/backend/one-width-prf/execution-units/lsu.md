@@ -18,7 +18,6 @@ The [shared signals](README.md#interface-every-unit-shares), plus:
 | allocate, `lsq_full` | in / out | Dispatcher | Take a queue entry at rename; no room, don't dispatch |
 | `store_commit` | in | ROB | The store at the head may write memory |
 | `rob_head` | in | ROB | Oldest instruction, for MMIO loads |
-| `bus_reserved` | out | Issue queue | A load's data comes next cycle |
 | `addr`, `we`, `wstrb`, `wdata`, `rdata` | out / in | [Memory Mapper](../../../shared/memory-system.md#memory-ports) | The data port |
 
 ## Two parts
@@ -51,8 +50,8 @@ The [shared signals](README.md#interface-every-unit-shares), plus:
   leaves. Stores commit in order and the queue is in order, so the head store
   is always the one committing.
 - **Loads:** a load runs only when it is at the **head of the queue** (every
-  older store has written memory). It reserves the result bus for the cycle its
-  data comes back ([result bus](../result-bus.md)), then broadcasts the
+  older store has written memory). Its data goes out as soon as it comes back,
+  because the LSU has priority on the [result bus](../result-bus.md): it sends the
   extended value to `pd`.
 - **MMIO loads** can have side effects, so they also wait until the load is
   the oldest instruction (`rob_idx == rob_head`).

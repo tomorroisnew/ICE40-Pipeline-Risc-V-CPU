@@ -32,7 +32,7 @@ The [shared signals](README.md#interface-every-unit-shares), plus:
 - **Mispredict** = real next PC ≠ predicted next PC, which the BRU rebuilds as
   `pred_taken ? pc + imm : pc + 4`
   ([predicted direction](../payload-ram.md#predicted-direction)).
-- Every instruction sends a result-bus packet. On a mispredict, `wb_flush = 1`.
+- Every instruction sends a result-bus packet. On a mispredict, its `flush` is 1.
 
 The front end doesn't predict `jal` and `jalr` yet, so for now they count as
 mispredicted.
@@ -70,6 +70,10 @@ end
 - **Why not in the ROB:** only the BRU produces this address. Here it needs no
   32 bits on the result bus, and the ROB stays independent of the units. One
   register instead of a target per ROB entry also saves 7 × 32 flip-flops.
+
+It holds a result the bus didn't take, like the
+[ALU](../result-bus.md#two-results-in-one-cycle). The redirect register is written
+when the branch computes, not when the result goes out.
 
 ## Later
 

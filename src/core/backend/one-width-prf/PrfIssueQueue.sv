@@ -16,6 +16,10 @@ module PrfIssueQueue (
     input logic wb_valid,
     input logic [5:0] wb_pd,
 
+    // From the units: 1 = it can take an instruction this cycle.
+    // One bit per unit, indexed by execution_units_e
+    input logic [7:0] unit_ready,
+
     // Ready to be Sent to the units
     // rob_idx goes to the payload ram, ps1 and ps2 to the PRF
     output cpu_pkg::prf_issue_entry_t execute_payload,
@@ -44,7 +48,8 @@ module PrfIssueQueue (
         to_execute = 0;
         oldest_age = 0;
         for (int i = 0; i <= 3; i++) begin
-            if (!free[i] && kwewe_ready1[i] == 1'b1 && kwewe_ready2[i] == 1'b1) begin
+            if (!free[i] && kwewe_ready1[i] == 1'b1 && kwewe_ready2[i] == 1'b1
+                    && unit_ready[kwewe_unit[i]] == 1'b1) begin
                 if (!ready || 3'(kwewe_rob[i] - rob_head) < oldest_age) begin
                     oldest_age = kwewe_rob[i] - rob_head;
                     to_execute = 2'(i);
@@ -101,7 +106,7 @@ module PrfIssueQueue (
         end
     end
 
-    // Combinational: the PRF and payload ram read on this cycle's falling edge
+    // Combinational: the PRF and payload ram read at the end of this cycle
     assign execute_ready = ready;
     always_comb begin
         execute_payload.unit    = cpu_pkg::execution_units_e'(kwewe_unit[to_execute]);

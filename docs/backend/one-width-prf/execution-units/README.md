@@ -27,7 +27,9 @@ for each instruction are the same for every back end, so they stay in
 | `instr`, `pc`, `pred_taken` | in | [Payload RAM](../payload-ram.md) | Each unit picks the bits it needs |
 | `pd`, `rob_idx` | in | Issue queue | Copied to the result bus |
 | `flush` | in | [ROB](../reorder-buffer.md) | Drop what it is doing |
-| `wb_*` | out | [Result bus](../result-bus.md) | One packet per instruction |
+| `result` | out | [Result bus](../result-bus.md#the-packet) | One `prf_exec_result_t` per instruction |
+| `taken` | in | Result bus | The result went out. If not, the unit holds it ([how](../result-bus.md#two-results-in-one-cycle)) |
+| `unit_ready` | out | Issue queue | It can take an instruction this cycle |
 
 The operands and payload come straight from the RAMs, the rest from a small
 register shared by all units ([below](#the-register-before-execute)). Each unit page lists only its extra signals.

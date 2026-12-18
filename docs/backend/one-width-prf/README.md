@@ -54,50 +54,34 @@ write a register.
 
 ## Block diagram
 
-```mermaid
-flowchart LR
-    classDef done fill:#d8f0dc,stroke:#3a7d44,color:#000
-    classDef partial fill:#fff3cd,stroke:#b08800,color:#000
-    classDef planned fill:#eeeeee,stroke:#888,stroke-dasharray:4 3,color:#000
+![Block diagram: the front end feeds the dispatcher, which fills the issue queue, the payload RAM and the ROB. The issue queue reads the PRF and payload RAM for the units, their results go on the result bus, and the ROB commits in order.](block-diagram.svg)
 
-    FE([Front end<br/>fetcher, predictor,<br/>Instruction Buffer]):::done
+Each shaded or white band is one stage of the pipeline, with the cycles for a
+simple `add` that never has to wait
+([cycle by cycle](#one-instruction-cycle-by-cycle)). At the rising edge that ends a
+cycle, its results are stored for the next one:
 
-    subgraph DISP ["PrfDispatcher"]
-        DEC[Decoder]:::partial --> REN[RAT, free list,<br/>busy table<br/>+ committed copies]:::done
-    end
+| Cycle | Stage | Stored at the edge that ends it |
+|---|---|---|
+| 1–2 | Fetch | The instruction, in the Instruction Buffer |
+| 3 | Rename / dispatch | Its entries in the issue queue, ROB and payload RAM; the new RAT mapping |
+| 4 | Issue / read | The PRF and payload RAM outputs, and the small register |
+| 5 | Execute + write-back | The value in the PRF, `ready` in the ROB, the wake-up in the issue queue |
+| 6 | Commit | The committed RAT; the ROB head moves on |
 
-    IQ[Issue queue<br/>4 entries]:::done
-    PL[(Payload RAM<br/>instr, pc, pred_taken)]:::done
-    PRF[(PRF<br/>40 × 32)]:::done
-    UNITS[ALU · MDU · BRU<br/>CSR unit · LSU]:::planned
-    MEM([Memory Mapper,<br/>data memory]):::planned
-    RB{{Result bus}}:::planned
-    ROB[Reorder buffer<br/>8 entries]:::done
+The ROB is under all of them because an instruction sits in it from the end of
+cycle 3 until it commits.
 
-    FE -- entry0 --> DEC
-    REN -- issue_entry --> IQ
-    REN -- "instr, pc" --> PL
-    IQ -- rob_idx --> PL
-    IQ -- "ps1, ps2" --> PRF
-    PL -- "instr, pc" --> UNITS
-    PRF -- operands --> UNITS
-    UNITS <--> MEM
-    UNITS --> RB
-    RB -- "done, flush bit" --> ROB
-    PRF --- |"◀ write pd"| RB
-    RB -. wake-up .-> IQ
-    REN -- "rob_entry" --> ROB
-    ROB -. "commit, flush" .-> REN
-    FE -.- |"◀ flush: restart"| ROB
-    FE -.- |"◀ redirect_pc (BRU)"| UNITS
-```
+- **Black** is an instruction's way through: left to right, then down to the ROB.
+- **Blue** is write-back: the result bus writes the PRF, wakes up the issue queue
+  and clears the dispatcher's busy bit.
+- **Red** is commit and recovery. The ROB tells the front end **when** to restart,
+  and the BRU tells it **where**. A flush also empties the issue queue and cancels
+  the units.
 
-Green: implemented and tested · yellow: partly implemented · grey, dashed:
-planned. Solid arrows carry data, dotted ones go backwards: from a later stage
-to an earlier one. Three lines have a ◀ in their label instead of an arrowhead,
-because Mermaid would otherwise draw the boxes in the wrong order: the result
-bus writes the PRF, the ROB tells the front end **when** to restart, and the BRU
-tells it **where**. The flush also empties the issue queue and cancels the units.
+Green boxes are implemented and tested, yellow partly, dashed grey planned. The
+drawing is a hand-written SVG ([block-diagram.svg](block-diagram.svg)): change a
+box's `class` to `done` when its module is finished.
 
 The handshakes are left out of the diagram to keep it readable:
 
@@ -106,12 +90,14 @@ The handshakes are left out of the diagram to keep it readable:
 | `count`, `pop0` | Instruction Buffer ↔ dispatcher | How many instructions are waiting; the dispatcher takes `entry0` |
 | `issue_valid` | Dispatcher → issue queue | Store `issue_entry`: `pop0`, unless the instruction needs no unit |
 | `issue_full` | Issue queue → dispatcher | No free entry: stall dispatch |
+| `unit_ready` | Units → issue queue | One bit per unit: it can take an instruction this cycle |
+| `taken` | Result bus → units | One bit per unit: its result went out |
 | `execute_ready`, `execute_payload` | Issue queue → PRF, payload RAM, units | The instruction issuing this cycle |
 | `rob_head` | ROB → issue queue | Oldest instruction in flight, for picking the oldest ready one |
 | `rob_push`, `rob_entry` | Dispatcher → ROB | Store the new instruction at the tail: `pop0`, with its `rd`, `pd`, `old_pd`, `write` |
 | `rob_full` | ROB → dispatcher | No free entry: stall dispatch |
 | `rob_idx` (tail) | ROB → issue queue, payload RAM | The new instruction's ROB entry; also its payload RAM row |
-| `wb_valid`, `wb_pd` | Result bus → dispatcher, issue queue | Clear `pd`'s busy bit; wake up the entries waiting on it |
+| `wb_done` (their port: `wb_valid`), `wb_pd` | Result bus → dispatcher, issue queue | Clear `pd`'s busy bit; wake up the entries waiting on it |
 | `commit`, `commit_entry` | ROB → dispatcher | The retiring instruction's `rd`, `pd`, `old_pd`, `write` (what dispatch sent as `rob_entry`): free `old_pd`; update the committed RAT and free list |
 | `flush` | ROB → everyone | The head retires and everything younger is wrong: empty it all. To the front end it is `redirect_valid` |
 | `redirect_pc` | BRU → front end | Where fetch restarts on `flush` (phase 5 adds the trap addresses) |
@@ -204,7 +190,7 @@ Rough estimates (±50%) in iCE40 logic cells, each a LUT4 plus a flip-flop:
 | Front end (measured: fetcher + circular [buffer](../../frontend/instruction-buffer.md#cost)) | ~1,050 |
 | Dispatcher (measured): decoder, `spec_bit`/`old_pd_valid`, free lists, busy table, flush | ~860, plus 6 block RAMs (both RATs) |
 | ROB (measured) | ~117, plus 2 block RAMs |
-| Issue queue (measured): 4 entries, wake-up and select | ~185 |
+| Issue queue (measured): 4 entries, wake-up and select | ~210 |
 | PRF (measured) | 3, plus 4 block RAMs |
 | Payload RAM (measured) | 1, plus 5 block RAMs (4 with `pc[1:0]` dropped) |
 | [Register before execute](execution-units/README.md#the-register-before-execute) | ~15 |
@@ -214,9 +200,9 @@ Rough estimates (±50%) in iCE40 logic cells, each a LUT4 plus a flip-flop:
 | BRU | 150 – 250 |
 | CSR unit (32-bit counters) | 250 – 450 |
 | LSU with a 4-entry queue | 400 – 700 |
-| Result bus, commit and flush control | 150 – 300 |
+| Result bus (measured with 3 units: 88) | 90 – 150 |
 | Memory Mapper and MMIO | 50 – 150 |
-| **Total** | **~3,850 – 5,100** (the UP5K has 5,280), plus 17 block RAMs |
+| **Total** | **~3,850 – 5,000** (the UP5K has 5,280), plus 17 block RAMs |
 
 The dispatcher first came in at 1,398 LUTs with the RAT in flip-flops; moving
 both RATs into block RAM ([why](dispatcher.md#lookup))

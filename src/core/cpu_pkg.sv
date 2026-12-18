@@ -40,5 +40,13 @@ package cpu_pkg;
         logic [5:0] old_pd;       // physical register rd pointed to before: freed at commit
         logic       write;        // writes a register (write_register); 0: nothing to free
     } prf_rob_entry_t;
+
+    typedef struct packed {
+        logic done;
+        logic [2:0] rob_idx;
+        logic flush;
+        logic [5:0]  pd;
+        logic [31:0] value;
+    } prf_exec_result_t;
 endpackage
 

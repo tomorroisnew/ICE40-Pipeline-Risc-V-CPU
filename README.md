@@ -36,7 +36,7 @@ Every module also has its own self-checking testbench.
 - [x] [Payload RAM](docs/backend/one-width-prf/payload-ram.md): 8 rows, 5 block RAMs (4 once `pc[1:0]` is dropped)
 - [ ] [Immediate generator](docs/backend/one-width-prf/execution-units/immediate-generator.md), used inside the units
 - [ ] [ALU](docs/backend/one-width-prf/execution-units/alu.md)
-- [ ] [Result bus](docs/backend/one-width-prf/result-bus.md)
+- [x] [Result bus](docs/backend/one-width-prf/result-bus.md) (`PrfResultBus`): one result per cycle, LSU then BRU then ALU
 - [ ] `PrfBackEnd` and `CorePrf` top level
 
 **Phase 3. Branches**
@@ -134,7 +134,7 @@ simulation, and opens the waveform in GTKWave.
 `MODULE` defaults to `RegisterFile`. Modules with a testbench:
 `BranchPredictor`, `InstructionFetcher`, `InstructionBuffer`, `RegisterFile`,
 `PrfRegFile`, `PrfDispatcher`, `PrfPayloadRam`, `PrfIssueQueue`,
-`PrfReorderBuffer`, `Decoder`. Testbenches for several modules together: `FrontEnd` (fetcher + buffer, with redirects) and `PrfPipeline`
+`PrfReorderBuffer`, `PrfResultBus`, `Decoder`. Testbenches for several modules together: `FrontEnd` (fetcher + buffer, with redirects) and `PrfPipeline`
 (front end + dispatcher, running a program).
 
 ## Project layout

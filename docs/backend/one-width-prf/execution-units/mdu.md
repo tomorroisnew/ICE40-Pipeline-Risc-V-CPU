@@ -9,12 +9,7 @@ on **one operation at a time**.
 
 ## Interface
 
-The [shared signals](README.md#interface-every-unit-shares), plus:
-
-| Signal | Dir | From / to | Meaning |
-|---|---|---|---|
-| `unit_ready` | out | Issue queue | 0 while busy: don't issue another MDU instruction |
-| `bus_reserved` | out | Issue queue | The result comes next cycle: don't issue a 1-cycle unit now |
+Only the [shared signals](README.md#interface-every-unit-shares). `unit_ready = !busy`.
 
 ## What it does
 
@@ -27,11 +22,10 @@ The [shared signals](README.md#interface-every-unit-shares), plus:
 
 | Event | Effect |
 |---|---|
-| **Start** (`valid`) | Keep the operands, `funct3`, `pd` and `rob_idx`; busy |
+| **Start** (`valid`) | Keep the operands, `funct3`, `pd` and `rob_idx`; busy, so `unit_ready = 0` |
 | **Working** | Multiply on 4 DSP blocks; divide one bit per cycle |
-| **One cycle before the end** | Raise `bus_reserved` |
-| **Finish** | Send the result, not busy |
-| **A load finishes in the same cycle** | The load goes first: keep the result, stay busy, reserve again ([sharing the bus](../result-bus.md#sharing-the-bus)) |
+| **Finish** | Offer the result; not busy once it is `taken` |
+| **Another unit gets the bus** (`taken = 0`) | Keep the result, stay busy, offer it again ([why](../result-bus.md#two-results-in-one-cycle)). It needs no extra register: the result is already in the MDU's own |
 | **Flush, reset** | Cancel: not busy, no result sent |
 
 Other units keep working during a divide. Only instructions that need its result

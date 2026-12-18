@@ -7,8 +7,10 @@
 //     can issue from the next cycle, when the PRF holds the value;
 //   - the issue outputs are combinational: execute_ready and execute_payload
 //     show the chosen entry during the cycle it issues (the PRF and payload RAM
-//     read on that cycle's falling edge), and its slot is free after the rising
-//     edge.
+//     read at the rising edge that ends it), and its slot is free after that edge;
+//   - unit_ready (one bit per unit, indexed by execution_units_e) is used in the
+//     same cycle: an entry whose unit isn't ready stays, and the oldest of the
+//     others issues.
 //
 // The model remembers the order entries went in, so it knows the oldest ready
 // one without using rob_idx - rob_head. Which slot the DUT uses is its own
@@ -32,6 +34,7 @@ module tb_PrfIssueQueue;
     logic [2:0] rob_head = 0;
     logic       wb_valid = 0;
     logic [5:0] wb_pd = 0;
+    logic [7:0] unit_ready = '1;
     logic       execute_ready;
     prf_issue_entry_t execute_payload;
     // Its fields, unpacked for the checks
@@ -71,11 +74,11 @@ module tb_PrfIssueQueue;
         for (int i = 0; i < 8; i++) if (m_used[i]) m_count++;
     endfunction
 
-    // The oldest entry with both sources ready, or -1
+    // The oldest entry with both sources and its unit ready, or -1
     function automatic int m_pick();
         m_pick = -1;
         for (int i = 0; i < 8; i++)
-            if (m_used[i] && m_r1[i] && m_r2[i] && (m_pick < 0 || m_seq[i] < m_seq[m_pick]))
+            if (m_used[i] && m_r1[i] && m_r2[i] && unit_ready[m_unit[i]] && (m_pick < 0 || m_seq[i] < m_seq[m_pick]))
                 m_pick = i;
     endfunction
 
@@ -160,11 +163,11 @@ module tb_PrfIssueQueue;
     int          q_wait [8];            // cycles until the unit has its result
     int          rob_count, tail;
     int hit_full = 0, hit_flush = 0, hit_older = 0, hit_wrap = 0, hit_same = 0, hit_both = 0,
-        issued = 0, longest = 0;
+        issued = 0, longest = 0, hit_skip = 0, hit_all_stuck = 0;
 
     task automatic random_run();
         int head, w, n, k, d, waited;
-        logic ins, wbv, fl, wr, nounit, popped;
+        logic ins, wbv, fl, wr, nounit, popped, stuck;
         logic [5:0] wbpd;
         logic [4:0] rd, rs1, rs2;
         prf_issue_entry_t e;
@@ -177,6 +180,8 @@ module tb_PrfIssueQueue;
         for (int n_cyc = 0; n_cyc < CYCLES; n_cyc++) begin
             head = rob_head;
             fl = ($urandom % 150 == 0);
+            // Each unit is busy a quarter of the time
+            unit_ready = 8'($urandom) | 8'($urandom);
 
             // One result per cycle, from any unit that is finished
             wbv = 0; wbpd = 0; w = -1;
@@ -213,6 +218,13 @@ module tb_PrfIssueQueue;
                     end
                 end
             end
+            // An entry waiting only for its unit: something else issues, or nothing
+            stuck = 0;
+            for (int i = 0; i < 8; i++)
+                if (m_used[i] && m_r1[i] && m_r2[i] && !unit_ready[m_unit[i]]
+                        && (m_pick() < 0 || m_seq[i] < m_seq[m_pick()])) stuck = 1;
+            if (stuck && m_pick() >= 0) hit_skip++;
+            if (stuck && m_pick() < 0)  hit_all_stuck++;
             if (wbv) for (int i = 0; i < 8; i++) if (m_used[i] && !m_r1[i] && !m_r2[i]
                     && m_ps1[i] == wbpd && m_ps2[i] == wbpd) hit_both++;
             if (ins && m_pick() >= 0 && !fl) hit_same++;
@@ -249,6 +261,7 @@ module tb_PrfIssueQueue;
                 rob_head = rob_head + 1; rob_count--;
             end
         end
+        unit_ready = '1;
         checks++;
         if (issued < CYCLES / 10) fail($sformatf("only %0d instructions issued", issued));
     endtask
@@ -332,6 +345,38 @@ module tb_PrfIssueQueue;
         cycle(); expect_eq("0 was woken", r_issued, 0);
         cycle(); expect_eq("2 was stored", r_issued, 2);
 
+        section("a busy unit: its instruction stays, a younger one for another unit goes");
+        do_reset();
+        unit_ready = '1; unit_ready[MDU] = 0;
+        cycle(1, entry(0, 1, 1, 2, 1, 34, MDU));
+        cycle(1, entry(1, 3, 1, 4, 1, 35, ALU1));
+        expect_eq("the MDU is busy", r_issued, -1);
+        cycle(); expect_eq("the younger ALU one issues", r_issued, 1);
+        cycle(); expect_eq("still busy", r_issued, -1);
+        unit_ready[MDU] = 1;
+        cycle(); expect_eq("issues as soon as the MDU is ready", r_issued, 0);
+        cycle(); expect_eq("only once", r_issued, -1);
+
+        section("each unit number has its own bit");
+        for (int u = 1; u <= 6; u++) begin
+            do_reset();
+            unit_ready = ~(8'b1 << u);
+            cycle(1, entry(u, 1, 1, 2, 1, 34, execution_units_e'(u)));
+            cycle(); expect_eq("only its own unit is busy", r_issued, -1);
+            unit_ready = 8'b1 << u;
+            cycle(); expect_eq("only its own unit is ready", r_issued, u);
+        end
+        unit_ready = '1;
+
+        section("woken while its unit is busy: the wake-up isn't lost");
+        do_reset();
+        unit_ready[LSU] = 0;
+        cycle(1, entry(0, 33, 0, 2, 1, 34, LSU));
+        cycle(0, , 1, 6'd33);
+        cycle(); expect_eq("ready, but the LSU is busy", r_issued, -1);
+        unit_ready[LSU] = 1;
+        cycle(); expect_eq("issues", r_issued, 0);
+
         section("flush empties the queue");
         do_reset();
         for (int i = 0; i < 4; i++) cycle(1, entry(i, 33, 0, 34, 0, 36 + i));
@@ -364,6 +409,7 @@ module tb_PrfIssueQueue;
                  hit_full, hit_flush, hit_older, hit_wrap);
         $display("  insert + issue %0d, both sources woken at once %0d; %0d issued, longest pause %0d",
                  hit_same, hit_both, issued, longest);
+        $display("  unit busy: a younger one went instead %0d, nothing could go %0d", hit_skip, hit_all_stuck);
         $display("checks %0d, errors %0d", checks, errors);
         if (errors == 0) $display("PASS");
         else             $display("FAIL");

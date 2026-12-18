@@ -1,7 +1,7 @@
 # one-width-prf: issue queue
 
-**Status:** ✅ implemented and tested for phase 2; units that can be busy come
-in phases 4–5 ([later](#later)) ·
+**Status:** ✅ implemented and tested; some refinements come with the LSU and
+CSR unit ([later](#later)) ·
 **Roadmap:** [phase 2](roadmap.md#phase-2-minimal-core) ·
 **Module:** `PrfIssueQueue` ([source](../../../src/core/backend/one-width-prf/PrfIssueQueue.sv),
 [test](../../../tb/core/tb_PrfIssueQueue.sv))
@@ -20,6 +20,7 @@ oldest ready one leaves for its unit
 | [Result bus](result-bus.md) | `wb_valid`, `wb_pd` | in | Register being written this cycle |
 | ROB | `rob_head` | in | Oldest instruction in flight, to work out ages |
 | | `flush` | in | Drop everything |
+| Units | `unit_ready` [7:0] | in | This unit can take an instruction this cycle. One bit per unit number (`execution_units_e`) |
 | Execute | `execute_ready` | out | An instruction issues this cycle |
 | | `execute_payload` | out | That instruction, in the same struct: `ps1`/`ps2` go to the [PRF](physical-register-file.md), `rob_idx` to the [payload RAM](payload-ram.md), the rest to the unit |
 
@@ -54,7 +55,11 @@ warnings.
 
 - **Any slot, not a circular buffer:** instructions leave out of order, so
   holes appear in the middle.
-- **Oldest first:** among the ready slots, the smallest `rob_idx - rob_head`
+- **A slot can issue** when both sources are ready and so is its unit:
+  `ready1 && ready2 && unit_ready[unit]`. If the unit isn't, the instruction stays
+  and a younger one for another unit can go. Why a unit isn't ready is its own
+  business ([result bus](result-bus.md#two-results-in-one-cycle)).
+- **Oldest first:** among those slots, the smallest `rob_idx - rob_head`
   wins. The subtraction handles the wrap: with the head at 6, index 7 (age 1) is
   older than index 0 (age 2).
 - **The outputs are combinational**, because the PRF and payload RAM read on the
@@ -79,9 +84,6 @@ and the ROB. The synthesized gates pass the same test.
 
 ## Later
 
-- **Unit busy:** skip instructions whose unit can't take one now (MDU, LSU).
-- **`bus_reserved`:** don't issue to a 1-cycle unit when a slower one has booked
-  the [result bus](result-bus.md#sharing-the-bus).
 - **CSR instructions** issue only when they are the oldest in the ROB
   ([CSR unit](execution-units/csr-unit.md)).
 - **`hold_issue`:** issue nothing while the ROB uses the payload RAM's read port
