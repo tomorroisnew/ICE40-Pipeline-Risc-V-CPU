@@ -46,11 +46,11 @@ write a register.
 | Units: ALU, MDU, BRU, CSR unit, LSU, sharing one result bus | One PRF write port | [result bus](result-bus.md) |
 | Recovery at commit, from a committed RAT | No per-branch snapshots, no partial flushes | [recovery](recovery.md#why-at-commit) |
 | Payload RAM for the instruction, `pc`, `pred_taken` | About 380 flip-flops moved into 4 block RAMs | [payload RAM](payload-ram.md#why-a-payload-ram) |
-| Raw instruction bits instead of a decoded `imm` and `op` | Units read `funct3`/`funct7` and build the immediate from the bits, instead of a 32-bit `imm` per entry | [execute](execute.md#immediate-generator) |
+| Raw instruction bits instead of a decoded `imm` and `op` | Units read `funct3`/`funct7` and build the immediate from the bits, instead of a 32-bit `imm` per entry | [immediate generator](execution-units/immediate-generator.md) |
 | ROB holds only metadata, no values or addresses | 20 bits per entry, 18 of them in block RAM | [reorder buffer](reorder-buffer.md#entry) |
 | Only the predicted direction stored | 32 bits less per payload entry | [payload RAM](payload-ram.md#predicted-direction) |
-| One redirect register instead of a target per ROB entry | 7 × 32 flip-flops less; it sits in the BRU, so the ROB knows nothing about branches | [execute](execute.md#redirect-register) |
-| No operand bypass at first | Simpler; dependent chains run at 1 per 2 cycles | [execute](execute.md#timing) |
+| One redirect register instead of a target per ROB entry | 7 × 32 flip-flops less; it sits in the BRU, so the ROB knows nothing about branches | [BRU](execution-units/bru.md#redirect-register) |
+| No operand bypass at first | Simpler; dependent chains run at 1 per 2 cycles | [timing](execution-units/README.md#timing) |
 
 ## Block diagram
 
@@ -122,7 +122,7 @@ The handshakes are left out of the diagram to keep it readable:
 |---|---|---|
 | **Rename / dispatch** | Decode `entry0`. Write its instruction bits and `pc` into the payload RAM. Look up the sources' physical registers in the RAT, and whether they're ready in the busy table. If it writes `rd`, take a free physical register and point `rd` at it. Allocate a ROB entry and an issue-queue entry (plus a load/store-queue entry for memory operations). Pop. | [dispatcher](dispatcher.md) |
 | **Issue** | The oldest issue-queue entry whose sources are ready, and whose unit can take it, is selected. Its sources are read from the PRF, and its instruction bits and `pc` from the payload RAM. | [issue queue](issue-queue.md), [payload RAM](payload-ram.md) |
-| **Execute** | The unit builds its immediate from the instruction, if it uses one, and computes. ALU, BRU and CSR take 1 cycle; the MDU and loads take longer. | [execute](execute.md) |
+| **Execute** | The unit builds its immediate from the instruction, if it uses one, and computes. ALU, BRU and CSR take 1 cycle; the MDU and loads take longer. | [execution units](execution-units/README.md) |
 | **Write-back** | One result per cycle on the result bus: the value is written to the PRF, the destination is marked ready, waiting entries wake up, and the ROB entry is marked done. | [result bus](result-bus.md) |
 | **Commit** | The oldest finished instruction retires: the committed RAT is updated and the register `rd` used to point to is freed. Stores write memory, and traps and mispredicts flush. | [reorder buffer](reorder-buffer.md), [recovery](recovery.md) |
 
@@ -144,7 +144,7 @@ Waiting stretches this: in the buffer when rename is blocked (ROB, issue queue
 or free list full), in the issue queue until the sources are ready, and in the
 ROB until every older instruction has committed. A dependent instruction can
 issue in cycle 6 at the earliest, the cycle after the write-back
-([timing](execute.md#timing)).
+([timing](execution-units/README.md#timing)).
 
 Three points that are easy to mix up:
 
@@ -187,9 +187,8 @@ Two kinds of identifiers travel through this back end:
 | [reorder-buffer.md](reorder-buffer.md) | In-flight instructions in order; commit |
 | [issue-queue.md](issue-queue.md) | Waiting for operands; wake-up and select |
 | [payload-ram.md](payload-ram.md) | Instruction bits, `pc` and prediction in block RAM |
-| [execute.md](execute.md) | The units, and the immediate generator inside them |
+| [execution-units/](execution-units/README.md) | What the units share, then one page each: [ALU](execution-units/alu.md), [BRU](execution-units/bru.md), [LSU](execution-units/lsu.md), [CSR unit](execution-units/csr-unit.md), [MDU](execution-units/mdu.md), [immediate generator](execution-units/immediate-generator.md) |
 | [result-bus.md](result-bus.md) | Write-back: what it carries, who listens, how units share it |
-| [load-store-unit.md](load-store-unit.md) | Address generation and the load/store queue |
 | [recovery.md](recovery.md) | Flush, mispredicts and traps |
 
 It also uses the shared [Decoder](../../shared/decoder.md),
@@ -208,6 +207,7 @@ Rough estimates (±50%) in iCE40 logic cells, each a LUT4 plus a flip-flop:
 | Issue queue (measured): 4 entries, wake-up and select | ~185 |
 | PRF (measured) | 3, plus 4 block RAMs |
 | Payload RAM (measured) | 1, plus 5 block RAMs (4 with `pc[1:0]` dropped) |
+| [Register before execute](execution-units/README.md#the-register-before-execute) | ~15 |
 | Immediate generator (inside the units) | ~70 |
 | ALU | 300 – 450 |
 | MDU (multiply on DSPs, iterative divide) | 250 – 450 |
@@ -216,7 +216,7 @@ Rough estimates (±50%) in iCE40 logic cells, each a LUT4 plus a flip-flop:
 | LSU with a 4-entry queue | 400 – 700 |
 | Result bus, commit and flush control | 150 – 300 |
 | Memory Mapper and MMIO | 50 – 150 |
-| **Total** | **~3,800 – 5,050** (the UP5K has 5,280), plus 17 block RAMs |
+| **Total** | **~3,850 – 5,100** (the UP5K has 5,280), plus 17 block RAMs |
 
 The dispatcher first came in at 1,398 LUTs with the RAT in flip-flops; moving
 both RATs into block RAM ([why](dispatcher.md#lookup))
@@ -226,5 +226,5 @@ again, the free list could become a FIFO
 `make synth MODULE=<module>` on each module as you build it and compare with
 this table. The ROB, issue queue and rename tables are where flip-flops add up;
 the [payload RAM](payload-ram.md), the slim [ROB entry](reorder-buffer.md#entry)
-and the [redirect register](execute.md#redirect-register) are there to
+and the [redirect register](execution-units/bru.md#redirect-register) are there to
 keep them small.

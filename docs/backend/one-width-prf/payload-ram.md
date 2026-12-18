@@ -37,7 +37,7 @@ and 65 bits would need a fifth block RAM.
 
 The immediate isn't stored decoded: the raw bits contain every format, and the
 units build it themselves
-([immediate generator](execute.md#immediate-generator)). The units also read their operation (`funct3`, `instr[30]`)
+([immediate generator](execution-units/immediate-generator.md)). The units also read their operation (`funct3`, `instr[30]`)
 straight from these bits, so the issue queue needs no `op` field.
 
 ## Why a payload RAM
@@ -62,13 +62,13 @@ the blocks are free to spend here.
     `pc + 4`. When the ROB head is one of those, the ROB takes the read port
     for one cycle and the issue queue issues nothing in that cycle. Both are
     rare, so the cost is negligible. Mispredicts don't need it: their target is
-    in the [redirect register](execute.md#redirect-register).
+    in the [redirect register](execution-units/bru.md#redirect-register).
 
-Build it like the PRF: write on the rising edge, read on the falling edge. An
-instruction renamed in one cycle issues at the earliest in the next one, so a
-read always sees its write. Its read address also comes from the issue queue's
-select, so the PRF's [read-edge trade-off](physical-register-file.md#read-edge)
-applies here too.
+Like the PRF, it writes and reads on the rising edge, so `payload` holds still for
+the whole execute cycle ([read edge](physical-register-file.md#read-edge)). An
+instruction issues at the earliest in the cycle after its rename, so a row is
+never read on the edge it is written, and the array is marked
+`(* no_rw_check *)`.
 
 No reset and no flush: an entry is only read for a ROB index that is in use,
 and every such entry was written at rename.
@@ -91,7 +91,7 @@ block RAMs.
 | `rst` | in | Unused: block RAM has no reset |
 | `we`, `wdata`, `w_rob_idx[2:0]` | in | From the dispatcher: `we = pop0`, `wdata` a `cpu_pkg::instruction_entry_t`; `w_rob_idx` is the ROB's tail |
 | `r_rob_idx[2:0]` | in | The issuing instruction's `rob_idx` (later also the ROB head, when commit needs `pc`) |
-| `payload` | out | `cpu_pkg::instruction_entry_t`, registered on the falling edge; to the units and the ROB |
+| `payload` | out | `cpu_pkg::instruction_entry_t`, valid for the whole cycle after the read; to the units and the ROB |
 
 The array is declared `logic [$bits(wdata)-1:0] paylods [8]`: plain vectors,
 because Yosys shrinks an array of structs to 1 bit per row, and `$bits` of
@@ -100,19 +100,19 @@ the signal, because Yosys can't parse `$bits` of a package type.
 ## Tests
 
 `make test MODULE=PrfPayloadRam WAVES=0`. Inputs change after the rising
-edge, as in the core; the testbench checks the read after the falling edge
-against a model of the 8 rows, and that `payload` doesn't change between
-falling edges.
+edge, as in the core; the testbench checks the read after the next rising edge
+against a model of the 8 rows, and that `payload` holds still for the whole
+cycle.
 
 - **Directed:** all 8 rows written and read back; all-ones and all-zeros rows
   and `address[1:0]` survive; `we = 0` writes nothing; a write changes only its
   row; a write and a read of different rows in one cycle, the written row
   readable the next cycle; the same row written and read in one cycle (the
-  read sees the old value: the read is mid-cycle, the write at the end); the
+  read sees the old value, in simulation); the
   output holds between reads.
 - **Random:** 20,000 cycles of random writes and reads against the model.
 - **Checked against bugs:** each of these, put in on purpose, makes it fail:
-  `we` ignored, 4 rows instead of 8, read on the rising edge, a combinational
+  `we` ignored, 4 rows instead of 8, read on the falling edge, a combinational
   read, a wrong write index, `pred_taken` dropped.
 
 ## Later: 2-wide

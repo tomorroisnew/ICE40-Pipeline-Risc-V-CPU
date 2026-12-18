@@ -74,6 +74,11 @@ Each takes one clock edge, and several can happen on the same one.
 
 ### Dispatch
 
+The RATs are the only block RAMs here that read on the falling edge. The mapping is
+needed in the **same** cycle as `entry0`, to build the issue-queue and ROB entries.
+A rising-edge read would deliver it a cycle later, which needs an extra rename
+stage and bypasses between dependent instructions.
+
 - **First half of the cycle:** decode `entry0`; the RATs are read on the falling
   edge.
 - **Second half:** pick the mappings, check `busy`, take the highest free

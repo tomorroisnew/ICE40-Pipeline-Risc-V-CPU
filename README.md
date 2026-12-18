@@ -34,22 +34,22 @@ Every module also has its own self-checking testbench.
 - [x] [Reorder buffer](docs/backend/one-width-prf/reorder-buffer.md) (`PrfReorderBuffer`): 8 entries in block RAM, commit in order, flush at commit
 - [x] [Issue queue](docs/backend/one-width-prf/issue-queue.md) (`PrfIssueQueue`): 4 entries, wake-up, oldest first
 - [x] [Payload RAM](docs/backend/one-width-prf/payload-ram.md): 8 rows, 5 block RAMs (4 once `pc[1:0]` is dropped)
-- [ ] [Immediate generator](docs/backend/one-width-prf/execute.md#immediate-generator), used inside the units
-- [ ] [ALU](docs/backend/one-width-prf/execute.md)
+- [ ] [Immediate generator](docs/backend/one-width-prf/execution-units/immediate-generator.md), used inside the units
+- [ ] [ALU](docs/backend/one-width-prf/execution-units/alu.md)
 - [ ] [Result bus](docs/backend/one-width-prf/result-bus.md)
 - [ ] `PrfBackEnd` and `CorePrf` top level
 
 **Phase 3. Branches**
-- [ ] [BRU](docs/backend/one-width-prf/execute.md#bru)
+- [ ] [BRU](docs/backend/one-width-prf/execution-units/bru.md)
 - [ ] [Recovery at commit](docs/backend/one-width-prf/recovery.md)
 
 **Phase 4. Loads and stores**
-- [ ] [LSU](docs/backend/one-width-prf/load-store-unit.md)
+- [ ] [LSU](docs/backend/one-width-prf/execution-units/lsu.md)
 - [ ] [Memory Mapper](docs/shared/memory-system.md#memory-mapper)
 
 **Phase 5. System instructions and M extension**
-- [ ] [CSR unit](docs/backend/one-width-prf/execute.md#csr-unit) and traps
-- [ ] [MDU](docs/backend/one-width-prf/execute.md#mdu) (multiply / divide)
+- [ ] [CSR unit](docs/backend/one-width-prf/execution-units/csr-unit.md) and traps
+- [ ] [MDU](docs/backend/one-width-prf/execution-units/mdu.md) (multiply / divide)
 
 **Phase 6. Fit the UP5K**
 - [ ] Registered [Instruction Buffer](docs/frontend/instruction-buffer.md#later) `stall`

@@ -1,20 +1,33 @@
 # one-width-prf: load-store unit
 
-**Status:** ⬜ planned · **Roadmap:** [phase 4](roadmap.md#phase-4-loads-and-stores)
+**Status:** ⬜ planned · **Roadmap:** [phase 4](../roadmap.md#phase-4-loads-and-stores)
 · **Module:** `PrfLsu`
 
 Executes loads and stores. Byte lanes, alignment and fault codes are shared by
-every back end ([loads and stores](../../shared/functional-units.md#loads-and-stores)).
+every back end ([loads and stores](../../../shared/functional-units.md#loads-and-stores)).
+
 One rule above all: **stores write memory only at commit**, because a flush can
 undo anything except a write to memory.
+
+## Interface
+
+The [shared signals](README.md#interface-every-unit-shares), plus:
+
+| Signal | Dir | From / to | Meaning |
+|---|---|---|---|
+| allocate, `lsq_full` | in / out | Dispatcher | Take a queue entry at rename; no room, don't dispatch |
+| `store_commit` | in | ROB | The store at the head may write memory |
+| `rob_head` | in | ROB | Oldest instruction, for MMIO loads |
+| `bus_reserved` | out | Issue queue | A load's data comes next cycle |
+| `addr`, `we`, `wstrb`, `wdata`, `rdata` | out / in | [Memory Mapper](../../../shared/memory-system.md#memory-ports) | The data port |
 
 ## Two parts
 
 1. **Address generation**, through the normal issue path. A load or store
-   waits in the [issue queue](issue-queue.md) like any instruction. When it
+   waits in the [issue queue](../issue-queue.md) like any instruction. When it
    issues, its base (`rs1`) and, for a store, its data (`rs2`) are read from
    the PRF, and the LSU computes `addr = base + imm`, checks alignment and asks
-   the [Memory Mapper](../../shared/memory-system.md#memory-mapper) whether the
+   the [Memory Mapper](../../../shared/memory-system.md#memory-mapper) whether the
    address exists. The result goes into the instruction's load/store-queue
    entry.
 2. **The load/store queue** (`LSQ_SIZE = 4`), allocated in program order at
@@ -39,7 +52,7 @@ undo anything except a write to memory.
   is always the one committing.
 - **Loads:** a load runs only when it is at the **head of the queue** (every
   older store has written memory). It reserves the result bus for the cycle its
-  data comes back ([result bus](result-bus.md)), then broadcasts the
+  data comes back ([result bus](../result-bus.md)), then broadcasts the
   extended value to `pd`.
 - **MMIO loads** can have side effects, so they also wait until the load is
   the oldest instruction (`rob_idx == rob_head`).

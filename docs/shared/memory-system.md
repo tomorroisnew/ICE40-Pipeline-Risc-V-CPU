@@ -12,7 +12,7 @@ back on the cycle after the address, like iCE40 block RAM and SPRAM.
 | Port | Used by | Width | Signals |
 |---|---|---|---|
 | Fetch | [Instruction Fetcher](../frontend/instruction-fetcher.md) | 64-bit read | `instructionAddress` (8-byte aligned) → `fetchedInstruction`. Lower address in `[31:0]` (little-endian). |
-| Data | The back end's LSU ([one-width-prf](../backend/one-width-prf/load-store-unit.md)) via the Memory Mapper | 32-bit read/write | `addr` (word aligned), `we`, `wstrb[3:0]` (byte mask), `wdata` → `rdata` |
+| Data | The back end's LSU ([one-width-prf](../backend/one-width-prf/execution-units/lsu.md)) via the Memory Mapper | 32-bit read/write | `addr` (word aligned), `we`, `wstrb[3:0]` (byte mask), `wdata` → `rdata` |
 
 ## Memory map
 
@@ -48,7 +48,7 @@ core's two ports don't change; only what sits behind them does.
 Decodes each LSU address into a region, sends the access there, and returns
 that device's read data. It also tells the LSU when an address is unmapped,
 **when the address is computed**, so the fault is reported before commit
-([LSU](../backend/one-width-prf/load-store-unit.md#how-it-works)).
+([LSU](../backend/one-width-prf/execution-units/lsu.md#how-it-works)).
 
 | Signal | Dir | Meaning |
 |---|---|---|

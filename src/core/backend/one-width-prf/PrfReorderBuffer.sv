@@ -50,7 +50,7 @@ module PrfReorderBuffer (
                 rob[rob_idx] <= rob_entry;
                 ready[rob_idx] <= 1'b0;
                 tail <= tail + 1;
-                flush_bit[head] <= 0; // Clear the flush bit
+                flush_bit[rob_idx] <= 0; // Clear the flush bit
             end
 
             // Writebacks, marks a rob done/need flushing

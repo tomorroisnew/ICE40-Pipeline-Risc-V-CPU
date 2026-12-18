@@ -11,8 +11,10 @@ module PrfRegFile (
 );
     
     // 2 copy since brams can only take one read address
-    logic [31:0] bram0 [40];
-    logic [31:0] bram1 [40];
+    // no_rw_check: a register is never read on the edge it is written (a woken
+    // instruction issues the cycle after), so Yosys can skip the bypass logic
+    (* no_rw_check *) logic [31:0] bram0 [40];
+    (* no_rw_check *) logic [31:0] bram1 [40];
 
     // Start every entry at 0. On the FPGA this is baked into the bitstream, so
     // it costs no logic; it is how p0 reads 0.
@@ -31,7 +33,8 @@ module PrfRegFile (
         end
     end
 
-    always_ff @( negedge clk ) begin
+    // Read at the end of the issue cycle; rdata holds for the whole execute cycle
+    always_ff @( posedge clk ) begin
         rdata0 <= bram0[raddr0];
         rdata1 <= bram1[raddr1];
     end

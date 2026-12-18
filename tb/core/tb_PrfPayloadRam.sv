@@ -1,12 +1,12 @@
 // Self-checking testbench for the one-width-prf payload RAM: 8 rows (one per
-// ROB entry), written on the rising edge at w_rob_idx, read on the falling
-// edge at r_rob_idx.
+// ROB entry), written at w_rob_idx and read at r_rob_idx, both on the
+// rising edge.
 //
-// Timing, as in the core: inputs change just after a rising edge. The falling
-// edge in the middle of the cycle reads the row; the rising edge at the end of
-// the cycle writes. So a read sees every write from earlier cycles, but not
-// the write of its own cycle. payload is a register: it holds from one falling
-// edge to the next.
+// Timing, as in the core: inputs change just after a rising edge, and the next
+// rising edge reads and writes. So a read sees every write from earlier cycles,
+// but not the write of its own cycle. (The core never reads and writes one row
+// on the same edge, and on the board the result would be undefined.) payload is
+// a register: it holds for the whole cycle after the read.
 //
 // The model keeps its own 8 rows. A row that was never written is not checked
 // (block RAM starts with no defined value, and the core never reads a row
@@ -51,15 +51,18 @@ module tb_PrfPayloadRam;
     // Last checked output, for the directed tests
     instruction_entry_t r_payload;
 
-    // One clock cycle: drive the inputs, check the read at the falling edge and
-    // that the output holds until the next one, then let the write happen.
+    // One clock cycle: drive the inputs, let the rising edge read and write, then
+    // check the output and that it holds through the falling edge.
     task automatic cycle(input logic wen, input logic [2:0] widx,
                          input instruction_entry_t wd,
                          input logic [2:0] ridx);
         instruction_entry_t held;
         we = wen; w_rob_idx = widx; wdata = wd; r_rob_idx = ridx;
 
-        @(negedge clk); #1;
+        // Read addresses are gone after the edge: payload must not depend on them
+        @(posedge clk); #1;
+        r_rob_idx = ~ridx; we = 0;
+        #1;
         if (m_written[ridx]) begin
             checks++;
             if (payload !== instruction_entry_t'(m_row[ridx]))
@@ -68,16 +71,15 @@ module tb_PrfPayloadRam;
         r_payload = payload;
         held = payload;
 
-        @(posedge clk);
         // Model: the write at this edge
         if (wen) begin
             m_row[widx] = wd;
             m_written[widx] = 1;
         end
-        #1;
-        // The output is a register: the write and the rising edge don't change it
+        // The execute stage uses payload for the whole cycle
+        @(negedge clk); #4;
         checks++;
-        if (payload !== held) fail("payload changed outside a falling edge");
+        if (payload !== held) fail("payload changed in the middle of the cycle");
     endtask
 
     task automatic section(input string name);
@@ -140,7 +142,7 @@ module tb_PrfPayloadRam;
         a = random_entry();
         b = random_entry();
         cycle(1, 2, a, 0);
-        cycle(1, 2, b, 2);                            // read at the falling edge, write at the end
+        cycle(1, 2, b, 2);                            // read and write on the same edge
         checks++; if (r_payload !== a) fail("read saw the write of its own cycle");
         cycle(0, 0, '0, 2);
         checks++; if (r_payload !== b) fail("the write was lost");

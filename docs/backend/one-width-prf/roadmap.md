@@ -22,9 +22,11 @@ commit, for ALU instructions only.
 - **Reorder buffer** ([page](reorder-buffer.md)).
 - **Issue queue** ([page](issue-queue.md)).
 - **Payload RAM** ([page](payload-ram.md)).
-- **Immediate generator** ([page](execute.md#immediate-generator)), a module used
+- **Immediate generator** ([page](execution-units/immediate-generator.md)), a module used
   inside the units.
-- **ALU** ([execute](execute.md), [what it computes](../../shared/functional-units.md#alu)).
+- **Register before execute** ([why](execution-units/README.md#the-register-before-execute)):
+  holds `valid`, `unit`, `pd` and `rob_idx` while the RAMs read.
+- **ALU** ([page](execution-units/alu.md), [what it computes](../../shared/functional-units.md#alu)).
 - **Result bus** ([page](result-bus.md)): one port, no arbitration
   needed yet.
 - **`PrfBackEnd` and `CorePrf`**: the back end holding all of the above, and
@@ -40,10 +42,10 @@ number of commits.
 
 ## Phase 3. Branches
 
-- **BRU** ([execute](execute.md#bru), [what it computes](../../shared/functional-units.md#bru-branches-and-jumps))
+- **BRU** ([page](execution-units/bru.md), [what it computes](../../shared/functional-units.md#bru-branches-and-jumps))
 - **Recovery** ([page](recovery.md)): flush at commit, restoring the
   committed RAT and free list; the BRU's
-  [redirect register](execute.md#redirect-register).
+  [redirect register](execution-units/bru.md#redirect-register).
 
 **Milestone:** loops and nested loops, forward and backward branches, `jal`
 and `jalr` (calls and returns) match the reference trace, including branches
@@ -51,7 +53,7 @@ that mispredict while the ROB is full and no physical register is free.
 
 ## Phase 4. Loads and stores
 
-- **LSU** ([page](load-store-unit.md)): address generation and the
+- **LSU** ([page](execution-units/lsu.md)): address generation and the
   load/store queue; loads at the queue head only, stores written at commit.
 - **Memory Mapper** ([page](../../shared/memory-system.md#memory-mapper)).
 - Result-bus **arbitration**, now that loads finish late
@@ -63,10 +65,10 @@ waits for phase 5. Compiled C programs run.
 
 ## Phase 5. System instructions and M extension
 
-- **CSR unit** ([execute](execute.md#csr-unit), [CSRs](../../shared/functional-units.md#csr-unit))
+- **CSR unit** ([page](execution-units/csr-unit.md), [CSRs](../../shared/functional-units.md#csr-unit))
   and **traps** at commit ([recovery](recovery.md#traps)): `ecall`, `ebreak`,
   `mret`, `fence.i`.
-- **MDU** ([execute](execute.md#mdu), [what it computes](../../shared/functional-units.md#mdu-multiply-and-divide)).
+- **MDU** ([page](execution-units/mdu.md), [what it computes](../../shared/functional-units.md#mdu-multiply-and-divide)).
 
 **Milestone:** `rv32ui` with the standard riscv-tests environment and
 `rv32um` pass. A program that hits an illegal instruction traps to its handler

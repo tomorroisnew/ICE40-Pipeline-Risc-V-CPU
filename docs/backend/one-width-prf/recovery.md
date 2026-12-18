@@ -15,7 +15,7 @@ them away and restarts from the committed state.
 In the cycle the head acts, the ROB raises `flush`. It goes to the whole back end,
 and to the front end as `redirect_valid`
 ([boundary](../../conventions.md#boundary-signals)). `redirect_pc` comes from the
-[BRU](execute.md#redirect-register); traps, `mret` and `fence.i` add a small
+[BRU](execution-units/bru.md#redirect-register); traps, `mret` and `fence.i` add a small
 multiplexer in phase 5. On that clock edge:
 
 | Structure | Becomes |
@@ -44,7 +44,7 @@ No committed store is lost, because stores write memory at commit.
 1. The front end predicts and keeps fetching along the predicted path.
 2. The BRU computes the real next PC. On a mispredict it raises `wb_flush`, which
    sets the branch's `flush_bit` in the ROB, and keeps the target in its
-   [redirect register](execute.md#redirect-register) (the oldest one wins).
+   [redirect register](execution-units/bru.md#redirect-register) (the oldest one wins).
 3. Younger instructions may keep executing. They are on the wrong path, but
    they only write physical registers that will be freed.
 4. When the branch reaches the head, it commits (its link register, for
@@ -58,7 +58,7 @@ When the head entry has `flush` set with an exception code:
    `pd` (if any) returns to the free list with the flush.
 2. `pc` is read from the [payload RAM](payload-ram.md#ports), which takes one
    extra cycle. Then `mepc ← pc`, `mcause ← code` (through the ROB's trap port
-   to the [CSR unit](execute.md#csr-unit)).
+   to the [CSR unit](execution-units/csr-unit.md)).
 3. Flush, and redirect to `mtvec`.
 
 `mret` redirects to `mepc`; `fence.i` to `pc + 4`, also read from the payload

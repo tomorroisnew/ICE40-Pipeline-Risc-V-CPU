@@ -27,10 +27,9 @@ with everything it affects.
 ## Clock and reset
 
 - **One clock, `clk`.** All state changes on the rising edge. The exception is
-  a block-RAM read: the existing
+  a block-RAM read whose data is needed in the same cycle: the
   [Register File](backend/two-width-ooo/register-file.md) and the
-  [PRF](backend/one-width-prf/physical-register-file.md#read-edge) read on the
-  falling edge.
+  [RATs](backend/one-width-prf/dispatcher.md#dispatch) read on the falling edge.
 - **Reset is synchronous and active-high:** `if (rst) ...` inside
   `always_ff @(posedge clk)`, with the input named `rst`. Memories meant for
   block RAM have no reset.

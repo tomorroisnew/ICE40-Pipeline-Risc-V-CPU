@@ -13,7 +13,9 @@ module PrfPayloadRam (
     output cpu_pkg::instruction_entry_t payload 
 );
 
-    logic [$bits(wdata)-1:0] paylods [8];
+    // no_rw_check: a row is written at dispatch and read at issue, at least one
+    // cycle later, never on the same edge, so Yosys can skip the bypass logic
+    (* no_rw_check *) logic [$bits(wdata)-1:0] paylods [8];
 
     always_ff @( posedge clk ) begin
         if (we) begin
@@ -22,7 +24,8 @@ module PrfPayloadRam (
    
     end
 
-    always_ff @( negedge clk ) begin
+    // Read at the end of the issue cycle; payload holds for the whole execute cycle
+    always_ff @( posedge clk ) begin
         payload <= paylods[r_rob_idx];
     end
     

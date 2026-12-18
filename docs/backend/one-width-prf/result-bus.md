@@ -20,7 +20,7 @@ has one write port.
 | `wb_flush`, `wb_code` | 1 + 4 | A fault (`wb_code` = its `mcause`) or a mispredict ([codes](reorder-buffer.md#flush-codes)) |
 
 A mispredict's target is not on the bus: the BRU
-[keeps it](execute.md#redirect-register) and sends it straight to the front end.
+[keeps it](execution-units/bru.md#redirect-register) and sends it straight to the front end.
 
 An instruction without a destination needs no extra flag: the PRF ignores
 writes to p0, p0 is never busy, and nothing waits on it.

@@ -58,7 +58,7 @@ warnings.
   wins. The subtraction handles the wrap: with the head at 6, index 7 (age 1) is
   older than index 0 (age 2).
 - **The outputs are combinational**, because the PRF and payload RAM read on the
-  falling edge of the same cycle. A woken instruction issues the cycle after
+  rising edge that ends the same cycle. A woken instruction issues the cycle after
   the write-back.
 - **`execute_payload` reuses the dispatcher's struct.** Its ready bits are
   always 1 and nobody reads them, so they cost no logic.
@@ -83,7 +83,7 @@ and the ROB. The synthesized gates pass the same test.
 - **`bus_reserved`:** don't issue to a 1-cycle unit when a slower one has booked
   the [result bus](result-bus.md#sharing-the-bus).
 - **CSR instructions** issue only when they are the oldest in the ROB
-  ([CSR unit](execute.md#csr-unit)).
+  ([CSR unit](execution-units/csr-unit.md)).
 - **`hold_issue`:** issue nothing while the ROB uses the payload RAM's read port
   ([ports](payload-ram.md#ports)).
 - **One more field:** the load/store queue index.

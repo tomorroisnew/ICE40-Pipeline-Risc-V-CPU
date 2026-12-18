@@ -38,16 +38,16 @@ cycle.
 | `clk` | in | |
 | `rst` | in | Unused: a block RAM can't be reset ([below](#no-reset)) |
 | `raddr0`, `raddr1` [5:0] | in | Physical registers to read (from the issuing instruction) |
-| `rdata0`, `rdata1` [31:0] | out | Their values, from the falling edge of the same cycle |
+| `rdata0`, `rdata1` [31:0] | out | Their values, for the whole next cycle (execute) |
 | `wrenable`, `waddr[5:0]`, `wdata[31:0]` | in | From the result bus |
 
 ## How it works
 
 - **Two copies** (`bram0`, `bram1`), one per read port. Every write goes to
   both.
-- **Write on the rising edge, read on the falling edge** (`SB_RAM40_4KNR`). A
-  value written at a rising edge is read correctly in the cycle after it,
-  which is when a woken instruction issues ([timing](execute.md#timing)).
+- **Write and read on the rising edge** (`SB_RAM40_4K`). A value written at one
+  edge is read correctly at the next, which ends the cycle a woken instruction
+  issues in ([timing](execution-units/README.md#timing)).
 - **`p0` reads 0** because it holds 0: an `initial` block sets every entry to
   0, and writes to `p0` are skipped (`wrenable && waddr != 0`). On the FPGA
   the initial values are baked into the bitstream, so this costs no logic.
@@ -61,32 +61,23 @@ after any change.
 
 ### Read edge
 
-A block RAM can't read combinationally: it captures the address on a clock
-edge, and the data comes out after it. The edge decides how much time the
-logic in front of it gets:
+A block RAM can't read combinationally: it takes the address on a clock edge and
+the data comes out after it. Reading on the **rising edge that ends the issue
+cycle** has two advantages over the falling edge in the middle of it:
 
-| Read edge | Address must be ready by | Data available | Measured cost |
+| Read edge | Time to select an instruction | Data stays still | Extra flip-flops |
 |---|---|---|---|
-| Falling (today) | The middle of the issue cycle | Second half of the issue cycle | 4 RAMs, no extra logic |
-| Rising | The end of the issue cycle | The execute cycle | 4 RAMs + ~73 flip-flops and ~80 LUTs, or none with `(* no_rw_check *)` |
+| Rising (used) | The whole issue cycle | The whole execute cycle | None: the RAM's own output is the register before execute |
+| Falling | Half a cycle | Only until the middle of execute, when the next read changes it | 127, to hold the operands, `instr`, `pc` and `pred_taken` |
 
-The read address comes from the [issue queue](issue-queue.md)'s select logic,
-which takes most of a cycle. With the falling-edge read, select has to finish
-in **half a cycle**, so this may limit f<sub>max</sub> once the issue queue
-exists. The rising-edge read gives it the whole cycle with the same
-issue → execute timing: the RAM's own output register is the pipeline
-register between the two stages.
+Instructions take the same number of cycles either way.
 
-The catch with a rising-edge read: the read and the write then happen on the
-same edge, and the iCE40 RAM doesn't define what a read returns when both use
-the same address. To keep the RTL's behaviour (the old value), Yosys adds
-bypass logic (its log says `emulate_transparency`). The pipeline never reads a
-register on the edge it is written (a woken instruction issues the cycle
-after), so marking both arrays `(* no_rw_check *)` removes that logic safely.
-In simulation the same-edge read still returns the old value; on the board it
-would be undefined.
-
-Switch to the rising edge if select turns out to be the critical path.
+**`(* no_rw_check *)`:** the read and the write now share an edge, and the iCE40
+RAM doesn't define what a read returns when both use the same address. Without
+the attribute Yosys adds bypass logic (~73 flip-flops and ~80 LUTs). It isn't
+needed: a woken instruction issues the cycle after the write, so a register is
+never read on the edge it is written. In simulation such a read returns the old
+value; on the board it would be undefined.
 
 ### No reset
 
@@ -102,7 +93,7 @@ Measured with `make synth MODULE=PrfRegFile`:
 
 | Version | LUT4s | Flip-flops | Block RAMs |
 |---|---:|---:|---:|
-| Today: `p0` holds 0 (initial values, skipped write) | 3 | 0 | 4 (`SB_RAM40_4KNR`) |
+| Today: `p0` holds 0 (initial values, skipped write) | 3 | 0 | 4 (`SB_RAM40_4K`) |
 | Earlier: `p0` forced in the read (`raddr == 0 ? 0 : ...`) | 71 | 2 | 4 |
 
 Forcing 0 in the read puts logic in front of the RAM's output register, so
@@ -119,9 +110,9 @@ so the skipped write only guards against a bug.
 
 ## Tests
 
-[`tb_PrfRegFile.sv`](../../../tb/core/tb_PrfRegFile.sv) checks `rdata0`/`rdata1` early in
-the cycle after the read, which is when the execute stage uses them, so it
-passes with either read edge. It covers:
+[`tb_PrfRegFile.sv`](../../../tb/core/tb_PrfRegFile.sv) checks `rdata0`/`rdata1` early and
+late in the cycle after the read, because the execute stage needs them for all of
+it. It covers:
 
 - writing every register, then reading each back through both ports;
 - a read and a write of the same register in one cycle: the read gets the old

@@ -2,8 +2,8 @@
 //
 // Timing, as the back end uses it: in cycle N the issue stage puts raddr0/raddr1
 // on the ports, and in cycle N+1 the execute stage uses rdata0/rdata1. The
-// checks sample rdata early in cycle N+1, so they pass with either a posedge or
-// a negedge read.
+// checks sample rdata early in cycle N+1 and again after its falling edge,
+// because execute needs it for the whole cycle.
 module tb_PrfRegFile;
 
     localparam int NREGS  = 40;
@@ -45,6 +45,9 @@ module tb_PrfRegFile;
         raddr0 = 'x; raddr1 = 'x; wrenable = 0;
         if (k0) check("rdata0", ra0, rdata0, exp0);
         if (k1) check("rdata1", ra1, rdata1, exp1);
+        @(negedge clk); #2;
+        if (k0) check("rdata0 late", ra0, rdata0, exp0);
+        if (k1) check("rdata1 late", ra1, rdata1, exp1);
     endtask
 
     function automatic void check(input string port, input logic [5:0] ra,

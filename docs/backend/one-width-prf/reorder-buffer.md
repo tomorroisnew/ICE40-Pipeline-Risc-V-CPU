@@ -10,7 +10,7 @@ Keeps the instructions in flight in program order, 8 at most. They finish in
 any order, but leave (commit) from the oldest, one per cycle. It holds **no
 values and no addresses**: results are in the [PRF](physical-register-file.md),
 the `pc` is in the [payload RAM](payload-ram.md), and a mispredict's target is in
-the [BRU](execute.md#redirect-register).
+the [BRU](execution-units/bru.md#redirect-register).
 
 ## Interface
 
@@ -59,7 +59,7 @@ simulation, but Yosys builds a broken circuit from it.
   all of it is right ([recovery](recovery.md)). The instruction itself commits
   normally.
 - **The ROB says when, the BRU says where.** On `flush`, fetch restarts at the
-  address the BRU [saved](execute.md#redirect-register). This keeps anything
+  address the BRU [saved](execution-units/bru.md#redirect-register). This keeps anything
   specific to one unit out of the ROB.
 
 ### Indexes and age

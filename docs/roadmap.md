@@ -85,7 +85,7 @@ pass in simulation.
 In any order:
 
 - `jal` prediction in fetch ([branch predictor](frontend/branch-predictor.md#later)), then a dynamic branch predictor
-- one-width-prf: an operand bypass ([timing](backend/one-width-prf/execute.md#timing)), faster loads ([LSU](backend/one-width-prf/load-store-unit.md#how-it-works))
+- one-width-prf: an operand bypass ([timing](backend/one-width-prf/execution-units/README.md#timing)), faster loads ([LSU](backend/one-width-prf/execution-units/lsu.md#how-it-works))
 - Interrupts ([control flow](control-flow.md#not-covered-yet))
 - FPU, the F extension ([functional units](shared/functional-units.md#fpu))
 - Caches (not needed while programs run from on-chip memory: [memory system](shared/memory-system.md#caches))
