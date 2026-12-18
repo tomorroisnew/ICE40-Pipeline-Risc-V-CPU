@@ -46,11 +46,11 @@ The iCE40 UP5K has 5,280 logic cells and 30 block RAMs.
 | `PrfRegFile` | 3 | 4 |
 | `PrfPayloadRam` | 1 | 5 |
 | `PrfExecuteRegister` | 14 | 0 |
-| `PrfAlu` | 1,116 | 0 |
+| `PrfAlu` | 774 | 0 |
 | `PrfWriteBack` (3 units connected) | 89 | 0 |
-| **`CorePrf`** | **2,633** | **17** |
+| **`CorePrf`** | **2,328** | **17** |
 
-Placed on the chip, the CPU takes about 3,100 logic cells (58%) and runs at about 16 MHz. The slowest path
+Placed on the chip, the CPU takes about 2,750 logic cells (52%) and runs at about 16 MHz. The slowest path
 is in dispatch, from the RAT read to the issue queue.
 
 `make synth MODULE=CorePrf` shows less: without stores no result leaves the chip, so Yosys removes most of the

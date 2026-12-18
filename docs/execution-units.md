@@ -67,8 +67,8 @@ Works; 1 cycle. Two modules, so another back end can reuse the first:
 | `rs1_value`, `rs2_value` [31:0] | in | Register values |
 | `result` [31:0] | out | |
 
-It is too big (1,116 LUTs) because every `+`, `-`, `<` and shift is separate hardware. Choosing the
-operands first and sharing one adder and one shifter would fix that.
+It chooses its two operands first, so register, immediate and upper-immediate instructions share the same
+hardware. It can still shrink: `-`, `<` and the shifts could share one adder and one shifter.
 
 ## BRU (planned)
 

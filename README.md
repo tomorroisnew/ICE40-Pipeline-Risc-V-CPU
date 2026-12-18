@@ -14,7 +14,7 @@ It runs programs of ALU instructions. Next: branches.
 
 - [x] **Front end:** fetcher, branch predictor, instruction buffer
 - [x] **Back end:** dispatcher, issue queue, register file, payload RAM, execute register, write-back, reorder buffer
-- [x] **ALU** (works, but has to get smaller)
+- [x] **ALU**
 - [ ] **Branches:** BRU. *Goal: loops and function calls*
 - [ ] **Loads and stores:** LSU, memory mapper, memory model. *Goal: compiled C programs, `rv32ui` tests*
 - [ ] **System:** CSR unit, traps, MDU (multiply, divide). *Goal: `rv32um` tests*
