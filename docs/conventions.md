@@ -58,12 +58,12 @@ These are the **only** signals between the two halves:
 |---|---|---|
 | Fetch memory port | front end ↔ memory | `instructionAddress` / `fetchedInstruction` ([memory ports](shared/memory-system.md#memory-ports)) |
 | `entry0`, `entry1`: `cpu_pkg::instruction_entry_t` (`instruction`, `address`, `pred_taken`) | front end → back end | The two oldest instructions, with the front end's prediction for each |
-| `entry_count` | front end → back end | How many of them are valid (the buffer's `count`) |
+| `count` | front end → back end | How many instructions are waiting; `entry0` is valid from 1, `entry1` from 2 |
 | `pop0`, `pop1` | back end → front end | The [pop contract](#handshakes) |
 | `redirect_valid`, `redirect_pc` | back end → front end | Restart fetch at `redirect_pc` and empty the buffer |
 | Data memory port | back end ↔ memory | Loads and stores |
 
-Inside `FrontEnd`, `redirect_valid` drives both the fetcher's
+Inside [`FrontEnd`](../src/core/FrontEnd.sv), `redirect_valid` drives both the fetcher's
 `redirect_valid` and the buffer's `flush`, and `redirect_pc` drives the
 fetcher's `redirect_pc`. A 1-wide
 back end only ever uses `entry0` and `pop0`.
@@ -93,7 +93,7 @@ back end only ever uses `entry0` and `pop0`.
 
 - **Instruction Buffer pops:** `pop0`/`pop1` mean "the back end took this
   entry *this* cycle". It raises them only for entries it actually took, and
-  expects them gone in the next cycle. It never pops more than `entry_count`
+  expects them gone in the next cycle. It never pops more than `count`
   entries, and never `pop1` without `pop0`: pops are in program order, and the
   buffer relies on it ([pop contract](frontend/instruction-buffer.md#pop-contract)).
 - **Queues between units** use `valid` from the sender and `ready` (or

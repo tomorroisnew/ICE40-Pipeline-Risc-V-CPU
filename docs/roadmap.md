@@ -32,7 +32,7 @@ same, grouped into phases; the README is where they get ticked.
   circular buffer with in-order pops and flush, whose entries
   (`cpu_pkg::instruction_entry_t`) carry the fetcher's `pred_taken`.
   Self-checking testbench.
-- **`FrontEnd`** ([boundary](conventions.md#front-end-and-back-end)): a module
+- **`FrontEnd`** ([boundary](conventions.md#front-end-and-back-end)). Done: a module
   wrapping fetcher and buffer, with exactly the
   [boundary signals](conventions.md#boundary-signals).
 

@@ -22,7 +22,7 @@ oldest ready one leaves for its unit
 | | `flush` | in | Drop everything |
 | Units | `unit_ready` [7:0] | in | This unit can take an instruction this cycle. One bit per unit number (`execution_units_e`) |
 | Execute | `execute_ready` | out | An instruction issues this cycle |
-| | `execute_payload` | out | That instruction, in the same struct: `ps1`/`ps2` go to the [PRF](physical-register-file.md), `rob_idx` to the [payload RAM](payload-ram.md), the rest to the unit |
+| | `execute_payload` | out | That instruction, in the same struct: `ps1`/`ps2` go to the [PRF](physical-register-file.md), `rob_idx` to the [payload RAM](payload-ram.md), and `unit`, `pd`, `rob_idx` to the [execute register](execute-register.md) |
 
 ## Arrays
 

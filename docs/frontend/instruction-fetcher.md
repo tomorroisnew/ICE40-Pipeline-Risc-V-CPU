@@ -84,10 +84,9 @@ Example: a 2-cycle stall while the pair at `0x08` is waiting.
 
 ## Tests
 
-`make test MODULE=FrontEnd WAVES=0`: the fetcher and the
-[Instruction Buffer](instruction-buffer.md), wired as `FrontEnd` will wire them
-(`redirect_valid` also flushes the buffer). There is no `FrontEnd` module yet,
-so the testbench does the wiring.
+`make test MODULE=FrontEnd WAVES=0`: tests the fetcher and the
+[Instruction Buffer](instruction-buffer.md) together, inside
+[`FrontEnd`](README.md).
 
 - **Program:** 256 random words in a memory with a one-cycle read; about 1 in
   8 is a branch, half of them backward, so the predictor makes loops.

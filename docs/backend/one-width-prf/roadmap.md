@@ -24,8 +24,8 @@ commit, for ALU instructions only.
 - **Payload RAM** ([page](payload-ram.md)).
 - **Immediate generator** ([page](execution-units/immediate-generator.md)), a module used
   inside the units.
-- **Register before execute** ([why](execution-units/README.md#the-register-before-execute)):
-  holds `valid`, `unit`, `pd` and `rob_idx` while the RAMs read.
+- **Execute register** ([page](execute-register.md)): holds `unit`, `pd` and `rob_idx`
+  while the RAMs read.
 - **ALU** ([page](execution-units/alu.md), [what it computes](../../shared/functional-units.md#alu)).
 - **Result bus** ([page](result-bus.md)): picks one unit's result per cycle. With
   only the ALU, it always wins.

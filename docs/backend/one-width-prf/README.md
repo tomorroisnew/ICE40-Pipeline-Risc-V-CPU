@@ -65,7 +65,7 @@ cycle, its results are stored for the next one:
 |---|---|---|
 | 1–2 | Fetch | The instruction, in the Instruction Buffer |
 | 3 | Rename / dispatch | Its entries in the issue queue, ROB and payload RAM; the new RAT mapping |
-| 4 | Issue / read | The PRF and payload RAM outputs, and the small register |
+| 4 | Issue / read | The PRF and payload RAM outputs, and the execute register |
 | 5 | Execute + write-back | The value in the PRF, `ready` in the ROB, the wake-up in the issue queue |
 | 6 | Commit | The committed RAT; the ROB head moves on |
 
@@ -92,7 +92,8 @@ The handshakes are left out of the diagram to keep it readable:
 | `issue_full` | Issue queue → dispatcher | No free entry: stall dispatch |
 | `unit_ready` | Units → issue queue | One bit per unit: it can take an instruction this cycle |
 | `taken` | Result bus → units | One bit per unit: its result went out |
-| `execute_ready`, `execute_payload` | Issue queue → PRF, payload RAM, units | The instruction issuing this cycle |
+| `execute_ready`, `execute_payload` | Issue queue → PRF, payload RAM, execute register | The instruction issuing this cycle |
+| `unit_valid` | Execute register → units | One bit per unit: the instruction that issued last cycle is for it |
 | `rob_head` | ROB → issue queue | Oldest instruction in flight, for picking the oldest ready one |
 | `rob_push`, `rob_entry` | Dispatcher → ROB | Store the new instruction at the tail: `pop0`, with its `rd`, `pd`, `old_pd`, `write` |
 | `rob_full` | ROB → dispatcher | No free entry: stall dispatch |
@@ -173,6 +174,7 @@ Two kinds of identifiers travel through this back end:
 | [reorder-buffer.md](reorder-buffer.md) | In-flight instructions in order; commit |
 | [issue-queue.md](issue-queue.md) | Waiting for operands; wake-up and select |
 | [payload-ram.md](payload-ram.md) | Instruction bits, `pc` and prediction in block RAM |
+| [execute-register.md](execute-register.md) | The border between issue and execute: `unit`, `pd`, `rob_idx` |
 | [execution-units/](execution-units/README.md) | What the units share, then one page each: [ALU](execution-units/alu.md), [BRU](execution-units/bru.md), [LSU](execution-units/lsu.md), [CSR unit](execution-units/csr-unit.md), [MDU](execution-units/mdu.md), [immediate generator](execution-units/immediate-generator.md) |
 | [result-bus.md](result-bus.md) | Write-back: what it carries, who listens, how units share it |
 | [recovery.md](recovery.md) | Flush, mispredicts and traps |
@@ -193,7 +195,7 @@ Rough estimates (±50%) in iCE40 logic cells, each a LUT4 plus a flip-flop:
 | Issue queue (measured): 4 entries, wake-up and select | ~210 |
 | PRF (measured) | 3, plus 4 block RAMs |
 | Payload RAM (measured) | 1, plus 5 block RAMs (4 with `pc[1:0]` dropped) |
-| [Register before execute](execution-units/README.md#the-register-before-execute) | ~15 |
+| [Execute register](execute-register.md) (measured) | ~20 |
 | Immediate generator (inside the units) | ~70 |
 | ALU | 300 – 450 |
 | MDU (multiply on DSPs, iterative divide) | 250 – 450 |

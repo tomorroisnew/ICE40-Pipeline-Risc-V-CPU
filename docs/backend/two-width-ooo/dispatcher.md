@@ -13,7 +13,7 @@ entry, and puts it in its unit's reservation station. Start with
 
 | Group | Signals | Dir | Notes |
 |---|---|---|---|
-| Front end | `entry0`, `entry1` (`cpu_pkg::instruction_entry_t`), `entry_count` | in | |
+| Front end | `entry0`, `entry1` (`cpu_pkg::instruction_entry_t`), `count` | in | |
 | | `pop0`, `pop1` | out | [Pop contract](../../conventions.md#handshakes) |
 | Register File | `srcA`–`srcD` | out | rs1/rs2 of entry0 and entry1 |
 | | `outputA`–`outputD` | in | Committed values |

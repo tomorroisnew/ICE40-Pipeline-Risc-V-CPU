@@ -32,6 +32,7 @@ these pages disagree, change one of them so they match again.
 | Instruction Fetcher | ✅ | [frontend/instruction-fetcher.md](frontend/instruction-fetcher.md) |
 | Static Branch Predictor | ✅ | [frontend/branch-predictor.md](frontend/branch-predictor.md) |
 | Instruction Buffer | ✅ | [frontend/instruction-buffer.md](frontend/instruction-buffer.md) |
+| `FrontEnd` wrapper | ✅ | [frontend/README.md](frontend/README.md) |
 | Decoder | 🟡 | [shared/decoder.md](shared/decoder.md) |
 | Functional units (ALU, MDU, BRU, LSU, CSR) | ⬜ | [shared/functional-units.md](shared/functional-units.md) |
 | Memory system and Memory Mapper | ⬜ | [shared/memory-system.md](shared/memory-system.md) |
@@ -40,6 +41,7 @@ these pages disagree, change one of them so they match again.
 | **one-width-prf:** reorder buffer (`PrfReorderBuffer`) | ✅ | [reorder-buffer.md](backend/one-width-prf/reorder-buffer.md) |
 | **one-width-prf:** issue queue (`PrfIssueQueue`) | ✅ | [issue-queue.md](backend/one-width-prf/issue-queue.md) |
 | **one-width-prf:** payload RAM (`PrfPayloadRam`) | ✅ | [payload-ram.md](backend/one-width-prf/payload-ram.md) |
+| **one-width-prf:** execute register (`PrfExecuteRegister`) | ✅ | [execute-register.md](backend/one-width-prf/execute-register.md) |
 | **one-width-prf:** execution units (ALU, BRU, LSU, CSR unit, MDU, immediate generator) | ⬜ | [execution-units/](backend/one-width-prf/execution-units/README.md) |
 | **one-width-prf:** result bus (`PrfResultBus`, write-back) | ✅ | [result-bus.md](backend/one-width-prf/result-bus.md) |
 | **one-width-prf:** recovery | 🟡 | [recovery.md](backend/one-width-prf/recovery.md) |

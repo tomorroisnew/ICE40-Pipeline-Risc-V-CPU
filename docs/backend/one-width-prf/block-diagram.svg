@@ -70,7 +70,7 @@
   <!-- PRF, register, payload RAM -->
   <rect class="done" x="730" y="130" width="140" height="80" rx="8"/>
   <text class="name" x="800" y="166">PRF</text><text class="sub" x="800" y="188">40 × 32, block RAM</text>
-  <rect class="plan" x="750" y="242" width="100" height="36" rx="6"/><text class="sub" x="800" y="264">register</text>
+  <rect class="done" x="730" y="242" width="140" height="40" rx="8"/><text class="name" x="800" y="267">Execute register</text>
   <rect class="done" x="730" y="315" width="140" height="85" rx="8"/>
   <text class="name" x="800" y="350">Payload RAM</text><text class="sub" x="800" y="373">instr, pc, pred_taken</text>
 
@@ -93,10 +93,10 @@
   <path class="fwd" d="M420,210 H496" marker-end="url(#k)"/><text class="lab" x="455" y="199">issue_entry</text>
   <path class="fwd" d="M420,378 H726" marker-end="url(#k)"/><text class="lab" x="510" y="371">instr, pc, pred_taken</text>
   <path class="fwd" d="M620,170 H726" marker-end="url(#k)"/><text class="lab" x="672" y="162">ps1, ps2</text>
-  <path class="fwd" d="M620,260 H746" marker-end="url(#k)"/><text class="lab" x="680" y="252">unit, pd, rob_idx</text>
+  <path class="fwd" d="M620,260 H726" marker-end="url(#k)"/><text class="lab" x="672" y="252">unit, pd, rob_idx</text>
   <path class="fwd" d="M560,290 V338 H726" marker-end="url(#k)"/><text class="lab" x="645" y="331">rob_idx</text>
   <path class="fwd" d="M870,170 H956" marker-end="url(#k)"/><text class="lab" x="911" y="162">operands</text>
-  <path class="fwd" d="M850,260 H956" marker-end="url(#k)"/>
+  <path class="fwd" d="M870,260 H956" marker-end="url(#k)"/><text class="lab" x="911" y="252">unit_valid</text>
   <path class="fwd" d="M870,358 H956" marker-end="url(#k)"/><text class="lab" x="911" y="350">instr, pc</text>
   <path class="fwd" d="M1080,265 H1156" marker-end="url(#k)"/><text class="lab" x="1117" y="257">result</text>
   <path class="fwd" d="M1020,404 V434" marker-start="url(#k)" marker-end="url(#k)"/>

@@ -25,6 +25,7 @@ Yosys `synth_ice40` and nextpnr, with today's code:
 | `BranchPredictor` | 97 | 0 | Combinational |
 | `InstructionFetcher` (includes the predictor) | 400 | 0 | |
 | `InstructionBuffer` | 689 | 0 | Circular buffer, 4 × 65-bit entries; mostly multiplexers ([cost](frontend/instruction-buffer.md#cost)). The old shifting queue was 967. |
+| `FrontEnd` (fetcher, predictor and buffer together) | 889 | 0 | 399 flip-flops. Less than the parts added up, because Yosys optimizes across them. |
 | `RegisterFile` | 133 | 8 | 4 copies × 2 blocks |
 | `PrfRegFile` (one-width-prf) | 3 | 4 | 2 copies × 2 blocks; `p0` holds 0 instead of being forced, which was 71 LUTs ([cost](backend/one-width-prf/physical-register-file.md#cost)). Not in `top` yet. |
 | `PrfPayloadRam` (one-width-prf) | 1 | 5 | 8 rows × 65 bits, read on the rising edge (`SB_RAM40_4K`). 4 blocks once `address[1:0]` is dropped ([entry](backend/one-width-prf/payload-ram.md#entry)). Not in `top` yet. |
@@ -32,6 +33,7 @@ Yosys `synth_ice40` and nextpnr, with today's code:
 | `PrfIssueQueue` (one-width-prf) | 207 | 0 | 108 flip-flops: 4 entries × 26 bits, plus a free bit each. One array per field; an array of structs synthesizes to a broken 21 LUTs ([arrays](backend/one-width-prf/issue-queue.md#arrays)). Not in `top` yet. |
 | `PrfReorderBuffer` (one-width-prf) | 117 | 2 | 8 entries × 18 bits in block RAM, 45 flip-flops: `ready`, `flush_bit`, `head`, `tail`, `count` ([arrays](backend/one-width-prf/reorder-buffer.md#arrays)). Not in `top` yet. |
 | `PrfResultBus` (one-width-prf) | 88 | 0 | Combinational: a 3-way multiplexer, 43 bits wide ([cost](backend/one-width-prf/result-bus.md#cost)). Not in `top` yet. |
+| `PrfExecuteRegister` (one-width-prf) | 14 | 0 | 17 flip-flops ([page](backend/one-width-prf/execute-register.md)). Not in `top` yet. |
 | `top` (front end + register file) | 1,311 logic cells (25%) | 8 (26%) | f<sub>max</sub> ≈ 23–25 MHz |
 
 `top` (`src/core/top.sv`) is a utilization harness: it feeds the modules from a

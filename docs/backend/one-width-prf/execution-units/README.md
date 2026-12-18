@@ -22,23 +22,23 @@ for each instruction are the same for every back end, so they stay in
 
 | Signal | Dir | From / to | Meaning |
 |---|---|---|---|
-| `valid` | in | Issue queue | `execute_ready`, and `unit` is this unit |
+| `valid` | in | [Execute register](../execute-register.md) | This unit's `unit_valid` bit: an instruction for it |
 | `rs1_value`, `rs2_value` | in | [PRF](../physical-register-file.md) | The operands |
 | `instr`, `pc`, `pred_taken` | in | [Payload RAM](../payload-ram.md) | Each unit picks the bits it needs |
-| `pd`, `rob_idx` | in | Issue queue | Copied to the result bus |
+| `pd`, `rob_idx` | in | Execute register | Copied to the result bus |
 | `flush` | in | [ROB](../reorder-buffer.md) | Drop what it is doing |
 | `result` | out | [Result bus](../result-bus.md#the-packet) | One `prf_exec_result_t` per instruction |
 | `taken` | in | Result bus | The result went out. If not, the unit holds it ([how](../result-bus.md#two-results-in-one-cycle)) |
 | `unit_ready` | out | Issue queue | It can take an instruction this cycle |
 
-The operands and payload come straight from the RAMs, the rest from a small
-register shared by all units ([below](#the-register-before-execute)). Each unit page lists only its extra signals.
+All inputs belong to the instruction that issued in the cycle before. Each unit page
+lists only its extra signals.
 
 ```mermaid
 flowchart LR
     IQ[Issue queue] -- "ps1, ps2" --> PRF[(PRF)]
     IQ -- rob_idx --> PL[(Payload RAM)]
-    IQ -- "valid, unit, pd, rob_idx" --> R[Register<br/>before execute]
+    IQ -- "unit, pd, rob_idx" --> R[Execute register]
     PRF -- operands --> U[ALU · BRU · LSU<br/>CSR unit · MDU]
     PL -- "instr, pc, pred_taken" --> U
     R --> U
@@ -59,17 +59,6 @@ cycle.
 **No operand bypass** at first: a result reaches a waiting instruction only
 through the PRF. A bypass would bring dependent chains to 1 per cycle, at the
 cost of multiplexers on every operand. Add it once the core works.
-
-### The register before execute
-
-The units work in the cycle after issue, so everything they need must be held
-until then. The PRF and payload RAM do that themselves: their outputs change only
-at the rising edge ([read edge](../physical-register-file.md#read-edge)). The rest
-comes from the issue queue and needs a register: `valid`, `unit`, `pd` and
-`rob_idx`, 13 flip-flops.
-
-`valid` is cleared by `rst` and `flush`, so a wrong-path instruction never reaches
-a unit after a flush.
 
 ## Tests to have
 

@@ -1,9 +1,6 @@
-// Self-checking testbench for the front end: InstructionFetcher (with the
-// BranchPredictor) and InstructionBuffer, wired as the FrontEnd wrapper will
-// wire them (docs/conventions.md, boundary signals): redirect_valid drives the
-// fetcher's redirect and the buffer's flush.
-//
-// There is no FrontEnd module yet, so this testbench does the wiring.
+// Self-checking testbench for FrontEnd: InstructionFetcher (with the
+// BranchPredictor) and InstructionBuffer behind the boundary signals of
+// docs/conventions.md.
 //
 // Memory: 256 random words with a one-cycle read latency. About 1 in 8 is a
 // conditional branch, half of them backward (the static predictor takes those,
@@ -42,40 +39,27 @@ module tb_FrontEnd;
     // ---------------- Front end ----------------
     logic redirect_valid = 0;
     logic [31:0] redirect_pc = 0;
-    instruction_entry_t iA, iB, entry0, entry1;
-    logic iA_valid, iB_valid, stall;
+    instruction_entry_t entry0, entry1;
     logic pop0 = 0, pop1 = 0;
     logic [2:0] count;
 
-    InstructionFetcher fetch (
-        .fetchedInstruction(mem_data),
+    FrontEnd dut (
         .clk(clk),
-        .stall(stall),
         .rst(rst),
-        .redirect_pc(redirect_pc),
-        .redirect_valid(redirect_valid),
         .instructionAddress(iaddr),
-        .instructionA(iA),
-        .instructionB(iB),
-        .instructionA_valid(iA_valid),
-        .instructionB_valid(iB_valid)
-    );
-
-    InstructionBuffer ibuf (
-        .clk(clk),
-        .rst(rst),
-        .instructionA(iA),
-        .instructionB(iB),
-        .instructionA_valid(iA_valid),
-        .instructionB_valid(iB_valid),
-        .stall(stall),
-        .pop0(pop0),
-        .pop1(pop1),
-        .flush(redirect_valid),
+        .fetchedInstruction(mem_data),
+        .redirect_valid(redirect_valid),
+        .redirect_pc(redirect_pc),
         .entry0(entry0),
         .entry1(entry1),
-        .count(count)
+        .count(count),
+        .pop0(pop0),
+        .pop1(pop1)
     );
+
+    // Inside the front end, only for counting the edge cases
+    logic stall;
+    assign stall = dut.stall;
 
     // ---------------- Reference ----------------
     localparam logic [6:0] BRANCH = 7'b1100011;

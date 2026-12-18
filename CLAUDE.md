@@ -39,9 +39,9 @@ make synth MODULE=X          # Yosys synth_ice40, prints cell counts
 ```
 
 - Run every testbench after changing a shared file (`cpu_pkg.sv`, the
-  Makefile). `tb_InstructionFetcher` only prints a trace. `tb_FrontEnd` and
-  `tb_PrfPipeline` test several modules together and have no module of their
-  own: `make test MODULE=FrontEnd` works, `make synth MODULE=FrontEnd` doesn't.
+  Makefile). `tb_InstructionFetcher` only prints a trace. `tb_PrfPipeline`
+  tests several modules together and has no module of its own:
+  `make test MODULE=PrfPipeline` works, `make synth MODULE=PrfPipeline` doesn't.
 - `tb_PrfIssueQueueBasic` is a small first test of `PrfIssueQueue`; it has no
   module of its own either.
 - After synthesis, check the cell counts: block RAMs (`SB_RAM40_4K*`), LUTs,

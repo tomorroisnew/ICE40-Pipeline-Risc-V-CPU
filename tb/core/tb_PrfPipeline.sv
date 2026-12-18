@@ -1,6 +1,6 @@
 // Integration testbench: everything built so far, joined together.
 //
-//   memory -> InstructionFetcher (+ BranchPredictor) -> InstructionBuffer
+//   memory -> FrontEnd (InstructionFetcher, BranchPredictor, InstructionBuffer)
 //          -> PrfDispatcher (+ Decoder) -> [testbench: issue queue, write-back, commit]
 //
 // There is no CorePrf module yet, so this testbench is the top level. It holds
@@ -49,40 +49,22 @@ module tb_PrfPipeline;
         mem_data <= {prog[iaddr[7:2] + 1], prog[iaddr[7:2]]};
 
     // ---------------- Front end ----------------
-    instruction_entry_t iA, iB, entry0, entry1;
-    logic iA_valid, iB_valid, buf_stall;
+    instruction_entry_t entry0, entry1;
     logic [2:0] count;
-
-    InstructionFetcher fetch (
-        .fetchedInstruction(mem_data),
-        .clk(clk),
-        .stall(buf_stall),
-        .rst(rst),
-        .redirect_pc(32'h0),
-        .redirect_valid(1'b0),
-        .instructionAddress(iaddr),
-        .instructionA(iA),
-        .instructionB(iB),
-        .instructionA_valid(iA_valid),
-        .instructionB_valid(iB_valid)
-    );
-
     logic pop0;
 
-    InstructionBuffer ibuf (
+    FrontEnd front (
         .clk(clk),
         .rst(rst),
-        .instructionA(iA),
-        .instructionB(iB),
-        .instructionA_valid(iA_valid),
-        .instructionB_valid(iB_valid),
-        .stall(buf_stall),
-        .pop0(pop0),
-        .pop1(1'b0),
-        .flush(1'b0),
+        .instructionAddress(iaddr),
+        .fetchedInstruction(mem_data),
+        .redirect_valid(1'b0),
+        .redirect_pc(32'h0),
         .entry0(entry0),
         .entry1(entry1),
-        .count(count)
+        .count(count),
+        .pop0(pop0),
+        .pop1(1'b0)
     );
 
     // ---------------- Dispatcher ----------------
@@ -265,7 +247,7 @@ module tb_PrfPipeline;
             #1;
 
             // Checks
-            if (buf_stall) n_fetch_stall++;
+            if (front.stall) n_fetch_stall++;
             if (count > 4) fail($sformatf("buffer count = %0d", count));
 
             exp_pop = 0;

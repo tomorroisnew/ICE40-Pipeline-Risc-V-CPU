@@ -1,0 +1,58 @@
+// The front end: fetcher (with the branch predictor) and instruction buffer.
+// Only connections. Its ports are the boundary between the front end and any
+// back end (docs/conventions.md, boundary signals).
+module FrontEnd (
+    input logic clk, rst,
+
+    // Instruction memory: 64-bit blocks, the data comes one cycle later
+    output logic [31:0] instructionAddress,
+    input logic [63:0] fetchedInstruction,
+
+    // From the back end: restart fetch at redirect_pc and empty the buffer
+    input logic redirect_valid,
+    input logic [31:0] redirect_pc,
+
+    // To the back end: the two oldest instructions, and how many are waiting
+    output cpu_pkg::instruction_entry_t entry0, entry1,
+    output logic [2:0] count,
+
+    // From the back end: it took entry0 / entry1 this cycle
+    input logic pop0, pop1
+);
+
+    // Fetcher to buffer
+    cpu_pkg::instruction_entry_t instructionA, instructionB;
+    logic instructionA_valid, instructionB_valid;
+    logic stall;
+
+    InstructionFetcher fetcher (
+        .clk(clk),
+        .rst(rst),
+        .stall(stall),
+        .fetchedInstruction(fetchedInstruction),
+        .instructionAddress(instructionAddress),
+        .redirect_valid(redirect_valid),
+        .redirect_pc(redirect_pc),
+        .instructionA(instructionA),
+        .instructionB(instructionB),
+        .instructionA_valid(instructionA_valid),
+        .instructionB_valid(instructionB_valid)
+    );
+
+    InstructionBuffer buffer (
+        .clk(clk),
+        .rst(rst),
+        .flush(redirect_valid),
+        .instructionA(instructionA),
+        .instructionB(instructionB),
+        .instructionA_valid(instructionA_valid),
+        .instructionB_valid(instructionB_valid),
+        .stall(stall),
+        .pop0(pop0),
+        .pop1(pop1),
+        .entry0(entry0),
+        .entry1(entry1),
+        .count(count)
+    );
+
+endmodule
