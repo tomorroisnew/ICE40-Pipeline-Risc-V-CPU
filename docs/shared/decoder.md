@@ -1,8 +1,21 @@
 # Decoder
 
-**Status:** ⬜ planned · **Used by:** every back end ([boundary](../conventions.md#front-end-and-back-end))
+**Status:** 🟡 partly implemented · **Used by:** every back end ([boundary](../conventions.md#front-end-and-back-end))
 
-**So far** ([source](../../src/core/backend/shared/Decoder.sv)): ports only, no logic. `rs1`, `rs2`, `rd`, `unit` (`cpu_pkg::execution_units_e`) and `write_register` (this page's `writes_rd`), the outputs the [dispatcher](../backend/one-width-prf/dispatcher.md#the-stage) uses today. `write_register` must come from the opcode, not only `rd ≠ 0`: in stores and branches, bits 11:7 are immediate bits.
+**So far** ([source](../../src/core/backend/shared/Decoder.sv),
+[test](../../tb/core/tb_Decoder.sv)): `rs1`, `rs2`, `rd`, `unit`
+(`cpu_pkg::execution_units_e`) and `write_register` (this page's `writes_rd`),
+the outputs the [dispatcher](../backend/one-width-prf/dispatcher.md#dispatch)
+uses today. `write_register` comes from the opcode and `rd ≠ 0`: in stores and
+branches, bits 11:7 are immediate bits.
+
+**Still to do:**
+
+- Phase 5: send `mul*`/`div*`/`rem*` to the MDU (they go to the ALU now), and
+  set `write_register` for CSR instructions. The testbench reports both as
+  TODO without failing.
+- The other outputs below: `uses_rs1`/`uses_rs2`, immediates, `kind`,
+  exceptions.
 
 Turns a 32-bit instruction into the fields a back end needs: which kind of unit
 runs it, the operation, the registers it reads and writes, and its immediate.

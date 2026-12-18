@@ -213,7 +213,7 @@ Rough estimates (±50%) in iCE40 logic cells, each a LUT4 plus a flip-flop:
 | **Total** | **~4,050 – 5,750** (the UP5K has 5,280), plus 15 block RAMs |
 
 The dispatcher first came in at 1,398 LUTs with the RAT in flip-flops; moving
-both RATs into block RAM ([why](dispatcher.md#why-spec_bit-not-copying-the-committed-rat))
+both RATs into block RAM ([why](dispatcher.md#lookup))
 brought it to 858, inside its estimate of 600 – 1,000. If space runs out
 again, the free list could become a FIFO
 ([later](dispatcher.md#later-free-list-as-a-fifo)). Run
