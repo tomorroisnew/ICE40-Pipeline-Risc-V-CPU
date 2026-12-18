@@ -1,7 +1,7 @@
 module PrfReorderBuffer (
     input logic clk, rst,
 
-    // From result bus
+    // From write-back
     input logic wb_done,
     input logic [2:0] wb_rob_idx,
     input logic wb_flush,

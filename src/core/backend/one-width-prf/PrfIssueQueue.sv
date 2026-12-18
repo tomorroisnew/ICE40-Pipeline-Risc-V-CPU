@@ -12,7 +12,7 @@ module PrfIssueQueue (
     input logic flush,
     input logic [2:0] rob_head,
 
-    // From result bus
+    // From write-back
     input logic wb_valid,
     input logic [5:0] wb_pd,
 

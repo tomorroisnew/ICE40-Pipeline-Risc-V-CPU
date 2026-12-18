@@ -1,6 +1,6 @@
 // Self-checking testbench for FrontEnd: InstructionFetcher (with the
 // BranchPredictor) and InstructionBuffer behind the boundary signals of
-// docs/conventions.md.
+// docs/README.md.
 //
 // Memory: 256 random words with a one-cycle read latency. About 1 in 8 is a
 // conditional branch, half of them backward (the static predictor takes those,

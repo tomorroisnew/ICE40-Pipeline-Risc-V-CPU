@@ -1,6 +1,6 @@
 // The front end: fetcher (with the branch predictor) and instruction buffer.
 // Only connections. Its ports are the boundary between the front end and any
-// back end (docs/conventions.md, boundary signals).
+// back end (docs/README.md, top level interfaces).
 module FrontEnd (
     input logic clk, rst,
 

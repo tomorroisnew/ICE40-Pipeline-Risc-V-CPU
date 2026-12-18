@@ -14,22 +14,24 @@ make targets) and [docs/README.md](docs/README.md) (design docs, module status).
   their code and explain problems instead of rewriting it. Testbenches, build
   files and fixes they ask for are fine.
 - **Commit and push only when asked**, directly on `main`.
-- **Docs:** a design choice and its reason go on the page of the part it
-  affects. No decision log, no dates. When code changes, update the module's
-  page, the status in `README.md` and `docs/README.md`, and measured numbers in
-  `docs/fpga.md`.
+- **Docs are short and top-down:** how a part works and why, then a table of its
+  ports. No line-by-line explanation of the code, no test descriptions, no
+  decision log, no dates. When code changes, update the module's section and
+  ports, the checklist in `README.md`, and the sizes in `docs/development.md`.
 
 ## Layout
 
-- `src/core/`: front end (fetcher, predictor, buffer), `cpu_pkg.sv`, `top.sv`
-  (FPGA utilization harness, not part of the CPU).
+- `src/core/`: only the wrappers (`CorePrf`, `FrontEnd`, `PrfBackEnd`, which
+  contain connections and no logic) and `cpu_pkg.sv`.
+- `src/core/frontend/`: modules inside `FrontEnd`.
 - `src/core/backend/<back end>/`: back-end modules, prefixed with the back end
-  (`PrfRegFile`, `PrfDispatcher`). `src/core/backend/shared/`: modules any back end
-  uses (`Decoder`).
+  (`PrfRegFile`, `PrfDispatcher`); units are in its `execution-units/`.
+  `src/core/backend/shared/`: modules any back end uses (`Decoder`, `Alu`).
+- `src/fpga/`: top levels for the board. `top.sv` is an old utilization harness.
 - `tb/core/tb_<Module>.sv`: one testbench per module, self-checking where
   possible (print `PASS`/`FAIL`).
-- `docs/`: `frontend/`, `shared/`, `backend/<back end>/`. The first back end
-  is `one-width-prf` (1-wide, 40-entry physical register file, 8-entry ROB).
+- `docs/`: one page per topic; start at `docs/README.md`. The back end is
+  `one-width-prf` (1-wide, 40-entry physical register file, 8-entry ROB).
 
 ## Build and check
 
@@ -48,7 +50,7 @@ make synth MODULE=X          # Yosys synth_ice40, prints cell counts
   flip-flops. A memory that should be block RAM but shows up as thousands of
   flip-flops (warning `Replacing memory ... with list of registers`) has a
   reset, a combinational read or a second write.
-- `make synth` leaves out `top.sv`; synthesize `top` with Yosys directly.
+- `make synth` leaves out `src/fpga/`; use `make pnr MODULE=top`.
 
 ## Tools
 
@@ -98,5 +100,5 @@ Icarus and Verilator accept more than Yosys; write for Yosys.
 - **Block RAM:** one write and one clocked read per array, no reset; use an
   `initial` block for power-on values. A read and a write on the same clock
   edge make Yosys add bypass logic unless the array is marked
-  `(* no_rw_check *)` (see `docs/backend/one-width-prf/physical-register-file.md`).
+  `(* no_rw_check *)` (see `docs/development.md`).
 - Icarus can't make queues of structs; testbench models use plain vectors.

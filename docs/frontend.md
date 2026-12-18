@@ -1,0 +1,71 @@
+# Front end
+
+Fetches instructions, guesses where branches go, and hands instructions over in program
+order. It knows nothing about the back end.
+
+```mermaid
+flowchart LR
+    M[(Memory)] -- 64 bits --> F
+    subgraph FrontEnd
+        F[InstructionFetcher] -- 2 instructions --> B[InstructionBuffer<br/>4 entries]
+        P[BranchPredictor] --- F
+        B -- stall --> F
+    end
+    B -- "entry0, entry1, count" --> BE[Back end]
+    BE -- "pop0, pop1, redirect" --> B
+```
+
+`FrontEnd` only connects these modules. Its ports are the
+[top level interface](README.md#top-level-interfaces).
+
+## InstructionFetcher
+
+Asks for 8 bytes per cycle. The data comes back one cycle later, so it remembers which
+address it belongs to.
+
+- **Two instructions per cycle**, or one after jumping into the middle of an 8-byte block.
+- **A branch predicted taken** changes the address right away. The block already on its way
+  is dropped, which costs one cycle.
+- **When the buffer is full** (`stall`), it waits and keeps the block that just arrived.
+- **A redirect** wins over everything. The next instruction arrives in the buffer 3 cycles
+  later.
+
+| Signal | Dir | Meaning |
+|---|---|---|
+| `instructionAddress` [31:0] | out | 8-byte block to read |
+| `fetchedInstruction` [63:0] | in | The block asked for one cycle ago |
+| `stall` | in | The buffer has no room for two |
+| `redirect_valid`, `redirect_pc` [31:0] | in | Restart here |
+| `instructionA`, `instructionB` | out | Up to two `instruction_entry_t`, A older than B |
+| `instructionA_valid`, `instructionB_valid` | out | Which are real. B is never valid without A |
+
+## BranchPredictor
+
+Guesses that backward branches are taken (they are usually loops) and forward ones are
+not. Combinational, and used only inside the fetcher. `jal` and `jalr` aren't predicted yet.
+
+The guess travels with the instruction as `pred_taken`. The back end checks that bit and
+never repeats the rule, so the predictor can be replaced without changing anything else.
+
+| Signal | Dir | Meaning |
+|---|---|---|
+| `instruction_low`, `instruction_high` [31:0] | in | The two instructions of the block |
+| `delayed_pc` [31:0], `delayed_pc2` | in | The block's address, and whether only the upper one is wanted |
+| `take_branch`, `target` [31:0] | out | A branch is predicted taken, and where it goes |
+| `instrBSkipped` | out | The first one is that branch, so drop the second |
+
+## InstructionBuffer
+
+A 4-entry queue, so fetch can continue while the back end is busy, and the other way round.
+
+| Signal | Dir | Meaning |
+|---|---|---|
+| `instructionA`, `instructionB` | in | From the fetcher, A older than B |
+| `instructionA_valid`, `instructionB_valid` | in | Which are real |
+| `stall` | out | Fewer than two free places after this cycle's pops |
+| `entry0`, `entry1`, `count` [2:0] | out | The two oldest entries, and how many are waiting |
+| `pop0`, `pop1` | in | The back end took them this cycle |
+| `flush` | in | Empty the queue (connected to `redirect_valid`) |
+
+`stall` must not depend on the fetcher's `_valid` signals: those depend on `stall`, so that
+would be a loop.

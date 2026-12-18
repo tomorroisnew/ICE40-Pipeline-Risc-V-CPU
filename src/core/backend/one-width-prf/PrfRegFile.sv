@@ -1,7 +1,7 @@
 module PrfRegFile (
     input logic clk, rst,
 
-    
+    // To execution units
     input logic [5:0] raddr0, raddr1,
     output logic [31:0] rdata0, rdata1,
 

@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1300 735" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" text-anchor="middle">
+  <!-- Hand-placed: move a box by changing its rect, text and the lines that touch it.
+       Colors: .done = implemented, .part = partly, .plan = planned. -->
+  <defs>
+    <marker id="k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker>
+    <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6fb2"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker>
+  </defs>
+  <style>
+    .done { fill: #d8f0dc; stroke: #3a7d44; stroke-width: 1.5 }
+    .part { fill: #fff3cd; stroke: #b08800; stroke-width: 1.5 }
+    .plan { fill: #eeeeee; stroke: #888; stroke-width: 1.5; stroke-dasharray: 5 4 }
+    .fwd  { fill: none; stroke: #444; stroke-width: 1.8 }
+    .wb   { fill: none; stroke: #1f6fb2; stroke-width: 1.8 }
+    .fl   { fill: none; stroke: #c0392b; stroke-width: 1.8 }
+    .stage { font-weight: 700; font-size: 17px; fill: #24476b }
+    .cyc  { font-size: 13px; fill: #24476b }
+    .name { font-weight: 600; font-size: 15px }
+    .sub  { font-size: 12.5px; fill: #333 }
+    .lab  { font-size: 12.5px; fill: #444 }
+    .labw { font-size: 12.5px; fill: #1f6fb2 }
+    .labf { font-size: 12.5px; fill: #c0392b }
+  </style>
+  <rect width="1300" height="735" fill="#ffffff"/>
+
+  <!-- One band per pipeline stage, for a simple ALU instruction -->
+  <rect x="0" y="0" width="200" height="580" fill="#eef3f9"/>
+  <rect x="460" y="0" width="455" height="580" fill="#eef3f9"/>
+  <rect x="1120" y="0" width="180" height="580" fill="#eef3f9"/>
+  <g>
+    <text class="stage" x="100" y="26">Fetch</text><text class="cyc" x="100" y="46">cycles 1–2</text>
+    <text class="stage" x="330" y="26">Rename / dispatch</text><text class="cyc" x="330" y="46">cycle 3</text>
+    <text class="stage" x="687" y="26">Issue / read</text><text class="cyc" x="687" y="46">cycle 4</text>
+    <text class="stage" x="1017" y="26">Execute</text><text class="cyc" x="1017" y="46">cycle 5 (loads, MDU: longer)</text>
+    <text class="stage" x="1210" y="26">Write-back</text><text class="cyc" x="1210" y="46">cycle 6</text>
+  </g>
+
+  <g transform="translate(0,62)">
+
+  <!-- Write-back: results back to the PRF, issue queue and dispatcher -->
+  <path class="wb" d="M1220,130 V75 H325 V126" marker-end="url(#b)"/>
+  <path class="wb" d="M800,75 V126" marker-end="url(#b)"/>
+  <path class="wb" d="M560,75 V126" marker-end="url(#b)"/>
+  <circle cx="800" cy="75" r="3.5" fill="#1f6fb2"/><circle cx="560" cy="75" r="3.5" fill="#1f6fb2"/>
+  <text class="labw" x="1178" y="68">write-back</text>
+  <g class="labw" text-anchor="start">
+    <text x="808" y="106">write pd</text><text x="568" y="106">wake up</text><text x="333" y="106">clear busy</text>
+  </g>
+
+  <!-- Redirect: BRU to the front end -->
+  <path d="M1020,66 V84" stroke="#ffffff" stroke-width="8"/>
+  <path class="fl" d="M1020,130 V35 H100 V196" marker-end="url(#r)"/>
+  <text class="labf" x="640" y="28">redirect_pc: where to restart (from the BRU)</text>
+
+  <!-- Front end -->
+  <rect class="done" x="30" y="200" width="140" height="130" rx="8"/>
+  <text class="name" x="100" y="232">Front end</text>
+  <text class="sub" x="100" y="258">fetcher</text><text class="sub" x="100" y="277">predictor</text><text class="sub" x="100" y="296">instruction buffer</text>
+
+  <!-- Dispatcher -->
+  <rect x="230" y="130" width="190" height="270" rx="8" fill="#ffffff" stroke="#57606a" stroke-width="1.5"/>
+  <text class="name" x="325" y="154">Dispatcher</text>
+  <rect class="part" x="250" y="168" width="150" height="46" rx="6"/><text x="325" y="196">Decoder</text>
+  <path class="fwd" d="M325,214 V236" marker-end="url(#k)"/>
+  <rect class="done" x="250" y="240" width="150" height="100" rx="6"/>
+  <text x="325" y="266">RAT, free list,</text><text x="325" y="286">busy table</text><text class="sub" x="325" y="312">+ committed copies</text>
+
+  <!-- Issue queue -->
+  <rect class="done" x="500" y="130" width="120" height="160" rx="8"/>
+  <text class="name" x="560" y="205">Issue queue</text><text class="sub" x="560" y="227">4 entries</text>
+
+  <!-- PRF, register, payload RAM -->
+  <rect class="done" x="730" y="130" width="140" height="80" rx="8"/>
+  <text class="name" x="800" y="166">PRF</text><text class="sub" x="800" y="188">40 × 32, block RAM</text>
+  <rect class="done" x="730" y="242" width="140" height="40" rx="8"/><text class="name" x="800" y="267">Execute register</text>
+  <rect class="done" x="730" y="315" width="140" height="85" rx="8"/>
+  <text class="name" x="800" y="350">Payload RAM</text><text class="sub" x="800" y="373">instr, pc, pred_taken</text>
+
+  <!-- Units, memory, write-back -->
+  <rect x="960" y="130" width="120" height="270" rx="8" fill="#ffffff" stroke="#57606a" stroke-width="1.5"/>
+  <text class="name" x="1020" y="154">Units</text>
+  <rect class="done" x="972" y="166" width="96" height="36" rx="6"/><text x="1020" y="189">ALU</text>
+  <rect class="plan" x="972" y="212" width="96" height="36" rx="6"/><text x="1020" y="235">BRU</text>
+  <rect class="plan" x="972" y="258" width="96" height="36" rx="6"/><text x="1020" y="281">LSU</text>
+  <rect class="plan" x="972" y="304" width="96" height="36" rx="6"/><text x="1020" y="327">CSR unit</text>
+  <rect class="plan" x="972" y="350" width="96" height="36" rx="6"/><text x="1020" y="373">MDU</text>
+  <rect class="plan" x="945" y="438" width="150" height="46" rx="8"/><text x="1020" y="466">Data memory</text>
+  <rect class="done" x="1160" y="130" width="120" height="270" rx="8"/>
+  <text class="name" x="1220" y="258">Write-back</text><text class="sub" x="1220" y="280">1 per cycle</text>
+
+  <!-- ROB -->
+  <rect class="done" x="230" y="530" width="1050" height="62" rx="8"/>
+  <text class="name" x="755" y="558">Reorder buffer (ROB)</text><text class="sub" x="755" y="578">8 entries, in program order</text>
+
+  <text class="stage" x="1150" y="558">Commit</text><text class="cyc" x="1150" y="578">cycle 7, oldest first</text>
+
+  <!-- Forward flow -->
+  <path class="fwd" d="M170,265 H226" marker-end="url(#k)"/><text class="lab" x="197" y="257">entry0</text>
+  <path class="fwd" d="M420,210 H496" marker-end="url(#k)"/><text class="lab" x="455" y="199">issue_entry</text>
+  <path class="fwd" d="M420,378 H726" marker-end="url(#k)"/><text class="lab" x="510" y="371">instr, pc, pred_taken</text>
+  <path class="fwd" d="M620,170 H726" marker-end="url(#k)"/><text class="lab" x="672" y="162">ps1, ps2</text>
+  <path class="fwd" d="M620,260 H726" marker-end="url(#k)"/><text class="lab" x="672" y="252">unit, pd, rob_idx</text>
+  <path class="fwd" d="M560,290 V338 H726" marker-end="url(#k)"/><text class="lab" x="645" y="331">rob_idx</text>
+  <path class="fwd" d="M870,170 H956" marker-end="url(#k)"/><text class="lab" x="911" y="162">operands</text>
+  <path class="fwd" d="M870,260 H956" marker-end="url(#k)"/><text class="lab" x="911" y="252">unit_valid</text>
+  <path class="fwd" d="M870,358 H956" marker-end="url(#k)"/><text class="lab" x="911" y="350">instr, pc</text>
+  <path class="fwd" d="M1080,265 H1156" marker-end="url(#k)"/><text class="lab" x="1117" y="257">result</text>
+  <path class="fwd" d="M1020,404 V434" marker-start="url(#k)" marker-end="url(#k)"/>
+  <path class="fwd" d="M1220,400 V526" marker-end="url(#k)"/><text class="lab" x="1211" y="468" text-anchor="end">done, flush</text>
+  <path class="fwd" d="M280,400 V526" marker-end="url(#k)"/><text class="lab" x="288" y="452" text-anchor="start">rob_entry</text>
+
+  <!-- Commit and flush -->
+  <path class="fl" d="M370,530 V404" marker-end="url(#r)"/><text class="labf" x="378" y="492" text-anchor="start">commit, flush</text>
+  <path class="fl" d="M230,561 H100 V334" marker-end="url(#r)"/><text class="labf" x="108" y="450" text-anchor="start">flush: restart</text>
+
+  <!-- Legend -->
+  <g text-anchor="start" class="sub">
+    <rect class="done" x="230" y="626" width="22" height="16" rx="3"/><text x="260" y="639">done</text>
+    <rect class="part" x="320" y="626" width="22" height="16" rx="3"/><text x="350" y="639">partly done</text>
+    <rect class="plan" x="450" y="626" width="22" height="16" rx="3"/><text x="480" y="639">planned</text>
+    <path class="fwd" d="M590,634 H626" marker-end="url(#k)"/><text x="634" y="639">instruction flow</text>
+    <path class="wb" d="M760,634 H796" marker-end="url(#b)"/><text x="804" y="639">write-back</text>
+    <path class="fl" d="M900,634 H936" marker-end="url(#r)"/><text x="944" y="639">commit, flush, redirect</text>
+  </g>
+  </g>
+</svg>

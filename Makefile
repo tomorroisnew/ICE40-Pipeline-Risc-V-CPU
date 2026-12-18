@@ -21,13 +21,14 @@ PACKAGE    = sg48
 # Use the pin file if it exists, otherwise let nextpnr place the IOs anywhere
 PCF_ARGS   = $(if $(wildcard $(PCF)),--pcf $(PCF),--pcf-allow-unconstrained)
 
-# All core sources except the utilisation harness (top.sv), so every module is
-# compiled exactly once no matter which MODULE is tested or synthesized.
-# Packages go first: a package must be compiled before the modules that
-# import it, and $(wildcard) sorts files by name.
+# Every module in src/core, up to three folders deep, compiled together no
+# matter which MODULE is tested or synthesized. Packages go first: a package
+# must be compiled before the modules that use it, and $(wildcard) sorts by name.
 PKG_FILES  = $(SRC_DIR)/cpu_pkg.sv
-BACKEND_FILES = $(wildcard $(SRC_DIR)/backend/*/*.sv)
-SRC_FILES  = $(PKG_FILES) $(filter-out $(SRC_DIR)/top.sv $(PKG_FILES),$(wildcard $(SRC_DIR)/*.sv)) $(BACKEND_FILES)
+SRC_FILES  = $(PKG_FILES) $(filter-out $(PKG_FILES),$(wildcard $(SRC_DIR)/*.sv \
+               $(SRC_DIR)/*/*.sv $(SRC_DIR)/*/*/*.sv $(SRC_DIR)/*/*/*/*.sv))
+# Top levels for the board; only `make pnr` uses them
+FPGA_FILES = $(wildcard src/fpga/*.sv)
 
 # --- Windows: run recipes with Git's sh + coreutils -------------------------
 # Lets `make` work from PowerShell or cmd, not just Git Bash. The PATH change
@@ -66,7 +67,7 @@ pnr:
 	@mkdir -p $(synth_DIR)
 	@echo "--- Synth + PnR Module: $(MODULE) ---"
 
-	@echo "read_verilog -sv $(PKG_FILES) $(filter-out $(PKG_FILES),$(wildcard $(SRC_DIR)/*.sv)) $(BACKEND_FILES)" > $(synth_DIR)/$(MODULE)_pnr.ys
+	@echo "read_verilog -sv $(SRC_FILES) $(FPGA_FILES)" > $(synth_DIR)/$(MODULE)_pnr.ys
 	@echo "synth_ice40 -top $(MODULE) -json $(synth_DIR)/$(MODULE).json" >> $(synth_DIR)/$(MODULE)_pnr.ys
 
 	$(YOSYS) -s $(synth_DIR)/$(MODULE)_pnr.ys
