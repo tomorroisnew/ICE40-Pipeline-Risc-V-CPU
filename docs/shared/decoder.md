@@ -29,12 +29,12 @@ two copies.
 |---|---|---|
 | `instruction[31:0]` | in | The instruction |
 | `unit` | out | Unit class: `ALU`, `MDU`, `BRU` (branch), `LSU`, `CSR`, or `NONE` (see [no-unit instructions](#instructions-that-need-no-unit)) |
-| `op` | out | Operation within the unit (see [functional units](functional-units.md)). A back end may skip it and let units read `funct3`/`funct7` from the instruction bits ([one-width-prf](../backend/one-width-prf/execution-units/immediate-generator.md)). |
+| `op` | out | Operation within the unit (see [functional units](functional-units.md)). A back end may skip it and let units read `funct3`/`funct7` from the instruction bits ([one-width-prf](../backend/one-width-prf/execution-units/README.md#immediates)). |
 | `rd`, `rs1`, `rs2` [4:0] | out | Register fields |
 | `uses_rs1`, `uses_rs2` | out | The instruction really reads this source ([table](#which-sources-an-instruction-reads)) |
 | `writes_rd` | out | The instruction writes a register and `rd ≠ x0` |
 | `imm[31:0]` | out | Decoded, sign-extended immediate |
-| `fmt` | out | Immediate format: I, S, B, U, J or none. For a back end that builds `imm` later from the stored instruction bits. [one-width-prf](../backend/one-width-prf/execution-units/immediate-generator.md) uses neither `imm` nor `fmt`: its units read the opcode. |
+| `fmt` | out | Immediate format: I, S, B, U, J or none. For a back end that builds `imm` later from the stored instruction bits. [one-width-prf](../backend/one-width-prf/execution-units/README.md#immediates) uses neither `imm` nor `fmt`: its units read the opcode. |
 | `kind` | out | `normal`, `branch`, `store`, `mret`, `fence_i` (what commit must do) |
 | `exception`, `cause[3:0]` | out | Illegal instruction, `ecall` or `ebreak` |
 

@@ -42,7 +42,7 @@ these pages disagree, change one of them so they match again.
 | **one-width-prf:** issue queue (`PrfIssueQueue`) | ✅ | [issue-queue.md](backend/one-width-prf/issue-queue.md) |
 | **one-width-prf:** payload RAM (`PrfPayloadRam`) | ✅ | [payload-ram.md](backend/one-width-prf/payload-ram.md) |
 | **one-width-prf:** execute register (`PrfExecuteRegister`) | ✅ | [execute-register.md](backend/one-width-prf/execute-register.md) |
-| **one-width-prf:** execution units (ALU, BRU, LSU, CSR unit, MDU, immediate generator) | ⬜ | [execution-units/](backend/one-width-prf/execution-units/README.md) |
+| **one-width-prf:** execution units (ALU, BRU, LSU, CSR unit, MDU) | ⬜ | [execution-units/](backend/one-width-prf/execution-units/README.md) |
 | **one-width-prf:** result bus (`PrfResultBus`, write-back) | ✅ | [result-bus.md](backend/one-width-prf/result-bus.md) |
 | **one-width-prf:** recovery | 🟡 | [recovery.md](backend/one-width-prf/recovery.md) |
 | **two-width-ooo:** Register File (architectural) | ✅ | [register-file.md](backend/two-width-ooo/register-file.md) |

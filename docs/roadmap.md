@@ -42,8 +42,8 @@ once, in order, with the right prediction, under random pops and redirects.
 ## Phase 2. Minimal core
 
 Simulation memory, the shared Decoder, and one-width-prf's rename tables,
-physical register file, reorder buffer, issue queue, payload RAM, ALU
-(with its immediate generator) and result bus,
+physical register file, reorder buffer, issue queue, payload RAM, ALU and
+result bus,
 joined into `CorePrf` ([details](backend/one-width-prf/roadmap.md#phase-2-minimal-core)).
 
 **Milestone:** straight-line ALU programs give the same commit trace as the

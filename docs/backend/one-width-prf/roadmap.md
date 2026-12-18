@@ -22,8 +22,6 @@ commit, for ALU instructions only.
 - **Reorder buffer** ([page](reorder-buffer.md)).
 - **Issue queue** ([page](issue-queue.md)).
 - **Payload RAM** ([page](payload-ram.md)).
-- **Immediate generator** ([page](execution-units/immediate-generator.md)), a module used
-  inside the units.
 - **Execute register** ([page](execute-register.md)): holds `unit`, `pd` and `rob_idx`
   while the RAMs read.
 - **ALU** ([page](execution-units/alu.md), [what it computes](../../shared/functional-units.md#alu)).

@@ -35,7 +35,6 @@ Every module also has its own self-checking testbench.
 - [x] [Issue queue](docs/backend/one-width-prf/issue-queue.md) (`PrfIssueQueue`): 4 entries, wake-up, oldest first
 - [x] [Payload RAM](docs/backend/one-width-prf/payload-ram.md): 8 rows, 5 block RAMs (4 once `pc[1:0]` is dropped)
 - [x] [Execute register](docs/backend/one-width-prf/execute-register.md) (`PrfExecuteRegister`): `unit`, `pd` and `rob_idx`, one cycle later
-- [ ] [Immediate generator](docs/backend/one-width-prf/execution-units/immediate-generator.md), used inside the units
 - [ ] [ALU](docs/backend/one-width-prf/execution-units/alu.md)
 - [x] [Result bus](docs/backend/one-width-prf/result-bus.md) (`PrfResultBus`): one result per cycle, LSU then BRU then ALU
 - [ ] `PrfBackEnd` and `CorePrf` top level
@@ -67,7 +66,7 @@ Every module also has its own self-checking testbench.
 - [ ] [in-order](docs/backend/in-order/README.md) back end
 - [ ] [two-width-ooo](docs/backend/two-width-ooo/README.md) back end
 
-**Next:** [Phase 2](docs/roadmap.md#phase-2-minimal-core): the ALU and its immediate generator.
+**Next:** [Phase 2](docs/roadmap.md#phase-2-minimal-core): the ALU.
 
 ## Documentation
 

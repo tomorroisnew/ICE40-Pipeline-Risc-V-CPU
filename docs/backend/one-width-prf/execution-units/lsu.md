@@ -42,6 +42,13 @@ The [shared signals](README.md#interface-every-unit-shares), plus:
 | `fault`, `cause` | Misaligned or unmapped |
 | `is_mmio` | The address is I/O |
 
+## Immediates
+
+| Format | Used by | `instr[6:0]` | `imm` |
+|---|---|---|---|
+| I | Loads | `0000011` | `{{20{instr[31]}}, instr[31:20]}` |
+| S | Stores | `0100011` | `{{20{instr[31]}}, instr[31:25], instr[11:7]}` |
+
 ## How it works
 
 - **Stores:** once the address is known, send a result-bus packet (no `pd`;
@@ -65,6 +72,7 @@ different, then store-to-load forwarding.
 
 ## Tests to have
 
+- Positive and negative offsets, for loads and for stores.
 - Every size and offset against a byte-array model.
 - A load after a store to the same address returns the new data.
 - A store on a mispredicted path never reaches memory.

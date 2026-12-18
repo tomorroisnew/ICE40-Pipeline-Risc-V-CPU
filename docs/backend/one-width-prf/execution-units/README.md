@@ -12,7 +12,6 @@ on the [result bus](../result-bus.md). Each has its own page:
 | [LSU](lsu.md) | Loads and stores | address 1, load 1–2 more | [4](../roadmap.md#phase-4-loads-and-stores) |
 | [CSR unit](csr-unit.md) | CSR instructions, trap registers | 1 | [5](../roadmap.md#phase-5-system-instructions-and-m-extension) |
 | [MDU](mdu.md) | Multiply, divide | mul ~3, div ~33 | [5](../roadmap.md#phase-5-system-instructions-and-m-extension) |
-| [Immediate generator](immediate-generator.md) | Not a unit: a small module inside the ALU, BRU and LSU | 0 | [2](../roadmap.md#phase-2-minimal-core) |
 
 These pages cover how the units work in this back end. The exact RISC-V rules
 for each instruction are the same for every back end, so they stay in
@@ -44,6 +43,21 @@ flowchart LR
     R --> U
     U --> RB{{Result bus}}
 ```
+
+## Immediates
+
+Each unit builds its own immediates from `instr`, only in the formats it uses:
+
+| Unit | Formats |
+|---|---|
+| [ALU](alu.md#immediates) | I, U |
+| [BRU](bru.md#immediates) | B, J, and I for `jalr` |
+| [LSU](lsu.md#immediates) | I, S |
+
+A shared module with all five formats would be written once, but the three units
+together then take 67 LUTs instead of 51, and the only repeated line is the I
+format. `instr[31]` is the sign bit in every format; copying it into the upper bits
+makes the immediate 32 bits wide.
 
 ## Timing
 

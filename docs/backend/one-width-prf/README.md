@@ -46,7 +46,7 @@ write a register.
 | Units: ALU, MDU, BRU, CSR unit, LSU, sharing one result bus | One PRF write port | [result bus](result-bus.md) |
 | Recovery at commit, from a committed RAT | No per-branch snapshots, no partial flushes | [recovery](recovery.md#why-at-commit) |
 | Payload RAM for the instruction, `pc`, `pred_taken` | About 380 flip-flops moved into 4 block RAMs | [payload RAM](payload-ram.md#why-a-payload-ram) |
-| Raw instruction bits instead of a decoded `imm` and `op` | Units read `funct3`/`funct7` and build the immediate from the bits, instead of a 32-bit `imm` per entry | [immediate generator](execution-units/immediate-generator.md) |
+| Raw instruction bits instead of a decoded `imm` and `op` | Units read `funct3`/`funct7` and build the immediate from the bits, instead of a 32-bit `imm` per entry | [immediates](execution-units/README.md#immediates) |
 | ROB holds only metadata, no values or addresses | 20 bits per entry, 18 of them in block RAM | [reorder buffer](reorder-buffer.md#entry) |
 | Only the predicted direction stored | 32 bits less per payload entry | [payload RAM](payload-ram.md#predicted-direction) |
 | One redirect register instead of a target per ROB entry | 7 × 32 flip-flops less; it sits in the BRU, so the ROB knows nothing about branches | [BRU](execution-units/bru.md#redirect-register) |
@@ -175,7 +175,7 @@ Two kinds of identifiers travel through this back end:
 | [issue-queue.md](issue-queue.md) | Waiting for operands; wake-up and select |
 | [payload-ram.md](payload-ram.md) | Instruction bits, `pc` and prediction in block RAM |
 | [execute-register.md](execute-register.md) | The border between issue and execute: `unit`, `pd`, `rob_idx` |
-| [execution-units/](execution-units/README.md) | What the units share, then one page each: [ALU](execution-units/alu.md), [BRU](execution-units/bru.md), [LSU](execution-units/lsu.md), [CSR unit](execution-units/csr-unit.md), [MDU](execution-units/mdu.md), [immediate generator](execution-units/immediate-generator.md) |
+| [execution-units/](execution-units/README.md) | What the units share, then one page each: [ALU](execution-units/alu.md), [BRU](execution-units/bru.md), [LSU](execution-units/lsu.md), [CSR unit](execution-units/csr-unit.md), [MDU](execution-units/mdu.md) |
 | [result-bus.md](result-bus.md) | Write-back: what it carries, who listens, how units share it |
 | [recovery.md](recovery.md) | Flush, mispredicts and traps |
 
@@ -196,7 +196,7 @@ Rough estimates (±50%) in iCE40 logic cells, each a LUT4 plus a flip-flop:
 | PRF (measured) | 3, plus 4 block RAMs |
 | Payload RAM (measured) | 1, plus 5 block RAMs (4 with `pc[1:0]` dropped) |
 | [Execute register](execute-register.md) (measured) | ~20 |
-| Immediate generator (inside the units) | ~70 |
+| Immediates (inside the units) | ~50 |
 | ALU | 300 – 450 |
 | MDU (multiply on DSPs, iterative divide) | 250 – 450 |
 | BRU | 150 – 250 |

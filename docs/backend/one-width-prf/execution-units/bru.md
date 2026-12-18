@@ -37,6 +37,17 @@ The [shared signals](README.md#interface-every-unit-shares), plus:
 The front end doesn't predict `jal` and `jalr` yet, so for now they count as
 mispredicted.
 
+## Immediates
+
+| Format | Used by | `instr[6:0]` | `imm` |
+|---|---|---|---|
+| B | Branches | `1100011` | `{{19{instr[31]}}, instr[31], instr[7], instr[30:25], instr[11:8], 1'b0}` |
+| J | `jal` | `1101111` | `{{11{instr[31]}}, instr[31], instr[19:12], instr[20], instr[30:21], 1'b0}` |
+| I | `jalr` | `1100111` | `{{20{instr[31]}}, instr[31:20]}` |
+
+B and J end in a 0 because targets are always even, so that bit isn't stored. Their
+bits look shuffled so that most of them sit in the same place in every format.
+
 ## Redirect register
 
 The [ROB](../reorder-buffer.md) decides **when** to flush: once the mispredicted
@@ -82,6 +93,7 @@ of a redirect, in phase 5.
 
 ## Tests to have
 
+- Forward and backward targets in every format.
 - Every condition taken and not taken, with both predictions.
 - `jal` and `jalr` write `pc + 4`; `jalr` clears bit 0 of an odd target.
 - Two mispredicts, in both orders of arrival and with ROB indexes that wrap: the

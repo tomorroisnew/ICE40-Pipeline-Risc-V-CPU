@@ -37,7 +37,7 @@ and 65 bits would need a fifth block RAM.
 
 The immediate isn't stored decoded: the raw bits contain every format, and the
 units build it themselves
-([immediate generator](execution-units/immediate-generator.md)). The units also read their operation (`funct3`, `instr[30]`)
+([immediates](execution-units/README.md#immediates)). The units also read their operation (`funct3`, `instr[30]`)
 straight from these bits, so the issue queue needs no `op` field.
 
 ## Why a payload RAM

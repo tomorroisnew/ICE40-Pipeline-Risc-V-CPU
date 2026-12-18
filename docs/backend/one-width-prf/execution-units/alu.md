@@ -14,7 +14,7 @@ LSU exists it can lose it ([below](#holding-a-result)).
 
 ## What it does
 
-1. Build `imm` with the [immediate generator](immediate-generator.md).
+1. Build `imm` ([below](#immediates)).
 2. Pick the operands and operation from the opcode:
 
 | Instruction | `instr[6:0]` | `a` | `b` | Operation |
@@ -43,6 +43,15 @@ the subtract bit turns `addi x1, x2, 1024` into a subtraction.
 In SystemVerilog, `>>>` only shifts the sign in if the operand is signed:
 `$signed(a) >>> b[4:0]`.
 
+## Immediates
+
+| Format | Used by | `instr[6:0]` | `imm` |
+|---|---|---|---|
+| I | `addi`, `andi`, `slli`, … | `0010011` | `{{20{instr[31]}}, instr[31:20]}` |
+| U | `lui`, `auipc` | `0110111`, `0010111` | `{instr[31:12], 12'b0}` |
+
+For shifts, the amount is `imm[4:0]`, so the I format works for them too.
+
 ## Holding a result
 
 When the result bus takes another unit's result, the ALU keeps its own in `held`,
@@ -55,7 +64,6 @@ In phase 2 this can't happen, so the ALU can leave it out and keep `unit_ready` 
 
 - A result that isn't taken for a few cycles: it stays the same, `unit_ready` is 0,
   and it goes out once. A flush meanwhile drops it.
-
 - Every operation with random operands, against an expression in the testbench.
-- `addi` with `imm[10] = 1`, `srai` of a negative number, `lui`, `auipc`.
+- Positive and negative immediates, `addi` with `imm[10] = 1`, `srai` of a negative number, `lui`, `auipc`.
 - `slt` and `sltu` where the signed and unsigned answers differ.
