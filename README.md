@@ -29,7 +29,7 @@ Every module also has its own self-checking testbench.
 **Phase 2. Minimal core** (one-width-prf, ALU only)
 - [ ] [Simulation memory](docs/shared/memory-system.md#simulation-memory-model): program loading, `TOHOST` and `CONSOLE`
 - [ ] [Decoder](docs/shared/decoder.md)
-- [x] [Dispatcher](docs/backend/one-width-prf/dispatcher.md) (`PrfDispatcher`, rename): RAT, free list, busy table, committed copies, flush
+- [x] [Dispatcher](docs/backend/one-width-prf/dispatcher.md) (`PrfDispatcher`, rename): RAT in block RAM with `spec_bit`, free list, busy table, committed copies, one-cycle flush
 - [x] [Physical register file](docs/backend/one-width-prf/physical-register-file.md): 2 read ports, 4 block RAMs
 - [ ] [Reorder buffer](docs/backend/one-width-prf/reorder-buffer.md)
 - [ ] [Issue queue](docs/backend/one-width-prf/issue-queue.md)
@@ -62,7 +62,7 @@ Every module also has its own self-checking testbench.
 - [ ] Interrupts
 - [ ] FPU (F extension)
 - [ ] Caches (not needed while programs run from on-chip memory)
-- [ ] Dispatcher with the [RAT in block RAM](docs/backend/one-width-prf/dispatcher.md#later-rat-in-block-ram): same ports, ~800 fewer LUTs, multi-cycle flush
+- [ ] Dispatcher free list as a [FIFO](docs/backend/one-width-prf/dispatcher.md#later-free-list-as-a-fifo)
 - [ ] [in-order](docs/backend/in-order/README.md) back end
 - [ ] [two-width-ooo](docs/backend/two-width-ooo/README.md) back end
 

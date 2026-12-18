@@ -17,7 +17,7 @@ In the cycle the head acts, the ROB raises `flush` together with
 
 | Structure | Becomes |
 |---|---|
-| RAT | The committed RAT (including this cycle's commit, if any) |
+| RAT | The committed RAT (including this cycle's commit, if any): clearing every `spec_bit` makes lookups read it ([how](dispatcher.md#why-spec_bit-not-copying-the-committed-rat)) |
 | Free list | The committed free list (same) |
 | Busy table | All clear: every register the committed RAT points to has been written |
 | Issue queue, load/store queue, ROB | Empty |

@@ -197,7 +197,7 @@ Rough estimates (±50%) in iCE40 logic cells, each a LUT4 plus a flip-flop:
 | Block | Logic cells |
 |---|---:|
 | Front end (measured: fetcher + circular [buffer](../../frontend/instruction-buffer.md#cost)) | ~1,050 |
-| Dispatcher (measured): decoder, RAT (3 read ports), committed RAT, free lists, busy table, flush | ~1,400 |
+| Dispatcher (measured): decoder, `spec_bit`/`old_pd_valid`, free lists, busy table, flush | ~860, plus 6 block RAMs (both RATs) |
 | ROB (8 × 24 bits, metadata only) | 250 – 400 |
 | Issue queue (4 × 26 bits) with wake-up and select | 250 – 450 |
 | PRF (measured) | 3, plus 4 block RAMs |
@@ -210,12 +210,13 @@ Rough estimates (±50%) in iCE40 logic cells, each a LUT4 plus a flip-flop:
 | LSU with a 4-entry queue | 400 – 700 |
 | Result bus, commit and flush control | 150 – 300 |
 | Memory Mapper and MMIO | 50 – 150 |
-| **Total** | **~4,600 – 6,300** (the UP5K has 5,280), plus 9 block RAMs |
+| **Total** | **~4,050 – 5,750** (the UP5K has 5,280), plus 15 block RAMs |
 
-The dispatcher came in above its estimate of 600 – 1,000, so the rest has to
-land in the lower half of its estimates to fit. Where the dispatcher could
-shrink if space runs out: the three RAT read ports (about 540 LUTs) and the
-flush copy (a choice in front of each of 232 bits). Run
+The dispatcher first came in at 1,398 LUTs with the RAT in flip-flops; moving
+both RATs into block RAM ([why](dispatcher.md#why-spec_bit-not-copying-the-committed-rat))
+brought it to 858, inside its estimate of 600 – 1,000. If space runs out
+again, the free list could become a FIFO
+([later](dispatcher.md#later-free-list-as-a-fifo)). Run
 `make synth MODULE=<module>` on each module as you build it and compare with
 this table. The ROB, issue queue and rename tables are where flip-flops add up;
 the [payload RAM](payload-ram.md), the slim [ROB entry](reorder-buffer.md#entry)

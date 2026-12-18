@@ -81,9 +81,9 @@ and continues.
   flash ([memory on the UP5K](../../fpga.md#memory-on-the-up5k)).
 - **FPGA top level:** pins (`pins.pcf`), clock, reset, an output (LED or UART)
   driven by MMIO.
-- **If LUTs run short:** a dispatcher with the RAT in block RAM, a drop-in
-  replacement with the same ports and a multi-cycle flush
-  ([RAT in block RAM](dispatcher.md#later-rat-in-block-ram)).
+- **If LUTs run short:** the free list as a FIFO with a committed head
+  pointer ([free list as a FIFO](dispatcher.md#later-free-list-as-a-fifo)).
+  The RAT is already in block RAM.
 
 **Milestone:** `make pnr MODULE=<FPGA top>` fits the UP5K, and the
 riscv-tests still pass in simulation on the same RTL.

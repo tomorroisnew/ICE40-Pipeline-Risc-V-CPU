@@ -7,9 +7,15 @@
 // alone, and keep working when the Decoder is filled in. As the real decoder
 // guarantees, write_register is never 1 when rd is x0.
 //
-// Timing: inputs change just after a rising edge; the combinational outputs
-// (pop0, ps1, ps2, pd, ready1, ready2) are checked before the next edge, and
-// the model takes the edge's updates.
+// Timing: inputs change just after a rising edge. The RAT is block RAM, read
+// on the falling edge, so the outputs (pop0, ps1, ps2, pd, ready1, ready2) are
+// checked just after the falling edge, and the model takes the rising edge's
+// updates.
+//
+// Reset: block RAM has no reset, so the committed RAT keeps old rows after a
+// reset; old_pd_valid (cleared by reset) makes the dispatcher ignore them and use
+// xN -> pN. Every test after a reset pops at once, and "reset in the middle"
+// checks the mapping after a run that committed.
 //
 // The model keeps its own RAT, free list and busy table. It doesn't assume
 // which free register the DUT picks: it checks that pd is free and not p0,
@@ -99,6 +105,16 @@ module tb_PrfDispatcher;
         rob_idx = 0;
     endtask
 
+    // The committed mapping the dispatcher would use: the committed RAT row
+    // (copy 0 = rs1, 1 = rs2, 2 = rd) if old_pd_valid is set, else xN -> pN
+    function logic [5:0] crat_of(input int r, input int copy);
+        logic [5:0] row;
+        if (copy == 0)      row = dut.commited_rat_rs1[r];
+        else if (copy == 1) row = dut.commited_rat_rs2[r];
+        else                row = dut.commited_rat_rd[r];
+        crat_of = dut.old_pd_valid[r] ? row : 6'(r);
+    endfunction
+
     task automatic fail(input string msg);
         errors++;
         if (errors <= 20) $display("FAIL t=%0t: %s", $time, msg);
@@ -135,6 +151,7 @@ module tb_PrfDispatcher;
         wb_valid = wbv; wb_pd = wbpd;
         commit = cmt; commit_entry = cmte;
         rob_full = rfull; flush = fl;
+        @(negedge clk);                               // the RAT read
         #1;
 
         exp_pop = (cnt >= 1) && (!wr || m_free != 0) && !iqfull && !rfull && !fl;
@@ -225,9 +242,11 @@ module tb_PrfDispatcher;
         if (dut.commited_free !== m_cfree) fail({"committed free list differs from the model ", when});
         for (int r = 0; r < 32; r++) begin
             checks++;
-            if (dut.commited_rat[r] !== m_crat[r])
-                fail($sformatf("committed RAT x%0d = p%0d, expected p%0d %s",
-                               r, dut.commited_rat[r], m_crat[r], when));
+            if (crat_of(r, 0) !== m_crat[r] || crat_of(r, 1) !== m_crat[r]
+                    || crat_of(r, 2) !== m_crat[r])
+                fail($sformatf("committed RAT x%0d = p%0d/p%0d/p%0d (3 copies), expected p%0d %s",
+                               r, crat_of(r, 0), crat_of(r, 1),
+                               crat_of(r, 2), m_crat[r], when));
         end
     endtask
 
@@ -248,9 +267,7 @@ module tb_PrfDispatcher;
         $dumpfile("dump.vcd");
         $dumpvars(0, tb_PrfDispatcher);
 
-        model_reset();
-        idle();
-        rst = 0;
+        do_reset();
 
         // ------------------------------------------------------------
         section("reset: xN -> pN, everything ready");
@@ -396,16 +413,16 @@ module tb_PrfDispatcher;
         cycle(1, 5, 0, 0, 1); a = r_pd;               // x5 -> a
         cycle(1, 5, 0, 0, 1); b = r_pd;               // x5 -> b, old_pd a
         check_committed("after dispatch (nothing committed)");
-        expect_eq("committed x5 still p5", dut.commited_rat[5], 5);
+        expect_eq("committed x5 still p5", crat_of(5, 2), 5);
         commit_oldest();
         check_committed("after the first commit");
-        expect_eq("committed x5 -> first pd", dut.commited_rat[5], a);
+        expect_eq("committed x5 -> first pd", crat_of(5, 2), a);
         expect_eq("first pd taken in the committed free list", dut.commited_free[a], 0);
         expect_eq("p5 freed in the committed free list", dut.commited_free[5], 1);
         expect_eq("p5 freed in the free list", dut.free[5], 1);
         commit_oldest();
         check_committed("after the second commit");
-        expect_eq("committed x5 -> second pd", dut.commited_rat[5], b);
+        expect_eq("committed x5 -> second pd", crat_of(5, 2), b);
         expect_eq("first pd freed again", dut.commited_free[a], 1);
 
         section("commit of an instruction that writes no register frees nothing");
@@ -415,7 +432,7 @@ module tb_PrfDispatcher;
         expect_eq("free list unchanged", $countones(m_free), nfree);
         expect_eq("p0 never freed", dut.free[0], 0);
         expect_eq("p0 never free in the committed list", dut.commited_free[0], 0);
-        expect_eq("committed x7 unchanged", dut.commited_rat[7], 7);
+        expect_eq("committed x7 unchanged", crat_of(7, 2), 7);
         check_committed("after a non-writer commit");
 
         section("reset restores the committed copies too");

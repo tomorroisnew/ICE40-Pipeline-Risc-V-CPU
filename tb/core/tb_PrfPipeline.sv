@@ -26,6 +26,8 @@
 //   - rob_idx (the ROB stand-in's tail) in issue_entry, and the payload RAM
 //     write (wdata = entry0, we = pop0);
 //   - that the pipeline never stops for good.
+// The dispatcher's RAT is block RAM, read on the falling edge, so the checks
+// run just after it.
 // The first instructions are printed as a trace.
 module tb_PrfPipeline;
     import cpu_pkg::*;
@@ -197,6 +199,16 @@ module tb_PrfPipeline;
         n_commits = 0, n_wraps = 0, n_rob_full = 0;
     int expect_idx = 0;
 
+    // The committed mapping the dispatcher would use: the committed RAT row
+    // (copy 0 = rs1, 1 = rs2, 2 = rd) if old_pd_valid is set, else xN -> pN
+    function logic [5:0] crat_of(input int r, input int copy);
+        logic [5:0] row;
+        if (copy == 0)      row = disp.commited_rat_rs1[r];
+        else if (copy == 1) row = disp.commited_rat_rs2[r];
+        else                row = disp.commited_rat_rd[r];
+        crat_of = disp.old_pd_valid[r] ? row : 6'(r);
+    endfunction
+
     task automatic fail(input string msg);
         errors++;
         if (errors <= 20) $display("FAIL t=%0t: %s", $time, msg);
@@ -249,6 +261,7 @@ module tb_PrfPipeline;
             end
             commit = do_cmt; commit_entry = cmte;
             rob_full = (q_rob.size() >= 8);
+            @(negedge clk);                       // the dispatcher reads its RAT here
             #1;
 
             // Checks
@@ -346,8 +359,11 @@ module tb_PrfPipeline;
             if (disp.commited_free !== m_cfree) fail("committed free list differs from the model");
             for (int r = 0; r < 32; r++) begin
                 checks++;
-                if (disp.commited_rat[r] !== m_crat[r])
-                    fail($sformatf("committed RAT x%0d = p%0d, expected p%0d", r, disp.commited_rat[r], m_crat[r]));
+                if (crat_of(r, 0) !== m_crat[r] || crat_of(r, 1) !== m_crat[r]
+                        || crat_of(r, 2) !== m_crat[r])
+                    fail($sformatf("committed RAT x%0d = p%0d/p%0d/p%0d (3 copies), expected p%0d", r,
+                                   crat_of(r, 0), crat_of(r, 1),
+                                   crat_of(r, 2), m_crat[r]));
             end
 
             if (idle_run == 200) fail("nothing dispatched for 200 cycles: the pipeline is stuck");

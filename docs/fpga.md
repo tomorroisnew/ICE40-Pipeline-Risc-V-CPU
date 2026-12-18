@@ -28,7 +28,7 @@ Yosys `synth_ice40` and nextpnr, with today's code:
 | `RegisterFile` | 133 | 8 | 4 copies × 2 blocks |
 | `PrfRegFile` (one-width-prf) | 3 | 4 | 2 copies × 2 blocks; `p0` holds 0 instead of being forced, which was 71 LUTs ([cost](backend/one-width-prf/physical-register-file.md#cost)). Not in `top` yet. |
 | `PrfPayloadRam` (one-width-prf) | 1 | 5 | 8 rows × 65 bits, read on the falling edge (`SB_RAM40_4KNR`). 4 blocks once `address[1:0]` is dropped ([entry](backend/one-width-prf/payload-ram.md#entry)). Not in `top` yet. |
-| `PrfDispatcher` (one-width-prf rename/dispatch) | 1,398 | 0 | 504 flip-flops: RAT and committed RAT (32 × 6 each), free list and committed free list, busy table (40 each); with the real decoder. Most LUTs are the RAT's three combinational reads (`rs1`, `rs2`, and `rd` for `old_pd`, about 180 LUTs each), the variable-index writes to both RATs, and the flush copy, a 2-to-1 choice in front of each of the 232 restored bits ([why](backend/one-width-prf/dispatcher.md#tables)). Not in `top` yet. |
+| `PrfDispatcher` (one-width-prf rename/dispatch) | 858 | 6 | Speculative and committed RAT in block RAM, 3 copies each, read on the falling edge (`SB_RAM40_4KNR`); 184 flip-flops: `spec_bit` and `old_pd_valid` (32 each), free list, committed free list and busy table (40 each). With the real decoder. The flip-flop RAT version was 1,398 LUTs and 504 flip-flops: its three combinational reads were about 180 LUTs each, and the flush copy a choice in front of 232 bits ([why](backend/one-width-prf/dispatcher.md#why-spec_bit-not-copying-the-committed-rat)). Not in `top` yet. |
 | `top` (front end + register file) | 1,311 logic cells (25%) | 8 (26%) | f<sub>max</sub> ≈ 23–25 MHz |
 
 `top` (`src/core/top.sv`) is a utilization harness: it feeds the modules from a
@@ -40,7 +40,7 @@ comparison into the fetcher's registers.
 
 ## Budgets
 
-- **one-width-prf:** ~3,800 – 5,900 logic cells and 8 block RAMs, so it should
+- **one-width-prf:** ~4,050 – 5,750 logic cells and 15 block RAMs, so it should
   fit if most blocks land in the lower half of their estimate
   ([budget](backend/one-width-prf/README.md#budget)). The measured front end
   is about 1,050 cells; the circular buffer came out larger than the 550 – 750
