@@ -37,13 +37,13 @@ these pages disagree, change one of them so they match again.
 | Memory system and Memory Mapper | ⬜ | [shared/memory-system.md](shared/memory-system.md) |
 | **one-width-prf:** dispatcher (`PrfDispatcher`, rename: RAT in block RAM with `spec_bit`, free list, busy table, committed copies, flush) | ✅ | [dispatcher.md](backend/one-width-prf/dispatcher.md) |
 | **one-width-prf:** physical register file | ✅ | [physical-register-file.md](backend/one-width-prf/physical-register-file.md) |
-| **one-width-prf:** reorder buffer | ⬜ | [reorder-buffer.md](backend/one-width-prf/reorder-buffer.md) |
+| **one-width-prf:** reorder buffer (`PrfReorderBuffer`) | ✅ | [reorder-buffer.md](backend/one-width-prf/reorder-buffer.md) |
 | **one-width-prf:** issue queue (`PrfIssueQueue`) | ✅ | [issue-queue.md](backend/one-width-prf/issue-queue.md) |
 | **one-width-prf:** payload RAM (`PrfPayloadRam`) | ✅ | [payload-ram.md](backend/one-width-prf/payload-ram.md) |
 | **one-width-prf:** execute (the units) | ⬜ | [execute.md](backend/one-width-prf/execute.md) |
 | **one-width-prf:** result bus (write-back) | ⬜ | [result-bus.md](backend/one-width-prf/result-bus.md) |
 | **one-width-prf:** load-store unit | ⬜ | [load-store-unit.md](backend/one-width-prf/load-store-unit.md) |
-| **one-width-prf:** recovery | ⬜ | [recovery.md](backend/one-width-prf/recovery.md) |
+| **one-width-prf:** recovery | 🟡 | [recovery.md](backend/one-width-prf/recovery.md) |
 | **two-width-ooo:** Register File (architectural) | ✅ | [register-file.md](backend/two-width-ooo/register-file.md) |
 
 Status: ✅ implemented and tested · 🟡 partly implemented, or needs rework · ⬜ planned.

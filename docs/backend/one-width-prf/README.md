@@ -47,9 +47,9 @@ write a register.
 | Recovery at commit, from a committed RAT | No per-branch snapshots, no partial flushes | [recovery](recovery.md#why-at-commit) |
 | Payload RAM for the instruction, `pc`, `pred_taken` | About 380 flip-flops moved into 4 block RAMs | [payload RAM](payload-ram.md#why-a-payload-ram) |
 | Raw instruction bits instead of a decoded `imm` and `op` | Units read `funct3`/`funct7` and build the immediate from the bits, instead of a 32-bit `imm` per entry | [execute](execute.md#immediate-generator) |
-| ROB holds only metadata, with one flush bit + 4-bit code | 24 bits per entry instead of ~57 | [reorder buffer](reorder-buffer.md#entry) |
+| ROB holds only metadata, no values or addresses | 20 bits per entry, 18 of them in block RAM | [reorder buffer](reorder-buffer.md#entry) |
 | Only the predicted direction stored | 32 bits less per payload entry | [payload RAM](payload-ram.md#predicted-direction) |
-| One redirect register instead of a target per ROB entry | 7 × 32 flip-flops less | [reorder buffer](reorder-buffer.md#redirect-register) |
+| One redirect register instead of a target per ROB entry | 7 × 32 flip-flops less; it sits in the BRU, so the ROB knows nothing about branches | [execute](execute.md#redirect-register) |
 | No operand bypass at first | Simpler; dependent chains run at 1 per 2 cycles | [execute](execute.md#timing) |
 
 ## Block diagram
@@ -72,7 +72,7 @@ flowchart LR
     UNITS[ALU · MDU · BRU<br/>CSR unit · LSU]:::planned
     MEM([Memory Mapper,<br/>data memory]):::planned
     RB{{Result bus}}:::planned
-    ROB[Reorder buffer<br/>8 entries]:::planned
+    ROB[Reorder buffer<br/>8 entries]:::done
 
     FE -- entry0 --> DEC
     REN -- issue_entry --> IQ
@@ -83,19 +83,21 @@ flowchart LR
     PRF -- operands --> UNITS
     UNITS <--> MEM
     UNITS --> RB
-    RB -- done --> ROB
+    RB -- "done, flush bit" --> ROB
     PRF --- |"◀ write pd"| RB
     RB -. wake-up .-> IQ
-    REN -- "rd, pd, old_pd" --> ROB
-    ROB -. "commit: free old_pd" .-> REN
-    FE -.- |"◀ redirect"| ROB
+    REN -- "rob_entry" --> ROB
+    ROB -. "commit, flush" .-> REN
+    FE -.- |"◀ flush: restart"| ROB
+    FE -.- |"◀ redirect_pc (BRU)"| UNITS
 ```
 
 Green: implemented and tested · yellow: partly implemented · grey, dashed:
 planned. Solid arrows carry data, dotted ones go backwards: from a later stage
-to an earlier one. Two lines have a ◀ in their label instead of an arrowhead,
+to an earlier one. Three lines have a ◀ in their label instead of an arrowhead,
 because Mermaid would otherwise draw the boxes in the wrong order: the result
-bus writes the PRF, and the ROB redirects the front end.
+bus writes the PRF, the ROB tells the front end **when** to restart, and the BRU
+tells it **where**. The flush also empties the issue queue and cancels the units.
 
 The handshakes are left out of the diagram to keep it readable:
 
@@ -106,11 +108,13 @@ The handshakes are left out of the diagram to keep it readable:
 | `issue_full` | Issue queue → dispatcher | No free entry: stall dispatch |
 | `execute_ready`, `execute_payload` | Issue queue → PRF, payload RAM, units | The instruction issuing this cycle |
 | `rob_head` | ROB → issue queue | Oldest instruction in flight, for picking the oldest ready one |
+| `rob_push`, `rob_entry` | Dispatcher → ROB | Store the new instruction at the tail: `pop0`, with its `rd`, `pd`, `old_pd`, `write` |
 | `rob_full` | ROB → dispatcher | No free entry: stall dispatch |
 | `rob_idx` (tail) | ROB → issue queue, payload RAM | The new instruction's ROB entry; also its payload RAM row |
 | `wb_valid`, `wb_pd` | Result bus → dispatcher, issue queue | Clear `pd`'s busy bit; wake up the entries waiting on it |
 | `commit`, `commit_entry` | ROB → dispatcher | The retiring instruction's `rd`, `pd`, `old_pd`, `write` (what dispatch sent as `rob_entry`): free `old_pd`; update the committed RAT and free list |
-| `redirect_valid`, `redirect_pc` | ROB → front end | Restart fetch after a mispredict, trap, `mret` or `fence.i`; flush the buffer |
+| `flush` | ROB → everyone | The head retires and everything younger is wrong: empty it all. To the front end it is `redirect_valid` |
+| `redirect_pc` | BRU → front end | Where fetch restarts on `flush` (phase 5 adds the trap addresses) |
 
 ## Pipeline
 
@@ -200,7 +204,7 @@ Rough estimates (±50%) in iCE40 logic cells, each a LUT4 plus a flip-flop:
 |---|---:|
 | Front end (measured: fetcher + circular [buffer](../../frontend/instruction-buffer.md#cost)) | ~1,050 |
 | Dispatcher (measured): decoder, `spec_bit`/`old_pd_valid`, free lists, busy table, flush | ~860, plus 6 block RAMs (both RATs) |
-| ROB (8 × 24 bits, metadata only) | 250 – 400 |
+| ROB (measured) | ~117, plus 2 block RAMs |
 | Issue queue (measured): 4 entries, wake-up and select | ~185 |
 | PRF (measured) | 3, plus 4 block RAMs |
 | Payload RAM (measured) | 1, plus 5 block RAMs (4 with `pc[1:0]` dropped) |
@@ -212,7 +216,7 @@ Rough estimates (±50%) in iCE40 logic cells, each a LUT4 plus a flip-flop:
 | LSU with a 4-entry queue | 400 – 700 |
 | Result bus, commit and flush control | 150 – 300 |
 | Memory Mapper and MMIO | 50 – 150 |
-| **Total** | **~3,950 – 5,350** (the UP5K has 5,280), plus 15 block RAMs |
+| **Total** | **~3,800 – 5,050** (the UP5K has 5,280), plus 17 block RAMs |
 
 The dispatcher first came in at 1,398 LUTs with the RAT in flip-flops; moving
 both RATs into block RAM ([why](dispatcher.md#lookup))
@@ -222,5 +226,5 @@ again, the free list could become a FIFO
 `make synth MODULE=<module>` on each module as you build it and compare with
 this table. The ROB, issue queue and rename tables are where flip-flops add up;
 the [payload RAM](payload-ram.md), the slim [ROB entry](reorder-buffer.md#entry)
-and the [redirect register](reorder-buffer.md#redirect-register) are there to
+and the [redirect register](execute.md#redirect-register) are there to
 keep them small.

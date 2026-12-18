@@ -1,6 +1,7 @@
 # one-width-prf: recovery
 
-**Status:** ⬜ planned · **Roadmap:** [phase 3](roadmap.md#phase-3-branches),
+**Status:** 🟡 the flush works in the dispatcher, issue queue and ROB; redirecting
+fetch needs the BRU · **Roadmap:** [phase 3](roadmap.md#phase-3-branches),
 traps in [phase 5](roadmap.md#phase-5-system-instructions-and-m-extension)
 
 Everything that throws away instructions happens **at commit**
@@ -11,9 +12,11 @@ them away and restarts from the committed state.
 
 ## The flush
 
-In the cycle the head acts, the ROB raises `flush` together with
-`redirect_valid` and `redirect_pc` to the front end
-([boundary](../../conventions.md#boundary-signals)). On that clock edge:
+In the cycle the head acts, the ROB raises `flush`. It goes to the whole back end,
+and to the front end as `redirect_valid`
+([boundary](../../conventions.md#boundary-signals)). `redirect_pc` comes from the
+[BRU](execute.md#redirect-register); traps, `mret` and `fence.i` add a small
+multiplexer in phase 5. On that clock edge:
 
 | Structure | Becomes |
 |---|---|
@@ -22,13 +25,13 @@ In the cycle the head acts, the ROB raises `flush` together with
 | Busy table | All clear: every register the committed RAT points to has been written |
 | Issue queue, load/store queue, ROB | Empty |
 | MDU, a load in progress | Cancelled |
-| Redirect register | Cleared |
+| Redirect register (BRU) | Cleared |
 | Payload RAM | Nothing to do: entries are only read for ROB indexes in use |
 | Front end | Restarts at `redirect_pc`; buffer emptied |
 
-The dispatcher's part (RAT, free list, busy table) is implemented and tested
-([dispatcher: on a flush](dispatcher.md#on-a-flush)); the rest comes with the
-ROB, the issue queue and the BRU.
+Implemented and tested: the [dispatcher](dispatcher.md#on-a-flush) (RAT, free
+list, busy table), the [issue queue](issue-queue.md#what-each-event-does) and the
+[ROB](reorder-buffer.md#what-each-event-does). The units come with their phases.
 
 Restoring the free list from the **committed free list** avoids recomputing
 "every register the committed RAT doesn't use", which would need 40 × 31
@@ -39,13 +42,13 @@ No committed store is lost, because stores write memory at commit.
 ## Branch mispredict
 
 1. The front end predicts and keeps fetching along the predicted path.
-2. The BRU computes the real next PC and reports `mispredict`; the ROB's
-   [redirect register](reorder-buffer.md#redirect-register) keeps the oldest
-   one's target.
+2. The BRU computes the real next PC. On a mispredict it raises `wb_flush`, which
+   sets the branch's `flush_bit` in the ROB, and keeps the target in its
+   [redirect register](execute.md#redirect-register) (the oldest one wins).
 3. Younger instructions may keep executing. They are on the wrong path, but
    they only write physical registers that will be freed.
 4. When the branch reaches the head, it commits (its link register, for
-   `jal`/`jalr`), then the flush happens and fetch restarts at the target.
+   `jal`/`jalr`) and the ROB raises `flush`: fetch restarts at the saved target.
 
 ## Traps
 

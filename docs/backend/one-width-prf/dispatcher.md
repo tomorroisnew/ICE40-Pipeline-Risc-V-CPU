@@ -21,7 +21,8 @@ a physical register (`p0`–`p39`, a slot in the [PRF](physical-register-file.md
 | | `pop0` | out | Instruction taken this cycle |
 | Issue queue | `issue_entry` | out | `unit`, `ps1`, `ready1`, `ps2`, `ready2`, `pd` (p0 = no destination), `rob_idx` |
 | | `issue_full` | in | No room, don't pop |
-| ROB | `rob_entry` | out | `rd`, `pd`, `old_pd`, `write`; pushed when `pop0` is 1 |
+| ROB | `rob_entry` | out | `rd`, `pd`, `old_pd`, `write` |
+| | `rob_push` | out | Store `rob_entry`: the same as `pop0` |
 | | `rob_idx` | in | ROB tail: the entry this instruction gets |
 | | `rob_full` | in | No room, don't pop |
 | Payload RAM | `wdata`, `we` | out | `entry0` unchanged, and `pop0` |

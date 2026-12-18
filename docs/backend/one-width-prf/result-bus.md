@@ -18,7 +18,9 @@ has one write port.
 | `wb_pd` | 6 | Register it writes; p0 = none |
 | `wb_value` | 32 | The value for `wb_pd` |
 | `wb_flush`, `wb_code` | 1 + 4 | A fault (`wb_code` = its `mcause`) or a mispredict ([codes](reorder-buffer.md#flush-codes)) |
-| `wb_redirect_pc` | 32 | BRU only, on a mispredict: the real next PC |
+
+A mispredict's target is not on the bus: the BRU
+[keeps it](execute.md#redirect-register) and sends it straight to the front end.
 
 An instruction without a destination needs no extra flag: the PRF ignores
 writes to p0, p0 is never busy, and nothing waits on it.
@@ -32,7 +34,7 @@ All in the same cycle, stored at the rising edge that ends it:
 | [PRF](physical-register-file.md) | `wb_pd`, `wb_value` | Stores the value |
 | [Issue queue](issue-queue.md) | `wb_pd` | Wakes up entries waiting on that register |
 | [Dispatcher](dispatcher.md) | `wb_pd` | Clears `busy[wb_pd]`, for instructions renamed later |
-| [ROB](reorder-buffer.md) | `wb_rob_idx`, `wb_flush`, `wb_code`, `wb_redirect_pc` | Marks the instruction done, and remembers a fault or mispredict |
+| [ROB](reorder-buffer.md) | `wb_valid` (its port is called `wb_done`), `wb_rob_idx`, `wb_flush`, later `wb_code` | Marks the instruction done, and whether it must flush at commit |
 
 **Why not wait for commit?** Write-back says a value is ready to use, in any
 order. Commit says an instruction is permanent, in program order. Waiting for
@@ -43,7 +45,8 @@ instruction.
 
 - **One result per issued instruction**, stores included (with p0: it only
   marks the store ready to commit). Instructions that need no unit never use
-  the bus; they are marked done at dispatch.
+  the bus; they will be marked done at dispatch
+  ([later](reorder-buffer.md#later)).
 - **After a flush, nothing older reaches the bus:** each unit cancels what it
   was doing.
 

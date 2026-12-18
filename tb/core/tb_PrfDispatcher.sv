@@ -46,6 +46,7 @@ module tb_PrfDispatcher;
     logic [2:0]  count = 0;
     prf_rob_entry_t commit_entry = '0;
     prf_rob_entry_t rob_entry;
+    logic        rob_push;
     logic        commit = 0;
     logic [2:0]  rob_idx = 0;                 // the ROB stand-in's tail
     instruction_entry_t wdata;
@@ -162,6 +163,7 @@ module tb_PrfDispatcher;
         checks++;
         if (wdata !== entry0) fail("wdata differs from entry0");
         expect_eq("we", we, exp_pop);
+        expect_eq("rob_push", rob_push, exp_pop);
 
         if (cnt >= 1) begin
             exp_r1 = !m_busy[m_rat[rs1]] || (wbv && wbpd == m_rat[rs1]);

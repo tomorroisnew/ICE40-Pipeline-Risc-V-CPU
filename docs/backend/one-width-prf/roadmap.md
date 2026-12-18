@@ -42,8 +42,8 @@ number of commits.
 
 - **BRU** ([execute](execute.md#bru), [what it computes](../../shared/functional-units.md#bru-branches-and-jumps))
 - **Recovery** ([page](recovery.md)): flush at commit, restoring the
-  committed RAT and free list; the redirect register
-  ([redirect register](reorder-buffer.md#redirect-register)).
+  committed RAT and free list; the BRU's
+  [redirect register](execute.md#redirect-register).
 
 **Milestone:** loops and nested loops, forward and backward branches, `jal`
 and `jalr` (calls and returns) match the reference trace, including branches

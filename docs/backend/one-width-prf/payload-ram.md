@@ -62,7 +62,7 @@ the blocks are free to spend here.
     `pc + 4`. When the ROB head is one of those, the ROB takes the read port
     for one cycle and the issue queue issues nothing in that cycle. Both are
     rare, so the cost is negligible. Mispredicts don't need it: their target is
-    in the [redirect register](reorder-buffer.md#redirect-register).
+    in the [redirect register](execute.md#redirect-register).
 
 Build it like the PRF: write on the rising edge, read on the falling edge. An
 instruction renamed in one cycle issues at the earliest in the next one, so a

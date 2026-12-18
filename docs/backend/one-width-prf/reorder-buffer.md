@@ -1,107 +1,106 @@
 # one-width-prf: reorder buffer
 
-**Status:** ⬜ planned · **Roadmap:** [phase 2](roadmap.md#phase-2-minimal-core),
-mispredicts in [phase 3](roadmap.md#phase-3-branches), stores in
-[phase 4](roadmap.md#phase-4-loads-and-stores), traps in
-[phase 5](roadmap.md#phase-5-system-instructions-and-m-extension)
-· **Module:** `PrfReorderBuffer`
+**Status:** ✅ implemented and tested for phase 2, flush included; stores and
+traps come in phases 4–5 ([later](#later)) ·
+**Roadmap:** [phase 2](roadmap.md#phase-2-minimal-core) ·
+**Module:** `PrfReorderBuffer` ([source](../../../src/core/backend/one-width-prf/PrfReorderBuffer.sv),
+[test](../../../tb/core/tb_PrfReorderBuffer.sv))
 
-A circular buffer of the instructions in flight, in program order
-(`ROB_SIZE = 8`). Every instruction gets an entry at rename and leaves it at
-commit, one per cycle. It holds **only metadata**: results go straight to the
-[PRF](physical-register-file.md), and the `pc` and instruction bits live in
-the [payload RAM](payload-ram.md) at the same index.
+Keeps the instructions in flight in program order, 8 at most. They finish in
+any order, but leave (commit) from the oldest, one per cycle. It holds **no
+values and no addresses**: results are in the [PRF](physical-register-file.md),
+the `pc` is in the [payload RAM](payload-ram.md), and a mispredict's target is in
+the [BRU](execute.md#redirect-register).
 
-## Entry
+## Interface
 
-| Field | Width | Set at | Meaning |
+| Group | Signal | Dir | Meaning |
 |---|---|---|---|
-| `done` | 1 | result bus, or rename for no-unit instructions | Finished |
-| `rd` | 5 | rename | Architectural destination; 0 = none (`x0` is never renamed) |
-| `pd`, `old_pd` | 6 + 6 | rename | New physical register, and the one `rd` pointed to before |
-| `flush`, `code` | 1 + 4 | rename or result bus | Commit must flush; `code` says why ([below](#flush-codes)) |
-| `is_store` | 1 | rename | Commit tells the LSU to write memory |
+| Dispatcher | `rob_push`, `rob_entry` | in | Store this instruction: `rd`, `pd`, `old_pd`, `write`. `rob_push` is the dispatcher's `pop0` |
+| | `rob_idx` | out | The tail: the entry a new instruction gets |
+| | `rob_full` | out | All 8 entries used, don't push |
+| [Result bus](result-bus.md) | `wb_done`, `wb_rob_idx` | in | This instruction finished. `wb_done` is the bus's `wb_valid` |
+| | `wb_flush` | in | It must flush when it commits. Any unit can raise it; tied to 0 until the BRU exists |
+| Commit | `commit`, `commit_entry` | out | The head retires this cycle, and its `rob_entry` |
+| | `flush` | out | The head retires and flushes: drop everything in flight, restart fetch |
+| Issue queue | `rob_head` | out | Oldest instruction in flight, to work out ages |
 
-24 bits per entry, 192 flip-flops for 8 entries, plus the
-[redirect register](#redirect-register).
+## Arrays
+
+<a id="entry"></a>
+
+| Array | Size | Stored in | Meaning |
+|---|---|---|---|
+| `rob` | 8 × 18 | block RAM | Each instruction's `rob_entry` |
+| `ready` | 8 | flip-flops | It finished |
+| `flush_bit` | 8 | flip-flops | It must flush when it commits |
+| `head`, `tail` | 3 each | flip-flops | Oldest entry, and next free one |
+| `count` | 4 | flip-flops | Entries in use. `head == tail` alone could mean empty or full |
+
+`rob` is a plain vector, not an array of structs: the struct version passes
+simulation, but Yosys builds a broken circuit from it.
+
+## What each event does
+
+| Event | Effect at the rising edge |
+|---|---|
+| **Push** (`rob_push`) | `rob[tail] ← rob_entry`, `ready[tail] ← 0`, `tail + 1` |
+| **Write-back** (`wb_done`) | `ready[wb_rob_idx] ← 1`; with `wb_flush`, its `flush_bit ← 1` too |
+| **Commit** (head is `ready`) | `head + 1` |
+| **Flush, reset** | Empty: pointers, `count`, `ready` and `flush_bit` all 0 |
+
+### How it works
+
+- **`commit`, `commit_entry` and `flush` are combinational.** They describe the
+  head during the cycle it retires, so the dispatcher updates its committed
+  copies on the same edge that moves the head.
+- **The flush waits for commit.** A mispredict only sets `flush_bit`. When that
+  instruction is the head, everything else in the ROB is younger, so emptying
+  all of it is right ([recovery](recovery.md)). The instruction itself commits
+  normally.
+- **The ROB says when, the BRU says where.** On `flush`, fetch restarts at the
+  address the BRU [saved](execute.md#redirect-register). This keeps anything
+  specific to one unit out of the ROB.
+
+### Indexes and age
+
+`rob_idx` names an instruction everywhere in the back end, and is its payload
+RAM row. Indexes wrap, so a smaller one isn't always older. Compare distances
+from the head instead: `age = rob_idx - rob_head` in 3 bits, smaller = older.
+
+## Cost
+
+117 LUTs, 45 flip-flops and 2 block RAMs.
+
+## Tests
+
+`make test MODULE=PrfReorderBuffer WAVES=0`: directed cases for every event
+above, then 50,000 random cycles against a model. The synthesized gates pass
+the same test.
+
+## Later
+
+- **Instructions with no unit** (`unit = NONE`): nothing reports them finished,
+  so they would block the head forever. They need an "already done" bit in
+  `rob_entry` that sets `ready` at push.
+- **Stores (phase 4):** an `is_store` bit in `rob_entry`; committing one raises
+  `store_commit`, and the LSU writes memory.
+- **Traps and system instructions (phase 5):** a 4-bit `code` beside each
+  `flush_bit`, set by `wb_code` or at push.
 
 ### Flush codes
 
-One flush bit plus a 4-bit code covers everything commit must stop for:
+| `code` | Meaning | Set by | At the head |
+|---|---|---|---|
+| 0–11 | An exception; `code` is its `mcause` ([codes](../../control-flow.md#exception-codes)) | Decoder, BRU, LSU, CSR unit | Don't commit it. Flush, go to `mtvec` ([traps](recovery.md#traps)) |
+| 13 | `fence.i` | Decoder | Commit, flush, go to `pc + 4` |
+| 14 | `mret` | Decoder | Commit, flush, go to `mepc` |
+| 15 | Mispredict | BRU | Commit, flush, go to the BRU's address |
 
-| `code` | Meaning | Set by |
-|---|---|---|
-| 0–11 | An exception; `code` is its `mcause` ([codes](../../control-flow.md#exception-codes)) | Decoder (illegal, `ecall`, `ebreak`), BRU, LSU, CSR unit |
-| 13 | `fence.i` | Decoder |
-| 14 | `mret` | Decoder |
-| 15 | Branch mispredict | BRU |
+Codes 12–15 are page faults in the spec, which this core never raises, so they
+are free to reuse. A small multiplexer outside the ROB picks the address from
+the code.
 
-In the spec, codes 12–15 are page faults. This core has no virtual memory and
-never raises them, so they are free here; they never reach `mcause`.
-
-## Indexes and age
-
-- An instruction's **ROB index** is its position: `rob_idx`, `ROB_W` bits.
-  Every result-bus packet carries it, so the ROB knows which entry finished.
-  The payload RAM uses the same index.
-- Pointers: `head` (oldest) and `tail` (next free); track fullness with a count
-  or an extra wrap bit on each pointer.
-- Indexes wrap, so a smaller index isn't always older. Compare ages by
-  distance from the head: `age = rob_idx - head` in `ROB_W` bits (it wraps by
-  itself because `ROB_SIZE` is a power of 2). Smaller age = older.
-
-## Commit
-
-One instruction per cycle, when the head entry is valid and `done`:
-
-| Head entry | Action |
-|---|---|
-| `flush`, code 15 (mispredict) | Commit it (its `rd`, for `jal`/`jalr`), then flush and redirect to the [redirect register's](#redirect-register) target |
-| `flush`, code 14 (`mret`) | Commit, flush, redirect to `mepc` |
-| `flush`, code 13 (`fence.i`) | Read `pc` from the payload RAM (one cycle), commit, flush, redirect to `pc + 4` |
-| `flush`, code 0–11 (exception) | Read `pc` from the payload RAM (one cycle), then trap: don't commit it, flush ([traps](recovery.md#traps)) |
-| `is_store` | Commit, and tell the LSU to write it (`store_commit`) |
-| otherwise | Commit |
-
-"Commit" for an instruction with `rd ≠ 0` means updating the committed RAT
-and freeing `old_pd` ([dispatcher, at commit](dispatcher.md#at-commit)). Every commit
-also counts toward `minstret`.
-
-Reading `pc` takes the payload RAM's only read port, so the issue queue holds
-issue for that cycle (`hold_issue`, [ports](payload-ram.md#ports)). Exceptions
-and `fence.i` are rare, so the extra cycle costs nothing measurable.
-
-## Redirect register
-
-Rather than a 32-bit target in every entry, the ROB keeps one register:
-`{valid, rob_idx, target}` for the **oldest** mispredicted branch seen so far.
-
-- A BRU packet with a mispredict sets the entry's flush code to 15, and
-  replaces the register if it is empty or the new branch is **older**.
-- When the head entry is a mispredict, it must be the oldest mispredicted
-  branch, so the register holds its target.
-- Cleared on every flush.
-
-It saves 7 × 32 flip-flops, and loses nothing: only the oldest mispredict can
-ever be acted on, because acting on it flushes all the others.
-
-## Interface (proposed)
-
-| Group | Signals | Dir |
-|---|---|---|
-| Dispatcher | allocate: `rob_entry` (`rd`, `pd`, `old_pd`, `write`) when `pop0`; later `is_store`; out: `rob_idx` (the tail), `rob_full` | in / out |
-| [Result bus](result-bus.md) | `wb_valid`, `wb_rob_idx`, `wb_flush`, `wb_code`, `wb_redirect_pc` | in |
-| Payload RAM | `pc_read` (use the read port for the head), `pc` | out / in |
-| Issue queue | `hold_issue` | out |
-| Dispatcher | commit: `commit`, `commit_entry` (the head's `rob_entry`) | out |
-| LSU | `store_commit` | out |
-| CSR unit | `trap_valid`, `trap_pc`, `trap_cause`; reads `mtvec`, `mepc` | out / in |
-| Everyone | `rob_head`; `flush`, `redirect_valid`, `redirect_pc` | out |
-
-## Tests to have
-
-- Allocate until full, commit until empty, pointers wrap.
-- Results arriving out of order still commit in order.
-- Two mispredicted branches finishing youngest first: the redirect register
-  ends up holding the older one's target.
-- Each row of the commit table, including the extra cycle for the `pc` read.
+Exceptions and `fence.i` need the head's `pc`. Reading it takes the payload
+RAM's only read port for one cycle, so the ROB raises `hold_issue` to the issue
+queue ([ports](payload-ram.md#ports)).

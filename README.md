@@ -31,7 +31,7 @@ Every module also has its own self-checking testbench.
 - [ ] [Decoder](docs/shared/decoder.md): unit, registers and `write_register` work; MDU, CSR writes, immediates and exceptions to do
 - [x] [Dispatcher](docs/backend/one-width-prf/dispatcher.md) (`PrfDispatcher`, rename): RAT in block RAM with `spec_bit`, free list, busy table, committed copies, one-cycle flush
 - [x] [Physical register file](docs/backend/one-width-prf/physical-register-file.md): 2 read ports, 4 block RAMs
-- [ ] [Reorder buffer](docs/backend/one-width-prf/reorder-buffer.md)
+- [x] [Reorder buffer](docs/backend/one-width-prf/reorder-buffer.md) (`PrfReorderBuffer`): 8 entries in block RAM, commit in order, flush at commit
 - [x] [Issue queue](docs/backend/one-width-prf/issue-queue.md) (`PrfIssueQueue`): 4 entries, wake-up, oldest first
 - [x] [Payload RAM](docs/backend/one-width-prf/payload-ram.md): 8 rows, 5 block RAMs (4 once `pc[1:0]` is dropped)
 - [ ] [Immediate generator](docs/backend/one-width-prf/execute.md#immediate-generator), used inside the units
@@ -133,8 +133,8 @@ simulation, and opens the waveform in GTKWave.
 
 `MODULE` defaults to `RegisterFile`. Modules with a testbench:
 `BranchPredictor`, `InstructionFetcher`, `InstructionBuffer`, `RegisterFile`,
-`PrfRegFile`, `PrfDispatcher`, `PrfPayloadRam`, `PrfIssueQueue`, `Decoder`. Testbenches for several modules
-together: `FrontEnd` (fetcher + buffer, with redirects) and `PrfPipeline`
+`PrfRegFile`, `PrfDispatcher`, `PrfPayloadRam`, `PrfIssueQueue`,
+`PrfReorderBuffer`, `Decoder`. Testbenches for several modules together: `FrontEnd` (fetcher + buffer, with redirects) and `PrfPipeline`
 (front end + dispatcher, running a program).
 
 ## Project layout

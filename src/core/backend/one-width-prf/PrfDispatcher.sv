@@ -20,6 +20,7 @@ module PrfDispatcher (
 
     // To the ROB: pushed when pop0 is 1
     output cpu_pkg::prf_rob_entry_t rob_entry,
+    output logic rob_push,
 
     // From commit: the ROB entry of the instruction retiring this cycle
     input cpu_pkg::prf_rob_entry_t commit_entry,
@@ -145,6 +146,8 @@ module PrfDispatcher (
         rob_entry.pd     = pd;
         rob_entry.old_pd = old_pd;     // read before this edge's write
         rob_entry.write  = write_register;
+
+        rob_push = pop0;
     end
 
     always_comb begin

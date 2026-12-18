@@ -85,12 +85,43 @@ build only the formats it uses: 51 LUTs for all three.
 | Unit | Latency | Notes |
 |---|---|---|
 | ALU | 1 | |
-| <a id="bru"></a>BRU | 1 | Rebuilds the predicted next PC from `pred_taken` ([predicted direction](payload-ram.md#predicted-direction)); reports `mispredict` and the real next PC; writes the link register for `jal`/`jalr` |
+| <a id="bru"></a>BRU | 1 | Rebuilds the predicted next PC from `pred_taken` ([predicted direction](payload-ram.md#predicted-direction)); reports a mispredict with `wb_flush` and [keeps the real next PC](#redirect-register); writes the link register for `jal`/`jalr` |
 | <a id="csr-unit"></a>CSR unit | 1 | Holds the CSRs. Issued only as the oldest instruction ([issue queue](issue-queue.md#how-it-works)), so its write can't be on a wrong path. Also takes the trap port from the ROB (`mepc`, `mcause`) and supplies `mtvec`, `mepc`. |
 | <a id="mdu"></a>MDU | mul ~3, div ~33 | One operation at a time: `unit_ready = 0` while busy. Cancels on flush. |
 | LSU | address 1; load 1–2 more | See [load-store unit](load-store-unit.md) |
 
+## Redirect register
+
+The [ROB](reorder-buffer.md) decides **when** to flush: once the mispredicted
+branch is the oldest instruction. The BRU remembers **where** to go until then,
+in one register: `saved`, `saved_rob` (which branch) and `redirect_pc`.
+
+```systemverilog
+// age = rob_idx - rob_head, smaller is older
+if (rst || flush) saved <= 1'b0;
+else if (mispredict && (!saved || age_new < age_saved)) begin
+    saved       <= 1'b1;
+    saved_rob   <= rob_idx;
+    redirect_pc <= target;
+end
+```
+
+- **One register is enough, because the oldest mispredict wins.** A younger one
+  is on the wrong path of the older one, so it will be flushed and its address
+  never needed.
+- **It must compare ages:** branches execute out of order, so the older one can
+  arrive second.
+- **On `flush`, the saved address is the right one.** The ROB flushes at the
+  first mispredict in program order, which is the one kept here. Fetch restarts
+  at `redirect_pc`, and `saved` clears.
+- **Why not in the ROB:** only the BRU produces this address. Here it needs no
+  32 bits on the result bus, and the ROB stays independent of the units. One
+  register instead of a target per ROB entry also saves 7 × 32 flip-flops.
+
 ## Tests to have
+
+- Two mispredicts, in both orders of arrival and with ROB indexes that wrap: the
+  older one's address is kept. After a flush, the next mispredict is saved.
 
 - Immediate generator: every format, including negative immediates.
 - Back-to-back independent ALU instructions issue every cycle.
