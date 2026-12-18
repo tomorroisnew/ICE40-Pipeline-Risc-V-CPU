@@ -6,7 +6,7 @@
 
 Holds every value in the core, committed or not: 40 registers × 32 bits, with
 **2 read ports** (the issuing instruction's two sources) and **1 write port**
-(the [result bus](execute.md#result-bus)).
+(the [result bus](result-bus.md)).
 
 It knows nothing about renaming: it is read and written by physical register
 number (`p0`–`p39`) only. Which numbers those are is decided by the

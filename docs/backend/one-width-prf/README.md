@@ -43,7 +43,7 @@ write a register.
 | Physical register file, 40 registers | Values in block RAM, not flip-flops | [above](#the-idea), [PRF](physical-register-file.md) |
 | One instruction issued per cycle, across all units | The PRF needs only 2 read ports (4 block RAMs) | [PRF](physical-register-file.md#why-2-read-ports) |
 | One shared issue queue | Fewer entries and comparators than one station per unit | [issue queue](issue-queue.md#why-one-queue) |
-| Units: ALU, MDU, BRU, CSR unit, LSU, sharing one result bus | One PRF write port | [execute](execute.md#result-bus) |
+| Units: ALU, MDU, BRU, CSR unit, LSU, sharing one result bus | One PRF write port | [result bus](result-bus.md) |
 | Recovery at commit, from a committed RAT | No per-branch snapshots, no partial flushes | [recovery](recovery.md#why-at-commit) |
 | Payload RAM for the instruction, `pc`, `pred_taken` | About 380 flip-flops moved into 4 block RAMs | [payload RAM](payload-ram.md#why-a-payload-ram) |
 | Raw instruction bits instead of a decoded `imm` and `op`; one immediate generator | Units read `funct3`/`funct7` from the bits; one small generator instead of a 32-bit `imm` per entry | [execute](execute.md#immediate-generator) |
@@ -63,11 +63,11 @@ flowchart LR
     FE([Front end<br/>fetcher, predictor,<br/>Instruction Buffer]):::done
 
     subgraph DISP ["PrfDispatcher"]
-        DEC[Decoder]:::partial --> REN[RAT, free list,<br/>busy table<br/>+ committed copies]:::partial
+        DEC[Decoder]:::partial --> REN[RAT, free list,<br/>busy table<br/>+ committed copies]:::done
     end
 
-    IQ[Issue queue<br/>4 entries]:::planned
-    PL[(Payload RAM<br/>instr, pc, pred_taken)]:::planned
+    IQ[Issue queue<br/>4 entries]:::done
+    PL[(Payload RAM<br/>instr, pc, pred_taken)]:::done
     PRF[(PRF<br/>40 × 32)]:::done
     IMM[Immediate<br/>generator]:::planned
     UNITS[ALU · MDU · BRU<br/>CSR unit · LSU]:::planned
@@ -104,10 +104,13 @@ The handshakes are left out of the diagram to keep it readable:
 | Signal | From → to | What it does |
 |---|---|---|
 | `count`, `pop0` | Instruction Buffer ↔ dispatcher | How many instructions are waiting; the dispatcher takes `entry0` |
+| `issue_valid` | Dispatcher → issue queue | Store `issue_entry`: `pop0`, unless the instruction needs no unit |
 | `issue_full` | Issue queue → dispatcher | No free entry: stall dispatch |
+| `execute_ready`, `execute_payload` | Issue queue → PRF, payload RAM, units | The instruction issuing this cycle |
+| `rob_head` | ROB → issue queue | Oldest instruction in flight, for picking the oldest ready one |
 | `rob_full` | ROB → dispatcher | No free entry: stall dispatch |
 | `rob_idx` (tail) | ROB → issue queue, payload RAM | The new instruction's ROB entry; also its payload RAM row |
-| `wb_valid`, `wb_pd` | Result bus → dispatcher | Clear `pd`'s busy bit |
+| `wb_valid`, `wb_pd` | Result bus → dispatcher, issue queue | Clear `pd`'s busy bit; wake up the entries waiting on it |
 | `commit`, `commit_entry` | ROB → dispatcher | The retiring instruction's `rd`, `pd`, `old_pd`, `write` (what dispatch sent as `rob_entry`): free `old_pd`; update the committed RAT and free list |
 | `redirect_valid`, `redirect_pc` | ROB → front end | Restart fetch after a mispredict, trap, `mret` or `fence.i`; flush the buffer |
 
@@ -118,7 +121,7 @@ The handshakes are left out of the diagram to keep it readable:
 | **Rename / dispatch** | Decode `entry0`. Write its instruction bits and `pc` into the payload RAM. Look up the sources' physical registers in the RAT, and whether they're ready in the busy table. If it writes `rd`, take a free physical register and point `rd` at it. Allocate a ROB entry and an issue-queue entry (plus a load/store-queue entry for memory operations). Pop. | [dispatcher](dispatcher.md) |
 | **Issue** | The oldest issue-queue entry whose sources are ready, and whose unit can take it, is selected. Its sources are read from the PRF, and its instruction bits and `pc` from the payload RAM. | [issue queue](issue-queue.md), [payload RAM](payload-ram.md) |
 | **Execute** | The immediate generator builds `imm`, and the unit computes. ALU, BRU and CSR take 1 cycle; the MDU and loads take longer. | [execute](execute.md) |
-| **Write-back** | One result per cycle on the result bus: the value is written to the PRF, the destination is marked ready, waiting entries wake up, and the ROB entry is marked done. | [execute](execute.md#result-bus) |
+| **Write-back** | One result per cycle on the result bus: the value is written to the PRF, the destination is marked ready, waiting entries wake up, and the ROB entry is marked done. | [result bus](result-bus.md) |
 | **Commit** | The oldest finished instruction retires: the committed RAT is updated and the register `rd` used to point to is freed. Stores write memory, and traps and mispredicts flush. | [reorder buffer](reorder-buffer.md), [recovery](recovery.md) |
 
 ### One instruction, cycle by cycle
@@ -182,7 +185,8 @@ Two kinds of identifiers travel through this back end:
 | [reorder-buffer.md](reorder-buffer.md) | In-flight instructions in order; commit |
 | [issue-queue.md](issue-queue.md) | Waiting for operands; wake-up and select |
 | [payload-ram.md](payload-ram.md) | Instruction bits, `pc` and prediction in block RAM |
-| [execute.md](execute.md) | Immediate generator, units, result bus and its arbitration |
+| [execute.md](execute.md) | Immediate generator and units |
+| [result-bus.md](result-bus.md) | Write-back: what it carries, who listens, how units share it |
 | [load-store-unit.md](load-store-unit.md) | Address generation and the load/store queue |
 | [recovery.md](recovery.md) | Flush, mispredicts and traps |
 
@@ -199,7 +203,7 @@ Rough estimates (±50%) in iCE40 logic cells, each a LUT4 plus a flip-flop:
 | Front end (measured: fetcher + circular [buffer](../../frontend/instruction-buffer.md#cost)) | ~1,050 |
 | Dispatcher (measured): decoder, `spec_bit`/`old_pd_valid`, free lists, busy table, flush | ~860, plus 6 block RAMs (both RATs) |
 | ROB (8 × 24 bits, metadata only) | 250 – 400 |
-| Issue queue (4 × 26 bits) with wake-up and select | 250 – 450 |
+| Issue queue (measured): 4 entries, wake-up and select | ~185 |
 | PRF (measured) | 3, plus 4 block RAMs |
 | Payload RAM (measured) | 1, plus 5 block RAMs (4 with `pc[1:0]` dropped) |
 | Immediate generator | 50 – 100 |
@@ -210,7 +214,7 @@ Rough estimates (±50%) in iCE40 logic cells, each a LUT4 plus a flip-flop:
 | LSU with a 4-entry queue | 400 – 700 |
 | Result bus, commit and flush control | 150 – 300 |
 | Memory Mapper and MMIO | 50 – 150 |
-| **Total** | **~4,050 – 5,750** (the UP5K has 5,280), plus 15 block RAMs |
+| **Total** | **~3,950 – 5,350** (the UP5K has 5,280), plus 15 block RAMs |
 
 The dispatcher first came in at 1,398 LUTs with the RAT in flip-flops; moving
 both RATs into block RAM ([why](dispatcher.md#lookup))

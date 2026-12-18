@@ -42,6 +42,8 @@ make synth MODULE=X          # Yosys synth_ice40, prints cell counts
   Makefile). `tb_InstructionFetcher` only prints a trace. `tb_FrontEnd` and
   `tb_PrfPipeline` test several modules together and have no module of their
   own: `make test MODULE=FrontEnd` works, `make synth MODULE=FrontEnd` doesn't.
+- `tb_PrfIssueQueueBasic` is a small first test of `PrfIssueQueue`; it has no
+  module of its own either.
 - After synthesis, check the cell counts: block RAMs (`SB_RAM40_4K*`), LUTs,
   flip-flops. A memory that should be block RAM but shows up as thousands of
   flip-flops (warning `Replacing memory ... with list of registers`) has a
@@ -90,7 +92,8 @@ Icarus and Verilator accept more than Yosys; write for Yosys.
 - **No named assignment patterns:** `'{field: value}` fails in Yosys (Icarus
   accepts it). Assign struct fields one by one.
 - **No unpacked arrays of structs:** Yosys shrinks each element to 1 bit,
-  silently. Store plain vectors (`logic [$bits(sig)-1:0] mem [N]`).
+  silently. Store plain vectors (`logic [$bits(sig)-1:0] mem [N]`), or one
+  array per field when single fields are read or written (`PrfIssueQueue`).
 - **Packages compile first:** add new packages to `PKG_FILES` in the Makefile.
 - **Block RAM:** one write and one clocked read per array, no reset; use an
   `initial` block for power-on values. A read and a write on the same clock

@@ -1,79 +1,91 @@
 # one-width-prf: issue queue
 
-**Status:** ⬜ planned · **Roadmap:** [phase 2](roadmap.md#phase-2-minimal-core)
-· **Module:** `PrfIssueQueue`
+**Status:** ✅ implemented and tested for phase 2; units that can be busy come
+in phases 4–5 ([later](#later)) ·
+**Roadmap:** [phase 2](roadmap.md#phase-2-minimal-core) ·
+**Module:** `PrfIssueQueue` ([source](../../../src/core/backend/one-width-prf/PrfIssueQueue.sv),
+[test](../../../tb/core/tb_PrfIssueQueue.sv))
 
-One queue for every unit ([why](#why-one-queue)),
-`IQ_SIZE = 4` entries. Instructions wait here until their sources are ready,
-and one per cycle is chosen to issue
-([why one](physical-register-file.md#why-2-read-ports)).
-Entries hold **only small numbers**: physical registers, the ROB index and a
-few decode bits. Values are read from the [PRF](physical-register-file.md) at
-issue, and the instruction bits, `pc` and prediction from the
-[payload RAM](payload-ram.md).
+Four slots where instructions wait until both sources are ready. Each cycle the
+oldest ready one leaves for its unit
+([why one per cycle](physical-register-file.md#why-2-read-ports)).
 
-## Entry
+## Interface
 
-| Field | Width | Meaning |
+| Group | Signal | Dir | Meaning |
+|---|---|---|---|
+| Dispatcher | `issue_entry` | in | The new instruction: `unit`, `ps1`, `ready1`, `ps2`, `ready2`, `pd`, `rob_idx` |
+| | `issue_valid` | in | Store it. Wired to `pop0`, except for instructions that need no unit (`unit = NONE`): nothing would ever take them out |
+| | `issue_full` | out | All four slots used |
+| [Result bus](result-bus.md) | `wb_valid`, `wb_pd` | in | Register being written this cycle |
+| ROB | `rob_head` | in | Oldest instruction in flight, to work out ages |
+| | `flush` | in | Drop everything |
+| Execute | `execute_ready` | out | An instruction issues this cycle |
+| | `execute_payload` | out | That instruction, in the same struct: `ps1`/`ps2` go to the [PRF](physical-register-file.md), `rob_idx` to the [payload RAM](payload-ram.md), the rest to the unit |
+
+## Arrays
+
+All flip-flops, 108 in total: every slot is looked at every cycle, which block
+RAM can't do.
+
+| Array | Size | Meaning |
 |---|---|---|
-| `valid` | 1 | In use |
-| `rob_idx` | 3 | The instruction; gives its age, and indexes the payload RAM |
-| `unit` | 3 | Which unit runs it, from the [Decoder](../../shared/decoder.md) |
-| `fmt` | 3 | Immediate format, for the [immediate generator](execute.md#immediate-generator) |
-| `ps1`, `ready1` | 6 + 1 | First source and whether its value is written |
-| `ps2`, `ready2` | 6 + 1 | Second source |
-| `pd`, `pd_valid` | 6 + 1 | Destination, if any |
-| `lsq_idx` | 2 | Loads and stores: their load/store-queue entry |
+| `free` | 4 | Slot is empty |
+| `kwewe_ready1`, `kwewe_ready2` | 4 each | The source's value is in the PRF |
+| `kwewe_ps1`, `kwewe_ps2` | 4 × 6 each | Source registers |
+| `kwewe_pd` | 4 × 6 | Destination (p0 = none) |
+| `kwewe_rob` | 4 × 3 | ROB index: the instruction's age |
+| `kwewe_unit` | 4 × 3 | Unit that runs it |
 
-33 bits per entry, 132 flip-flops for 4 entries. There is no `imm`, `op` or
-`pc`: units read their operation from the instruction bits in the payload RAM,
-and the immediate is built from the same bits at issue.
+One array per field, not an array of structs: Yosys accepts the struct version
+but builds a broken circuit from it (8 flip-flops instead of 108), with only
+warnings.
+
+## What each event does
+
+| Event | Effect at the rising edge |
+|---|---|
+| **Insert** (`issue_valid`) | Stored in any free slot, `free[slot] ← 0` |
+| **Wake-up** (`wb_valid`) | Sources equal to `wb_pd` become ready, in used slots only |
+| **Issue** (`execute_ready`) | `free[to_execute] ← 1` |
+| **Flush, reset** | All slots free |
+
+### How it works
+
+- **Any slot, not a circular buffer:** instructions leave out of order, so
+  holes appear in the middle.
+- **Oldest first:** among the ready slots, the smallest `rob_idx - rob_head`
+  wins. The subtraction handles the wrap: with the head at 6, index 7 (age 1) is
+  older than index 0 (age 2).
+- **The outputs are combinational**, because the PRF and payload RAM read on the
+  falling edge of the same cycle. A woken instruction issues the cycle after
+  the write-back.
+- **`execute_payload` reuses the dispatcher's struct.** Its ready bits are
+  always 1 and nobody reads them, so they cost no logic.
+- **Wake-up skips free slots.** They still hold an old `ps1`, which could
+  otherwise mark an instruction being stored there as ready.
 
 ## Why one queue
 
-A single queue needs fewer entries and wake-up comparators in total than one
-reservation station per unit, and it goes naturally with issuing one
-instruction per cycle.
+One queue for every unit needs fewer slots and comparators than one station per
+unit, and fits issuing one instruction per cycle.
 
-## How it works
+## Tests
 
-- **Insert:** into any free entry, from the [dispatcher](dispatcher.md).
-- **Wake-up:** each cycle, every not-ready source compares its register with
-  the result bus's `pd`. On a match it becomes ready. With one result bus port
-  that is 2 comparators per entry, 8 in total.
-- **Select:** among entries with both sources ready **and** whose unit can
-  accept an operation this cycle, issue the **oldest** (smallest
-  [age](reorder-buffer.md#indexes-and-age)). The entry is freed, and its
-  `ps1`, `ps2` and `rob_idx` go to the PRF and the payload RAM.
-- **Extra rules:**
-  - a CSR instruction is ready only when `rob_idx == rob_head`: it runs only
-    when every older instruction has committed
-    ([CSR unit](execute.md#csr-unit));
-  - nothing that needs the result bus next cycle is issued while a slower unit
-    has reserved it ([result bus](execute.md#result-bus));
-  - nothing issues in a cycle where the ROB uses the payload RAM's read port
-    ([ports](payload-ram.md#ports)).
-- **Flush:** every entry invalidated.
+`make test MODULE=PrfIssueQueue WAVES=0`: directed cases for every event above,
+then 50,000 random cycles in which the testbench plays the dispatcher, the units
+and the ROB. The synthesized gates pass the same test.
+`MODULE=PrfIssueQueueBasic` is a small test of storing and issuing only.
 
-## Interface (proposed)
+## Later
 
-| Signal | Dir | Meaning |
-|---|---|---|
-| `insert_valid`, insert fields | in | From rename |
-| `iq_full` | out | |
-| `rb_valid`, `rb_pd`, `rb_pd_valid` | in | Result bus, for wake-up |
-| `rob_head` | in | For age and the CSR rule |
-| `unit_ready[...]` | in | Which units can accept now |
-| `bus_reserved` | in | A slow unit owns the result bus next cycle |
-| `hold_issue` | in | The ROB is using the payload RAM's read port |
-| `issue_valid`, `issue_rob_idx`, `issue_unit`, `issue_fmt`, `issue_ps1`, `issue_ps2`, `issue_pd`, `issue_lsq_idx` | out | To the PRF, payload RAM, immediate generator and unit |
-| `flush` | in | |
-
-## Tests to have
-
-- Insert with both sources ready → issues next cycle.
-- Waiting on a register → issues only after it is written.
-- Several ready entries → the oldest goes first, also after ROB indexes wrap.
-- A unit that isn't ready → its entries wait, others still issue.
-- A CSR instruction waits until it is the oldest.
-- `hold_issue` → nothing issues that cycle, nothing is lost.
+- **Unit busy:** skip instructions whose unit can't take one now (MDU, LSU).
+- **`bus_reserved`:** don't issue to a 1-cycle unit when a slower one has booked
+  the [result bus](result-bus.md#sharing-the-bus).
+- **CSR instructions** issue only when they are the oldest in the ROB
+  ([CSR unit](execute.md#csr-unit)).
+- **`hold_issue`:** issue nothing while the ROB uses the payload RAM's read port
+  ([ports](payload-ram.md#ports)).
+- **More fields:** `fmt` for the
+  [immediate generator](execute.md#immediate-generator), and the load/store
+  queue index.

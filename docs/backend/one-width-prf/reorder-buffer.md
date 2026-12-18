@@ -90,7 +90,7 @@ ever be acted on, because acting on it flushes all the others.
 | Group | Signals | Dir |
 |---|---|---|
 | Dispatcher | allocate: `rob_entry` (`rd`, `pd`, `old_pd`, `write`) when `pop0`; later `is_store`; out: `rob_idx` (the tail), `rob_full` | in / out |
-| Result bus | `valid`, `rob_idx`, `flush`, `code`, `redirect_pc` | in |
+| [Result bus](result-bus.md) | `wb_valid`, `wb_rob_idx`, `wb_flush`, `wb_code`, `wb_redirect_pc` | in |
 | Payload RAM | `pc_read` (use the read port for the head), `pc` | out / in |
 | Issue queue | `hold_issue` | out |
 | Dispatcher | commit: `commit`, `commit_entry` (the head's `rob_entry`) | out |

@@ -39,7 +39,7 @@ undo anything except a write to memory.
   is always the one committing.
 - **Loads:** a load runs only when it is at the **head of the queue** (every
   older store has written memory). It reserves the result bus for the cycle its
-  data comes back ([result bus](execute.md#result-bus)), then broadcasts the
+  data comes back ([result bus](result-bus.md)), then broadcasts the
   extended value to `pd`.
 - **MMIO loads** can have side effects, so they also wait until the load is
   the oldest instruction (`rob_idx == rob_head`).

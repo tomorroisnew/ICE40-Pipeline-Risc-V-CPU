@@ -24,7 +24,7 @@ commit, for ALU instructions only.
 - **Payload RAM** ([page](payload-ram.md)).
 - **Immediate generator** ([page](execute.md#immediate-generator)).
 - **ALU** ([execute](execute.md), [what it computes](../../shared/functional-units.md#alu)).
-- **Result bus** ([page](execute.md#result-bus)): one port, no arbitration
+- **Result bus** ([page](result-bus.md)): one port, no arbitration
   needed yet.
 - **`PrfBackEnd` and `CorePrf`**: the back end holding all of the above, and
   the top level joining it to `FrontEnd`, with the two memory ports as its
@@ -54,7 +54,7 @@ that mispredict while the ROB is full and no physical register is free.
   load/store queue; loads at the queue head only, stores written at commit.
 - **Memory Mapper** ([page](../../shared/memory-system.md#memory-mapper)).
 - Result-bus **arbitration**, now that loads finish late
-  ([result bus](execute.md#result-bus)).
+  ([result bus](result-bus.md)).
 
 **Milestone:** `rv32ui` from riscv-tests passes with a minimal test
 environment ([riscv-tests](../../verification.md#riscv-tests)); `fence_i`

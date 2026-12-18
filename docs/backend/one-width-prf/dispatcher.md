@@ -25,7 +25,7 @@ a physical register (`p0`–`p39`, a slot in the [PRF](physical-register-file.md
 | | `rob_idx` | in | ROB tail: the entry this instruction gets |
 | | `rob_full` | in | No room, don't pop |
 | Payload RAM | `wdata`, `we` | out | `entry0` unchanged, and `pop0` |
-| Write-back | `wb_valid`, `wb_pd` | in | Physical register being written this cycle |
+| [Result bus](result-bus.md) | `wb_valid`, `wb_pd` | in | Physical register being written this cycle |
 | Commit | `commit`, `commit_entry` | in | The `rob_entry` of the instruction retiring this cycle |
 | Flush | `flush` | in | From the ROB: drop everything not committed |
 

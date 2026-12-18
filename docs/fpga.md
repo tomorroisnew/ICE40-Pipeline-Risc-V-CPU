@@ -29,6 +29,7 @@ Yosys `synth_ice40` and nextpnr, with today's code:
 | `PrfRegFile` (one-width-prf) | 3 | 4 | 2 copies × 2 blocks; `p0` holds 0 instead of being forced, which was 71 LUTs ([cost](backend/one-width-prf/physical-register-file.md#cost)). Not in `top` yet. |
 | `PrfPayloadRam` (one-width-prf) | 1 | 5 | 8 rows × 65 bits, read on the falling edge (`SB_RAM40_4KNR`). 4 blocks once `address[1:0]` is dropped ([entry](backend/one-width-prf/payload-ram.md#entry)). Not in `top` yet. |
 | `PrfDispatcher` (one-width-prf rename/dispatch) | 858 | 6 | Speculative and committed RAT in block RAM, 3 copies each, read on the falling edge (`SB_RAM40_4KNR`); 184 flip-flops: `spec_bit` and `old_pd_valid` (32 each), free list, committed free list and busy table (40 each). With the real decoder. The flip-flop RAT version was 1,398 LUTs and 504 flip-flops: its three combinational reads were about 180 LUTs each, and the flush copy a choice in front of 232 bits ([why](backend/one-width-prf/dispatcher.md#lookup)). Not in `top` yet. |
+| `PrfIssueQueue` (one-width-prf) | 184 | 0 | 108 flip-flops: 4 entries × 26 bits, plus a free bit each. One array per field; an array of structs synthesizes to a broken 21 LUTs ([arrays](backend/one-width-prf/issue-queue.md#arrays)). Not in `top` yet. |
 | `top` (front end + register file) | 1,311 logic cells (25%) | 8 (26%) | f<sub>max</sub> ≈ 23–25 MHz |
 
 `top` (`src/core/top.sv`) is a utilization harness: it feeds the modules from a
@@ -40,7 +41,7 @@ comparison into the fetcher's registers.
 
 ## Budgets
 
-- **one-width-prf:** ~4,050 – 5,750 logic cells and 15 block RAMs, so it should
+- **one-width-prf:** ~3,950 – 5,350 logic cells and 15 block RAMs, so it should
   fit if most blocks land in the lower half of their estimate
   ([budget](backend/one-width-prf/README.md#budget)). The measured front end
   is about 1,050 cells; the circular buffer came out larger than the 550 – 750

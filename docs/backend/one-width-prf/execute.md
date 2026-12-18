@@ -1,14 +1,14 @@
-# one-width-prf: execute and write-back
+# one-width-prf: execute
 
-**Status:** ⬜ planned · **Roadmap:** ALU, immediate generator and result bus in
+**Status:** ⬜ planned · **Roadmap:** ALU and immediate generator in
 [phase 2](roadmap.md#phase-2-minimal-core), BRU in
-[phase 3](roadmap.md#phase-3-branches), arbitration in
-[phase 4](roadmap.md#phase-4-loads-and-stores), CSR unit and MDU in
+[phase 3](roadmap.md#phase-3-branches), CSR unit and MDU in
 [phase 5](roadmap.md#phase-5-system-instructions-and-m-extension)
 
 What each unit computes is defined once, for every back end, in
 [functional units](../../shared/functional-units.md). This page covers how
-this back end feeds the units and collects their results.
+this back end feeds the units. How their results get back is on the
+[result bus](result-bus.md) page.
 
 ```mermaid
 flowchart TB
@@ -32,7 +32,7 @@ flowchart TB
 | Cycle | Stage | What happens |
 |---|---|---|
 | 1 | Issue / read | The [issue queue](issue-queue.md) selects one instruction. Its `ps1`/`ps2` are read from the PRF, and its `rob_idx` from the [payload RAM](payload-ram.md). |
-| 2 | Execute / write-back | The immediate generator builds `imm`; a 1-cycle unit computes and puts the result on the result bus. At the end of the cycle it is written to the PRF. |
+| 2 | Execute / write-back | The immediate generator builds `imm`; a 1-cycle unit computes and puts the result on the [result bus](result-bus.md). At the end of the cycle it is written to the PRF. |
 | 3 | | A dependent instruction, woken in cycle 2, can issue and read the new value. |
 
 So dependent ALU instructions run one every 2 cycles. Independent ones can
@@ -95,38 +95,9 @@ bits it needs:
 | <a id="mdu"></a>MDU | mul ~3, div ~33 | One operation at a time: `unit_ready = 0` while busy. Cancels on flush. |
 | LSU | address 1; load 1–2 more | See [load-store unit](load-store-unit.md) |
 
-## Result bus
-
-One packet per cycle, shared by every unit, so the PRF needs only one write
-port:
-
-| Field | Width | Meaning |
-|---|---|---|
-| `valid` | 1 | A result this cycle |
-| `rob_idx` | 3 | Which instruction finished: the ROB marks it done |
-| `pd_valid`, `pd` | 1 + 6 | Register to write (if any): the PRF writes it, the busy table clears it, the issue queue wakes up on it |
-| `value` | 32 | The value for `pd` |
-| `flush`, `code` | 1 + 4 | A fault (`code` = its `mcause`), or a mispredict ([codes](reorder-buffer.md#flush-codes)) |
-| `redirect_pc` | 32 | BRU only, on a mispredict: goes to the ROB's [redirect register](reorder-buffer.md#redirect-register) |
-
-Rules:
-- **Every instruction issued produces exactly one packet**, stores included
-  (no `pd`: it just marks the store ready to commit). Instructions that need
-  no unit produce none; they are marked done at rename.
-- **Sharing the bus.** A 1-cycle unit uses the bus the cycle after issue. A
-  slower unit (MDU, a load) knows a cycle ahead when it will finish, and
-  **reserves** the bus for that cycle (`bus_reserved`). While it is reserved,
-  the issue queue doesn't issue to a 1-cycle unit. So results never collide
-  and no unit needs a waiting register.
-- **Flush:** a unit cancels what it is doing; nothing from before a flush
-  reaches the bus after it.
-
 ## Tests to have
 
 - Immediate generator: every format against the shared Decoder's `imm` for
   the same instruction, including negative immediates.
 - Back-to-back independent ALU instructions issue every cycle.
 - A dependent chain issues every 2 cycles and gets the right values.
-- A divide finishing while ALU instructions are waiting: no two results in one
-  cycle, nothing lost.
-- A flush during a divide: no result appears afterwards.
