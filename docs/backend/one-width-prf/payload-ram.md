@@ -28,16 +28,16 @@ row). Only 8 of their 256 rows are used.
 read side brings it to 4.
 
 **Why the whole instruction:** the decoder has already used the opcode, and
-`unit` and `fmt` travel in the issue-queue entry, but they don't tell `lui`
-(`rd = imm`) from `auipc` (`rd = pc + imm`): both go to the ALU with `fmt` U,
-and only the opcode (bit 5) differs. Dropping the opcode would save nothing
+`unit` travels in the issue-queue entry, but the units still need the opcode:
+it gives the immediate's format, and tells `lui` (`rd = imm`) from `auipc`
+(`rd = pc + imm`). Dropping the opcode would save nothing
 anyway: 4 block RAMs hold 64 bits per row, and 56 bits would leave 8 unused.
 `pc[1:0]` stays out, because instructions are 4-byte aligned (no C extension)
 and 65 bits would need a fifth block RAM.
 
 The immediate isn't stored decoded: the raw bits contain every format, and the
-single [immediate generator](execute.md#immediate-generator) after this RAM
-builds it at issue. The units also read their operation (`funct3`, `instr[30]`)
+units build it themselves
+([immediate generator](execute.md#immediate-generator)). The units also read their operation (`funct3`, `instr[30]`)
 straight from these bits, so the issue queue needs no `op` field.
 
 ## Why a payload RAM
@@ -57,8 +57,7 @@ the blocks are free to spend here.
   at `rob_idx`, the ROB's tail.
 - **Read** (1 per cycle), shared by two users:
   - **Issue:** the issuing instruction's `rob_idx`, read on the same edge as
-    the [PRF](physical-register-file.md). The output goes to the immediate
-    generator and to the units.
+    the [PRF](physical-register-file.md). The output goes to the units.
   - **Commit:** an exception needs `pc` for `mepc`, and `fence.i` needs
     `pc + 4`. When the ROB head is one of those, the ROB takes the read port
     for one cycle and the issue queue issues nothing in that cycle. Both are
@@ -92,7 +91,7 @@ block RAMs.
 | `rst` | in | Unused: block RAM has no reset |
 | `we`, `wdata`, `w_rob_idx[2:0]` | in | From the dispatcher: `we = pop0`, `wdata` a `cpu_pkg::instruction_entry_t`; `w_rob_idx` is the ROB's tail |
 | `r_rob_idx[2:0]` | in | The issuing instruction's `rob_idx` (later also the ROB head, when commit needs `pc`) |
-| `payload` | out | `cpu_pkg::instruction_entry_t`, registered on the falling edge; to the immediate generator, the units and the ROB |
+| `payload` | out | `cpu_pkg::instruction_entry_t`, registered on the falling edge; to the units and the ROB |
 
 The array is declared `logic [$bits(wdata)-1:0] paylods [8]`: plain vectors,
 because Yosys shrinks an array of structs to 1 bit per row, and `$bits` of

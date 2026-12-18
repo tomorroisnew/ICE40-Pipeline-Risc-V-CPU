@@ -22,7 +22,8 @@ commit, for ALU instructions only.
 - **Reorder buffer** ([page](reorder-buffer.md)).
 - **Issue queue** ([page](issue-queue.md)).
 - **Payload RAM** ([page](payload-ram.md)).
-- **Immediate generator** ([page](execute.md#immediate-generator)).
+- **Immediate generator** ([page](execute.md#immediate-generator)), a module used
+  inside the units.
 - **ALU** ([execute](execute.md), [what it computes](../../shared/functional-units.md#alu)).
 - **Result bus** ([page](result-bus.md)): one port, no arbitration
   needed yet.

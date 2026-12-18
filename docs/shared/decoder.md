@@ -34,7 +34,7 @@ two copies.
 | `uses_rs1`, `uses_rs2` | out | The instruction really reads this source ([table](#which-sources-an-instruction-reads)) |
 | `writes_rd` | out | The instruction writes a register and `rd ≠ x0` |
 | `imm[31:0]` | out | Decoded, sign-extended immediate |
-| `fmt` | out | Immediate format: I, S, B, U, J or none. For a back end that builds `imm` later from the stored instruction bits. |
+| `fmt` | out | Immediate format: I, S, B, U, J or none. For a back end that builds `imm` later from the stored instruction bits. [one-width-prf](../backend/one-width-prf/execute.md#immediate-generator) uses neither `imm` nor `fmt`: its units read the opcode. |
 | `kind` | out | `normal`, `branch`, `store`, `mret`, `fence_i` (what commit must do) |
 | `exception`, `cause[3:0]` | out | Illegal instruction, `ecall` or `ebreak` |
 

@@ -46,7 +46,7 @@ write a register.
 | Units: ALU, MDU, BRU, CSR unit, LSU, sharing one result bus | One PRF write port | [result bus](result-bus.md) |
 | Recovery at commit, from a committed RAT | No per-branch snapshots, no partial flushes | [recovery](recovery.md#why-at-commit) |
 | Payload RAM for the instruction, `pc`, `pred_taken` | About 380 flip-flops moved into 4 block RAMs | [payload RAM](payload-ram.md#why-a-payload-ram) |
-| Raw instruction bits instead of a decoded `imm` and `op`; one immediate generator | Units read `funct3`/`funct7` from the bits; one small generator instead of a 32-bit `imm` per entry | [execute](execute.md#immediate-generator) |
+| Raw instruction bits instead of a decoded `imm` and `op` | Units read `funct3`/`funct7` and build the immediate from the bits, instead of a 32-bit `imm` per entry | [execute](execute.md#immediate-generator) |
 | ROB holds only metadata, with one flush bit + 4-bit code | 24 bits per entry instead of ~57 | [reorder buffer](reorder-buffer.md#entry) |
 | Only the predicted direction stored | 32 bits less per payload entry | [payload RAM](payload-ram.md#predicted-direction) |
 | One redirect register instead of a target per ROB entry | 7 × 32 flip-flops less | [reorder buffer](reorder-buffer.md#redirect-register) |
@@ -69,7 +69,6 @@ flowchart LR
     IQ[Issue queue<br/>4 entries]:::done
     PL[(Payload RAM<br/>instr, pc, pred_taken)]:::done
     PRF[(PRF<br/>40 × 32)]:::done
-    IMM[Immediate<br/>generator]:::planned
     UNITS[ALU · MDU · BRU<br/>CSR unit · LSU]:::planned
     MEM([Memory Mapper,<br/>data memory]):::planned
     RB{{Result bus}}:::planned
@@ -80,10 +79,8 @@ flowchart LR
     REN -- "instr, pc" --> PL
     IQ -- rob_idx --> PL
     IQ -- "ps1, ps2" --> PRF
-    PL -- instr --> IMM
     PL -- "instr, pc" --> UNITS
     PRF -- operands --> UNITS
-    IMM -- imm --> UNITS
     UNITS <--> MEM
     UNITS --> RB
     RB -- done --> ROB
@@ -91,13 +88,14 @@ flowchart LR
     RB -. wake-up .-> IQ
     REN -- "rd, pd, old_pd" --> ROB
     ROB -. "commit: free old_pd" .-> REN
-    ROB -. redirect .-> FE
+    FE -.- |"◀ redirect"| ROB
 ```
 
 Green: implemented and tested · yellow: partly implemented · grey, dashed:
 planned. Solid arrows carry data, dotted ones go backwards: from a later stage
-to an earlier one. The result bus writes the PRF; that line has no arrowhead
-because Mermaid would otherwise place the PRF after the result bus.
+to an earlier one. Two lines have a ◀ in their label instead of an arrowhead,
+because Mermaid would otherwise draw the boxes in the wrong order: the result
+bus writes the PRF, and the ROB redirects the front end.
 
 The handshakes are left out of the diagram to keep it readable:
 
@@ -120,7 +118,7 @@ The handshakes are left out of the diagram to keep it readable:
 |---|---|---|
 | **Rename / dispatch** | Decode `entry0`. Write its instruction bits and `pc` into the payload RAM. Look up the sources' physical registers in the RAT, and whether they're ready in the busy table. If it writes `rd`, take a free physical register and point `rd` at it. Allocate a ROB entry and an issue-queue entry (plus a load/store-queue entry for memory operations). Pop. | [dispatcher](dispatcher.md) |
 | **Issue** | The oldest issue-queue entry whose sources are ready, and whose unit can take it, is selected. Its sources are read from the PRF, and its instruction bits and `pc` from the payload RAM. | [issue queue](issue-queue.md), [payload RAM](payload-ram.md) |
-| **Execute** | The immediate generator builds `imm`, and the unit computes. ALU, BRU and CSR take 1 cycle; the MDU and loads take longer. | [execute](execute.md) |
+| **Execute** | The unit builds its immediate from the instruction, if it uses one, and computes. ALU, BRU and CSR take 1 cycle; the MDU and loads take longer. | [execute](execute.md) |
 | **Write-back** | One result per cycle on the result bus: the value is written to the PRF, the destination is marked ready, waiting entries wake up, and the ROB entry is marked done. | [result bus](result-bus.md) |
 | **Commit** | The oldest finished instruction retires: the committed RAT is updated and the register `rd` used to point to is freed. Stores write memory, and traps and mispredicts flush. | [reorder buffer](reorder-buffer.md), [recovery](recovery.md) |
 
@@ -185,7 +183,7 @@ Two kinds of identifiers travel through this back end:
 | [reorder-buffer.md](reorder-buffer.md) | In-flight instructions in order; commit |
 | [issue-queue.md](issue-queue.md) | Waiting for operands; wake-up and select |
 | [payload-ram.md](payload-ram.md) | Instruction bits, `pc` and prediction in block RAM |
-| [execute.md](execute.md) | Immediate generator and units |
+| [execute.md](execute.md) | The units, and the immediate generator inside them |
 | [result-bus.md](result-bus.md) | Write-back: what it carries, who listens, how units share it |
 | [load-store-unit.md](load-store-unit.md) | Address generation and the load/store queue |
 | [recovery.md](recovery.md) | Flush, mispredicts and traps |
@@ -206,7 +204,7 @@ Rough estimates (±50%) in iCE40 logic cells, each a LUT4 plus a flip-flop:
 | Issue queue (measured): 4 entries, wake-up and select | ~185 |
 | PRF (measured) | 3, plus 4 block RAMs |
 | Payload RAM (measured) | 1, plus 5 block RAMs (4 with `pc[1:0]` dropped) |
-| Immediate generator | 50 – 100 |
+| Immediate generator (inside the units) | ~70 |
 | ALU | 300 – 450 |
 | MDU (multiply on DSPs, iterative divide) | 250 – 450 |
 | BRU | 150 – 250 |

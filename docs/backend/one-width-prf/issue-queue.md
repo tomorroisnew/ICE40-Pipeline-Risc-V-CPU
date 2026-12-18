@@ -86,6 +86,4 @@ and the ROB. The synthesized gates pass the same test.
   ([CSR unit](execute.md#csr-unit)).
 - **`hold_issue`:** issue nothing while the ROB uses the payload RAM's read port
   ([ports](payload-ram.md#ports)).
-- **More fields:** `fmt` for the
-  [immediate generator](execute.md#immediate-generator), and the load/store
-  queue index.
+- **One more field:** the load/store queue index.

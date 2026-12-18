@@ -40,7 +40,7 @@ these pages disagree, change one of them so they match again.
 | **one-width-prf:** reorder buffer | ⬜ | [reorder-buffer.md](backend/one-width-prf/reorder-buffer.md) |
 | **one-width-prf:** issue queue (`PrfIssueQueue`) | ✅ | [issue-queue.md](backend/one-width-prf/issue-queue.md) |
 | **one-width-prf:** payload RAM (`PrfPayloadRam`) | ✅ | [payload-ram.md](backend/one-width-prf/payload-ram.md) |
-| **one-width-prf:** immediate generator, execute | ⬜ | [execute.md](backend/one-width-prf/execute.md) |
+| **one-width-prf:** execute (the units) | ⬜ | [execute.md](backend/one-width-prf/execute.md) |
 | **one-width-prf:** result bus (write-back) | ⬜ | [result-bus.md](backend/one-width-prf/result-bus.md) |
 | **one-width-prf:** load-store unit | ⬜ | [load-store-unit.md](backend/one-width-prf/load-store-unit.md) |
 | **one-width-prf:** recovery | ⬜ | [recovery.md](backend/one-width-prf/recovery.md) |

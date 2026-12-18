@@ -34,7 +34,7 @@ Every module also has its own self-checking testbench.
 - [ ] [Reorder buffer](docs/backend/one-width-prf/reorder-buffer.md)
 - [x] [Issue queue](docs/backend/one-width-prf/issue-queue.md) (`PrfIssueQueue`): 4 entries, wake-up, oldest first
 - [x] [Payload RAM](docs/backend/one-width-prf/payload-ram.md): 8 rows, 5 block RAMs (4 once `pc[1:0]` is dropped)
-- [ ] [Immediate generator](docs/backend/one-width-prf/execute.md#immediate-generator)
+- [ ] [Immediate generator](docs/backend/one-width-prf/execute.md#immediate-generator), used inside the units
 - [ ] [ALU](docs/backend/one-width-prf/execute.md)
 - [ ] [Result bus](docs/backend/one-width-prf/result-bus.md)
 - [ ] `PrfBackEnd` and `CorePrf` top level

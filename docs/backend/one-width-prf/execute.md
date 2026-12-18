@@ -1,6 +1,6 @@
 # one-width-prf: execute
 
-**Status:** ⬜ planned · **Roadmap:** ALU and immediate generator in
+**Status:** ⬜ planned · **Roadmap:** ALU (with the immediate generator) in
 [phase 2](roadmap.md#phase-2-minimal-core), BRU in
 [phase 3](roadmap.md#phase-3-branches), CSR unit and MDU in
 [phase 5](roadmap.md#phase-5-system-instructions-and-m-extension)
@@ -12,19 +12,15 @@ this back end feeds the units. How their results get back is on the
 
 ```mermaid
 flowchart TB
-    IQ[Issue queue<br/>rob_idx, fmt, ps1, ps2]
+    IQ[Issue queue<br/>rob_idx, ps1, ps2]
     PRF[(PRF)]
     PL[(Payload RAM<br/>instr, pc, pred_taken)]
-    IMM[Immediate generator<br/>one copy]
     U[ALU · MDU · BRU · LSU · CSR]
 
     IQ -- ps1, ps2 --> PRF
     IQ -- rob_idx --> PL
-    IQ -- fmt --> IMM
-    PL -- "instr" --> IMM
     PRF -- operands --> U
-    IMM -- imm --> U
-    PL -- "funct bits, pc, pred_taken" --> U
+    PL -- "instr, pc, pred_taken" --> U
 ```
 
 ## Timing
@@ -32,7 +28,7 @@ flowchart TB
 | Cycle | Stage | What happens |
 |---|---|---|
 | 1 | Issue / read | The [issue queue](issue-queue.md) selects one instruction. Its `ps1`/`ps2` are read from the PRF, and its `rob_idx` from the [payload RAM](payload-ram.md). |
-| 2 | Execute / write-back | The immediate generator builds `imm`; a 1-cycle unit computes and puts the result on the [result bus](result-bus.md). At the end of the cycle it is written to the PRF. |
+| 2 | Execute / write-back | A 1-cycle unit computes (building its immediate first, if it uses one) and puts the result on the [result bus](result-bus.md). At the end of the cycle it is written to the PRF. |
 | 3 | | A dependent instruction, woken in cycle 2, can issue and read the new value. |
 
 So dependent ALU instructions run one every 2 cycles. Independent ones can
@@ -49,33 +45,32 @@ has half a cycle to produce `ps1`/`ps2`. Reading on the rising edge would give
 it the whole cycle with the same timing
 ([read edge](physical-register-file.md#read-edge)).
 
-The immediate generator adds about one level of logic at the start of the
+Building the immediate adds about one level of logic at the start of the
 execute cycle, ahead of the ALU's adder. Watch it once the core is
 synthesized: the front end already tops out around 25 MHz.
 
 ## Immediate generator
 
-One copy for all units: only one instruction issues per cycle. It takes the
-instruction bits from the payload RAM and the 3-bit `fmt` the
-[Decoder](../../shared/decoder.md) stored in the issue-queue entry, and builds
-the 32-bit `imm` exactly as in the
-[immediates table](../../shared/decoder.md#immediates):
+A small combinational module, `ImmediateGenerator`: the instruction goes in,
+the 32-bit `imm` comes out. Each unit that uses an immediate (ALU, BRU, LSU) has
+its own inside, so a unit only needs the instruction and the register values.
+It picks the format from the opcode:
 
-| `fmt` | Used by | `imm` |
+| Format | Instructions | `imm` |
 |---|---|---|
 | I | ALU immediates, loads, `jalr` | `sext(instr[31:20])` |
 | S | Stores | `sext({instr[31:25], instr[11:7]})` |
 | B | Branches | `sext({instr[31], instr[7], instr[30:25], instr[11:8], 0})` |
 | U | `lui`, `auipc` | `{instr[31:12], 12'b0}` |
 | J | `jal` | `sext({instr[31], instr[19:12], instr[20], instr[30:21], 0})` |
-| none | R-type, MDU, CSR | 0 |
 
-About 50–100 logic cells. It replaces a 32-bit `imm` in every issue-queue
-entry.
+**Three copies cost the same as one:** 67 LUTs either way. All copies get the
+same instruction bits from the payload RAM, so Yosys sees identical logic and
+keeps one. If a unit first stores the instruction in its own register, its copy
+is no longer identical and costs its own LUTs. To save more, each unit could
+build only the formats it uses: 51 LUTs for all three.
 
-The payload bus and the `imm` bus are each driven once and wired to every unit.
-Fanning a wire out costs routing, not logic cells, and each unit uses only the
-bits it needs:
+## What each unit reads
 
 | Unit | Payload bits it reads | Uses `imm` |
 |---|---|---|
@@ -97,7 +92,6 @@ bits it needs:
 
 ## Tests to have
 
-- Immediate generator: every format against the shared Decoder's `imm` for
-  the same instruction, including negative immediates.
+- Immediate generator: every format, including negative immediates.
 - Back-to-back independent ALU instructions issue every cycle.
 - A dependent chain issues every 2 cycles and gets the right values.
