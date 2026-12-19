@@ -1,5 +1,5 @@
 // The one-width-prf back end: dispatch, issue, execute, write-back and commit.
-// Only connections. For now the ALU is the only unit.
+// Only connections. The units so far: ALU and BRU.
 module PrfBackEnd (
     input logic clk, rst,
 
@@ -52,8 +52,6 @@ module PrfBackEnd (
     assign results[cpu_pkg::ALU2] = '0;
     assign unit_ready[cpu_pkg::MDU] = 1'b0;
     assign results[cpu_pkg::MDU] = '0;
-    assign unit_ready[cpu_pkg::BRU] = 1'b0;
-    assign results[cpu_pkg::BRU] = '0;
     assign unit_ready[cpu_pkg::CSR] = 1'b0;
     assign results[cpu_pkg::CSR] = '0;
     assign unit_ready[cpu_pkg::LSU] = 1'b0;
@@ -62,7 +60,6 @@ module PrfBackEnd (
     assign results[7] = '0;
 
     assign redirect_valid = flush;
-    assign redirect_pc    = 32'b0;    // Will come from the BRU
 
     PrfDispatcher dispatcher (
         .clk(clk),
@@ -162,6 +159,23 @@ module PrfBackEnd (
         .result(results[cpu_pkg::ALU1]),
         .taken(taken),
         .unit_ready(unit_ready[cpu_pkg::ALU1])
+    );
+
+    PrfBru bru (
+        .clk(clk),
+        .rst(rst),
+        .flush(flush),
+        .rdata0(rdata0),
+        .rdata1(rdata1),
+        .unit_valid(unit_valid),
+        .pd(execute_pd),
+        .rob_idx(execute_rob_idx),
+        .payload(payload),
+        .result(results[cpu_pkg::BRU]),
+        .taken(taken),
+        .unit_ready(unit_ready[cpu_pkg::BRU]),
+        .rob_head(rob_head),
+        .redirect_pc(redirect_pc)
     );
 
     PrfWriteBack write_back (

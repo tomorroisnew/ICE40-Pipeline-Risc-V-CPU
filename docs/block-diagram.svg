@@ -80,7 +80,7 @@
   <rect x="960" y="130" width="120" height="270" rx="8" fill="#ffffff" stroke="#57606a" stroke-width="1.5"/>
   <text class="name" x="1020" y="154">Units</text>
   <rect class="done" x="972" y="166" width="96" height="36" rx="6"/><text x="1020" y="189">ALU</text>
-  <rect class="plan" x="972" y="212" width="96" height="36" rx="6"/><text x="1020" y="235">BRU</text>
+  <rect class="done" x="972" y="212" width="96" height="36" rx="6"/><text x="1020" y="235">BRU</text>
   <rect class="plan" x="972" y="258" width="96" height="36" rx="6"/><text x="1020" y="281">LSU</text>
   <rect class="plan" x="972" y="304" width="96" height="36" rx="6"/><text x="1020" y="327">CSR unit</text>
   <rect class="plan" x="972" y="350" width="96" height="36" rx="6"/><text x="1020" y="373">MDU</text>

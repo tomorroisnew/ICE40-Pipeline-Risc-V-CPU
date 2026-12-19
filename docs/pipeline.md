@@ -55,7 +55,7 @@ The ALU has a result in cycle 5, but so does the LSU, which goes first:
 | 6 | The LSU's result is written. The ALU's is accepted, so the ALU is ready again |
 | 7 | The ALU's result is written |
 
-## A wrong guess (needs the BRU)
+## A wrong guess
 
 | Cycle | What happens |
 |---|---|

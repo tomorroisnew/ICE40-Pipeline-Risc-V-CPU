@@ -34,7 +34,7 @@ everything younger is thrown away and fetch restarts at the right address.
 | [Front end](frontend.md) | Fetcher, branch predictor, instruction buffer, and their interfaces |
 | [Back end](backend.md) | How out of order works here, and the interface of every module |
 | [Pipeline](pipeline.md) | What happens in each cycle, with examples |
-| [Execution units](execution-units.md) | What a unit must do; the ALU; plans for the BRU, LSU, CSR unit and MDU |
+| [Execution units](execution-units.md) | What a unit must do; the ALU and BRU; plans for the LSU, CSR unit and MDU |
 | [Adding a unit](adding-a-unit.md) | Step by step, with code to start from |
 | [Memory](memory.md) | Memory ports, address map, plans for the FPGA |
 | [Development](development.md) | Coding rules, testing, sizes |

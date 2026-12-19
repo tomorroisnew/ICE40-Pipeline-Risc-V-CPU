@@ -70,18 +70,28 @@ Works; 1 cycle. Two modules, so another back end can reuse the first:
 It chooses its two operands first, so register, immediate and upper-immediate instructions share the same
 hardware. It can still shrink: `-`, `<` and the shifts could share one adder and one shifter.
 
-## BRU (planned)
+## BRU
 
-Branches and jumps; 1 cycle. Extra ports: `rob_head` in, `redirect_pc` out.
+Works; 1 cycle. Runs branches and jumps.
 
-- Works out the real next address: `address + imm`, `(rs1 + imm) & ~1` for `jalr`, or `address + 4`
-  if a branch isn't taken.
-- Compares it with the guess: `pred_taken ? address + imm : address + 4`. If they differ, its
-  result has `flush` = 1.
-- `jal` and `jalr` write `address + 4` to `rd`.
-- **It remembers the right address until the flush.** One register is enough: if a second wrong
-  branch shows up, keep the older one (compare `rob_idx - rob_head`), because the younger one will be
-  thrown away.
+- **It works out the real next address:** `address + imm` for `jal` and taken branches, `(rs1 + imm) & ~1`
+  for `jalr`, and `address + 4` for branches that aren't taken.
+- **It checks the guess:** did it jump, and did `pred_taken` say it would? If the two differ, its result has
+  `flush` = 1. Jumps aren't predicted yet, so they always flush.
+- **`jal` and `jalr` write `address + 4`** to `rd`. Branches write nothing: their `pd` is already `p0`.
+- **It keeps the right address until the flush**, because the flush waits until the branch commits. One
+  register is enough: only the oldest wrong branch counts, since it throws away the younger ones. To compare
+  ages it keeps that branch's `rob_idx`, not its distance to `rob_head`, because `rob_head` moves.
+
+A result that isn't taken goes into `held`, as in `PrfAlu`. That is separate from the saved address: `held`
+lasts until `taken`, the address until `flush`.
+
+`PrfBru` has the interface above, plus:
+
+| Signal | Dir | Meaning |
+|---|---|---|
+| `rob_head` [2:0] | in | The oldest instruction, to compare ages |
+| `redirect_pc` [31:0] | out | Where to restart. Only valid in the cycle of the flush it caused |
 
 ## LSU (planned)
 

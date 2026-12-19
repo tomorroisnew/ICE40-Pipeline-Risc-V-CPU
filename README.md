@@ -10,12 +10,12 @@ simulation first and sized for the Lattice iCE40 UP5K FPGA (iCEBreaker board).
 
 ## Status
 
-It runs programs of ALU instructions. Next: branches.
+It runs programs with loops and function calls, using only registers. Next: loads and stores.
 
 - [x] **Front end:** fetcher, branch predictor, instruction buffer
 - [x] **Back end:** dispatcher, issue queue, register file, payload RAM, execute register, write-back, reorder buffer
 - [x] **ALU**
-- [ ] **Branches:** BRU. *Goal: loops and function calls*
+- [x] **Branches:** BRU, loops and function calls
 - [ ] **Loads and stores:** LSU, memory mapper, memory model. *Goal: compiled C programs, `rv32ui` tests*
 - [ ] **System:** CSR unit, traps, MDU (multiply, divide). *Goal: `rv32um` tests*
 - [ ] **FPGA:** fit the UP5K, SPRAM memory, boot loader, pins

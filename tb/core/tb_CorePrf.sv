@@ -1,24 +1,30 @@
 // Self-checking testbench for the whole CPU (CorePrf: FrontEnd + PrfBackEnd).
 // It tests PrfBackEnd too.
 //
-// Runs programs of ALU instructions from a memory with a one-cycle latency. At
-// every commit it executes the same instruction in a simple reference model, one
-// at a time and in program order, and compares the destination register and its
-// value. After each program it compares all 32 registers.
+// Runs programs of ALU instructions, branches and jumps from a memory with a
+// one-cycle latency. At every commit it executes the same instruction in a simple
+// reference model, one at a time and in program order, and compares the PC, the
+// destination register and its value. It flushes exactly when the front end guessed
+// wrong, and then restarts at the model's next PC. After each program it compares
+// all 32 registers.
 //
 // 1. A small hand-written program, printed as a commit trace.
 // 2. Independent instructions: one commits every cycle.
 // 3. A dependent chain: one commits every 3 cycles.
 // 4. Random programs: all 21 ALU instructions, mostly x0-x7 so they depend on
 //    each other often. Each starts with a reset in the middle of the last one.
+// 5. A hand-written loop and function call, and the cost of a wrong guess.
+// 6. Random programs with loops, nested skips and function calls.
 //
-// The PC isn't kept in the ROB, so the testbench notes it at dispatch.
+// The PC and prediction aren't kept in the ROB, so the testbench notes them at
+// dispatch.
 module tb_CorePrf;
     import cpu_pkg::*;
 
     localparam int MEM_WORDS = 4096;
     localparam int PROGRAMS  = 20;
     localparam int LENGTH    = 2000;       // instructions per random program
+    localparam int JUMP_PROGRAMS = 20;
     localparam logic [31:0] NOP = 32'h0000_0013;
 
     logic clk = 0, rst = 1;
@@ -50,6 +56,7 @@ module tb_CorePrf;
         flip = 32'h8000_0000;              // turns a signed compare into an unsigned one
         if (ins[6:0] == 7'h37) return {ins[31:12], 12'b0};
         if (ins[6:0] == 7'h17) return pc + {ins[31:12], 12'b0};
+        if (ins[6:0] == 7'h6F || ins[6:0] == 7'h67) return pc + 4;   // jal, jalr: the link
         case (ins[14:12])
             0: return (ins[5] && ins[30]) ? a - b : a + b;
             1: return a << b[4:0];
@@ -60,6 +67,36 @@ module tb_CorePrf;
             6: return a | b;
             default: return a & b;
         endcase
+    endfunction
+
+    // Does it jump? And where is the next instruction?
+    function automatic logic jumps(input logic [31:0] ins);
+        logic [31:0] a, b, flip;
+        a = regs[ins[19:15]];
+        b = regs[ins[24:20]];
+        flip = 32'h8000_0000;
+        if (ins[6:0] == 7'h6F || ins[6:0] == 7'h67) return 1'b1;
+        if (ins[6:0] != 7'h63) return 1'b0;
+        case (ins[14:12])
+            0: return a == b;
+            1: return a != b;
+            4: return (a ^ flip) < (b ^ flip);
+            5: return (a ^ flip) >= (b ^ flip);
+            6: return a < b;
+            default: return a >= b;
+        endcase
+    endfunction
+
+    function automatic logic [31:0] next_pc(input logic [31:0] ins, pc);
+        logic [31:0] sum;
+        if (!jumps(ins)) return pc + 4;
+        if (ins[6:0] == 7'h6F)
+            return pc + {{12{ins[31]}}, ins[19:12], ins[20], ins[30:21], 1'b0};
+        if (ins[6:0] == 7'h67) begin
+            sum = regs[ins[19:15]] + {{20{ins[31]}}, ins[31:20]};
+            return {sum[31:1], 1'b0};
+        end
+        return pc + {{20{ins[31]}}, ins[7], ins[30:25], ins[11:8], 1'b0};
     endfunction
 
     // ---------------- Programs ----------------
@@ -94,15 +131,109 @@ module tb_CorePrf;
         return {12'(imm), 5'(rs1), 3'b000, 5'(rd), 7'h13};
     endfunction
 
+    // Offsets are in instructions
+    function automatic logic [31:0] branch(input int funct3, rs1, rs2, offset);
+        logic [12:0] o;
+        o = 13'(offset * 4);
+        return {o[12], o[10:5], 5'(rs2), 5'(rs1), 3'(funct3), o[4:1], o[11], 7'h63};
+    endfunction
+
+    function automatic logic [31:0] jal(input int rd, offset);
+        logic [20:0] o;
+        o = 21'(offset * 4);
+        return {o[20], o[10:1], o[11], o[19:12], 5'(rd), 7'h6F};
+    endfunction
+
+    function automatic logic [31:0] jalr(input int rd, rs1, imm);
+        return {12'(imm), 5'(rs1), 3'b000, 5'(rd), 7'h67};
+    endfunction
+
+    // Programs with jumps. Their random instructions never write x28 (address of a
+    // function), x29 (return address) and x30 (loop counter), so they always end.
+    int at;                                // Next free word
+
+    task automatic emit(input logic [31:0] ins);
+        mem[at] = ins;
+        at++;
+    endtask
+
+    // n random instructions. Branches and jumps only skip forward, at most to the
+    // instruction after the last one
+    task automatic emit_body(input int n);
+        logic [31:0] ins;
+        int last, offset, funct3;
+        last = at + n;
+        while (at < last) begin
+            offset = 1 + $urandom % (last - at);
+            if (offset > 6) offset = 6;
+            funct3 = $urandom % 6;
+            if (funct3 > 1) funct3 += 2;   // 2 and 3 aren't branches
+            case ($urandom % 8)
+                0, 1: emit(branch(funct3, pick_reg(), pick_reg(), offset));
+                2:    emit(jal(($urandom % 2) * 5, offset));
+                default: begin
+                    ins = random_instruction();
+                    if (ins[11:7] >= 28 && ins[11:7] <= 30) ins[11:7] = 5'd7;
+                    emit(ins);
+                end
+            endcase
+        end
+    endtask
+
+    task automatic random_jump_program();
+        int start, functions [8], f;
+        clear_memory();
+
+        // Functions, behind the program: so the calls go forward, the returns back
+        at = 3000;
+        for (int i = 0; i < 8; i++) begin
+            functions[i] = at;
+            emit_body($urandom % 12);
+            emit(jalr(0, 29, $urandom % 2));   // bit 0 must be ignored
+        end
+
+        at = 0;
+        while (at < 1500) begin
+            case ($urandom % 4)
+                0: emit_body(1 + $urandom % 10);
+                1, 2: begin                                           // a loop
+                    emit(addi(30, 0, 1 + $urandom % 6));
+                    start = at;
+                    emit_body($urandom % 10);
+                    emit(addi(30, 30, -1));
+                    case ($urandom % 3)                               // while x30 > 0
+                        0: emit(branch(1, 30, 0, start - at));
+                        1: emit(branch(4, 0, 30, start - at));
+                        default: emit(branch(6, 0, 30, start - at));
+                    endcase
+                end
+                default: begin                                        // a call
+                    f = functions[$urandom % 8];
+                    if ($urandom % 2 == 0) emit(jal(29, f - at));
+                    else begin
+                        // auipc x28, %hi; jalr x29, %lo(x28)
+                        start = (f - at) * 4;
+                        emit({20'((start + 'h800) >>> 12), 5'd28, 7'h17});
+                        emit(jalr(29, 28, start));
+                    end
+                end
+            endcase
+        end
+        emit(jal(0, -at));                                            // start again
+    endtask
+
     // ---------------- Run ----------------
     logic [31:0] pcs [$];                  // PC of every instruction in the ROB
+    logic        preds [$];                // and whether it was predicted taken
+    int wrong_guesses = 0, right_taken = 0;
     int first_commit, last_commit;         // cycles, the first after reset is 1
 
     task automatic run(input string name, input int n, input logic trace);
-        logic [31:0] pc, ins, expected, got;
+        logic [31:0] pc, ins, expected, got, model_pc, next;
+        logic pred, wrong;
         prf_rob_entry_t e;
         int done, idle;
-        pcs = {}; done = 0; idle = 0;
+        pcs = {}; preds = {}; done = 0; idle = 0; model_pc = '0;
 
         rst = 1;
         repeat (2) @(posedge clk);
@@ -114,7 +245,8 @@ module tb_CorePrf;
         for (int cycle = 1; done < n; cycle++) begin
             @(negedge clk); #1;            // the dispatcher reads its RAT here
             checks++;
-            if (dut.back_end.flush !== 1'b0) fail($sformatf("%s: flush = %b", name, dut.back_end.flush));
+            if (dut.back_end.commit !== 1'b1 && dut.back_end.flush !== 1'b0)
+                fail($sformatf("%s: flush = %b without a commit", name, dut.back_end.flush));
             if (dut.pop0 === 1'bx) fail($sformatf("%s: pop0 is unknown", name));
 
             idle++;
@@ -126,13 +258,29 @@ module tb_CorePrf;
                 if (pcs.size() == 0) fail($sformatf("%s: a commit with an empty ROB", name));
                 else begin
                     pc = pcs.pop_front();
+                    pred = preds.pop_front();
                     ins = mem[pc[13:2]];
                     e = dut.back_end.commit_entry;
                     expected = execute(ins, pc);
-                    checks += 3;
-                    if (pc !== 32'(4 * done))
-                        fail($sformatf("%s: pc %h committed, expected %h", name, pc, 4 * done));
-                    if (e.write !== (ins[11:7] != 0) || e.rd !== ins[11:7])
+                    next = next_pc(ins, pc);
+                    wrong = jumps(ins) != pred;
+                    checks += 4;
+                    if (pc !== model_pc) begin
+                        fail($sformatf("%s: pc %h committed, expected %h", name, pc, model_pc));
+                        return;            // Everything after this would be wrong too
+                    end
+                    if (dut.back_end.flush !== wrong)
+                        fail($sformatf("%s: pc %h (%h): flush = %b, expected %b", name, pc, ins,
+                                       dut.back_end.flush, wrong));
+                    if (wrong) begin
+                        checks++;
+                        wrong_guesses++;
+                        if (dut.redirect_pc !== next)
+                            fail($sformatf("%s: pc %h (%h): redirect_pc = %h, expected %h", name, pc,
+                                           ins, dut.redirect_pc, next));
+                    end else if (pred) right_taken++;
+                    model_pc = next;
+                    if (e.write !== (ins[11:7] != 0 && ins[6:0] != 7'h63) || e.rd !== ins[11:7])
                         fail($sformatf("%s: pc %h: write = %b, rd = x%0d", name, pc, e.write, e.rd));
                     if (e.write) begin
                         got = dut.back_end.prf.bram0[e.pd];
@@ -142,13 +290,18 @@ module tb_CorePrf;
                         regs[e.rd] = expected;
                     end
                     if (trace) begin
-                        if (e.write) $display("  cycle %2d  %h %h x%0d=%h", cycle, pc, ins, e.rd, got);
-                        else         $display("  cycle %2d  %h %h", cycle, pc, ins);
+                        if (e.write) $display("  cycle %2d  %h %h x%0d=%h%s", cycle, pc, ins, e.rd, got, wrong ? "  wrong guess" : "");
+                        else         $display("  cycle %2d  %h %h%s", cycle, pc, ins, wrong ? "  wrong guess" : "");
                     end
                     done++;
                 end
             end
-            if (dut.pop0) pcs.push_back(dut.entry0.address);
+            if (dut.back_end.flush) begin  // Everything younger is thrown away
+                pcs = {}; preds = {};
+            end else if (dut.pop0) begin
+                pcs.push_back(dut.entry0.address);
+                preds.push_back(dut.entry0.pred_taken);
+            end
             @(posedge clk); #1;
 
             if (idle == 100) begin
@@ -215,6 +368,7 @@ module tb_CorePrf;
         if (last_commit - first_commit != 3 * 199) fail("dependent chain: expected one per 3 cycles (597)");
 
         // ------------------------------------------------------------
+        $dumpoff;                          // Random programs would make a huge file
         for (int p = 0; p < PROGRAMS; p++) begin
             clear_memory();
             for (int i = 0; i < LENGTH + 100; i++) mem[i] = random_instruction();
@@ -222,6 +376,48 @@ module tb_CorePrf;
             length += last_commit;
         end
         $display("-- %0d random programs: %0d instructions in %0d cycles", PROGRAMS, PROGRAMS * LENGTH, length);
+
+        // ------------------------------------------------------------
+        $dumpon;
+        $display("-- a loop and a function call");
+        clear_memory();
+        mem[0]  = addi(1, 0, 3);                                  // addi x1, x0, 3
+        mem[1]  = addi(2, 0, 0);                                  // addi x2, x0, 0
+        mem[2]  = {7'h00, 5'd1, 5'd2, 3'b000, 5'd2, 7'h33};       // loop: add x2, x2, x1
+        mem[3]  = addi(1, 1, -1);                                 // addi x1, x1, -1
+        mem[4]  = branch(1, 1, 0, -2);                            // bne  x1, x0, loop
+        mem[5]  = jal(29, 5);                                     // jal  x29, double
+        mem[6]  = addi(3, 2, 1);                                  // addi x3, x2, 1
+        mem[7]  = jal(0, 0);                                      // stop: jal x0, stop
+        mem[10] = {7'h00, 5'd2, 5'd2, 3'b000, 5'd2, 7'h33};       // double: add x2, x2, x2
+        mem[11] = jalr(0, 29, 0);                                 // jalr x0, x29, 0
+        run("loop and call", 18, 1);
+        checks++;
+        if (regs[2] != 12 || regs[3] != 13 || regs[29] != 24)
+            fail("loop and call: wrong final values");
+
+        // A wrong guess: jal isn't predicted. Each one waits for the last to commit
+        clear_memory();
+        for (int i = 0; i < 200; i += 2) mem[i] = jal(0, 2);
+        run("jumps", 100, 0);
+        $display("-- 100 jumps: %0d cycles from first to last commit", last_commit - first_commit);
+        checks++;
+        if (last_commit - first_commit != 7 * 99) fail("jumps: expected one per 7 cycles (693)");
+
+        // ------------------------------------------------------------
+        $dumpoff;
+        length = 0; wrong_guesses = 0; right_taken = 0;
+        for (int p = 0; p < JUMP_PROGRAMS; p++) begin
+            random_jump_program();
+            run($sformatf("random jumps %0d", p), LENGTH, 0);
+            length += last_commit;
+        end
+        $display("-- %0d random programs with jumps: %0d instructions in %0d cycles",
+                 JUMP_PROGRAMS, JUMP_PROGRAMS * LENGTH, length);
+        $display("   wrong guesses %0d, branches rightly predicted taken %0d", wrong_guesses, right_taken);
+        checks++;
+        if (errors == 0 && (wrong_guesses < 1000 || right_taken < 1000))
+            fail("random jumps: too few wrong guesses or loops");
 
         $display("checks %0d, errors %0d, instructions committed %0d", checks, errors, total);
         if (errors == 0) $display("PASS");

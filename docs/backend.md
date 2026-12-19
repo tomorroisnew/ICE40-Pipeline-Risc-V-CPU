@@ -130,7 +130,8 @@ same cycle, so everything reaches the unit together.
 
 ### Execution units
 
-`PrfAlu` today. All units have the same interface: see [execution units](execution-units.md).
+`PrfAlu` and `PrfBru` today. All units have the same interface: see [execution units](execution-units.md). The BRU
+also gives the front end `redirect_pc`.
 
 ### PrfWriteBack
 
@@ -179,9 +180,8 @@ the falling edge, so they see a write from the start of the same cycle.
 
 ## What doesn't work yet
 
-- **Only ALU instructions run.** Anything else stops the CPU when it becomes the oldest, because no
+- **Only ALU instructions, branches and jumps run.** Anything else stops the CPU when it becomes the oldest, because no
   unit finishes it.
 - **Instructions the decoder doesn't know** need a way to enter the ROB already finished.
 - **Some instructions wait for a register they don't use:** `addi` has no `rs2`, but those bits are
   looked up anyway. The decoder needs `uses_rs1` and `uses_rs2` outputs.
-- **`redirect_pc` is 0** until the BRU exists.
