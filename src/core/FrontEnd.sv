@@ -1,12 +1,16 @@
 // The front end: fetcher (with the branch predictor) and instruction buffer.
-// Only connections. Its ports are the boundary between the front end and any
-// back end (docs/README.md, top level interfaces).
+// Only connections, and one OR for the fetcher's stall. Its ports are the
+// boundary between the front end and any back end (docs/README.md, top level
+// interfaces).
 module FrontEnd (
     input logic clk, rst,
 
     // Instruction memory: 64-bit blocks, the data comes one cycle later
     output logic [31:0] instructionAddress,
     input logic [63:0] fetchedInstruction,
+
+    // From the back end: it uses the memory this cycle, so fetch waits
+    input logic fetch_blocked,
 
     // From the back end: restart fetch at redirect_pc and empty the buffer
     input logic redirect_valid,
@@ -28,7 +32,7 @@ module FrontEnd (
     InstructionFetcher fetcher (
         .clk(clk),
         .rst(rst),
-        .stall(stall),
+        .stall(stall || fetch_blocked),
         .fetchedInstruction(fetchedInstruction),
         .instructionAddress(instructionAddress),
         .redirect_valid(redirect_valid),

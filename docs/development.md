@@ -39,7 +39,7 @@ The iCE40 UP5K has 5,280 logic cells and 30 block RAMs.
 
 | Module | LUTs | Block RAMs |
 |---|---:|---:|
-| `FrontEnd` | 889 | 0 |
+| `FrontEnd` | 892 | 0 |
 | `PrfDispatcher` | 858 | 6 |
 | `PrfIssueQueue` | 207 | 0 |
 | `PrfReorderBuffer` | 117 | 2 |

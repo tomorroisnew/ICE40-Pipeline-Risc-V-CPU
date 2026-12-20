@@ -11,12 +11,30 @@ flowchart LR
         P[BranchPredictor] --- F
         B -- stall --> F
     end
+    BE -- fetch_blocked --> F
     B -- "entry0, entry1, count" --> BE[Back end]
     BE -- "pop0, pop1, redirect" --> B
 ```
 
-`FrontEnd` only connects these modules. Its ports are the
+`FrontEnd` only connects these modules, plus one OR (below). Its ports are the
 [top level interface](README.md#top-level-interfaces).
+
+## Giving the memory to the back end
+
+Fetch and the back end will share one memory. While `fetch_blocked` is 1, the memory belongs to the back
+end, for as many cycles as it needs.
+
+- **Fetch waits** as if the buffer were full: `FrontEnd` gives the fetcher `stall || fetch_blocked`. It keeps
+  the block that just arrived and asks for the same address again, so nothing is lost or fetched twice.
+- **It costs one fetch per blocked cycle.** The back end keeps running from the buffer, and a fetch brings
+  two instructions, so short blocks usually cost nothing.
+- **The address and `fetch_blocked` go together.** The memory's answer comes a cycle later, when fetch may
+  already have the address port again.
+- **Several users need an arbiter.** It picks one, sends its address to the memory, and drives
+  `fetch_blocked` with the OR of their requests.
+- **It must not depend on `stall` or `instructionAddress`**, or there could be a combinational loop.
+
+Nothing drives it yet: `CorePrf` sets it to 0 until the LSU exists.
 
 ## InstructionFetcher
 
@@ -26,7 +44,8 @@ address it belongs to.
 - **Two instructions per cycle**, or one after jumping into the middle of an 8-byte block.
 - **A branch predicted taken** changes the address right away. The block already on its way
   is dropped, which costs one cycle.
-- **When the buffer is full** (`stall`), it waits and keeps the block that just arrived.
+- **When the buffer is full or the memory is taken** (`stall`), it waits and keeps the block that just
+  arrived.
 - **A redirect** wins over everything. The next instruction arrives in the buffer 3 cycles
   later.
 
@@ -34,7 +53,7 @@ address it belongs to.
 |---|---|---|
 | `instructionAddress` [31:0] | out | 8-byte block to read |
 | `fetchedInstruction` [63:0] | in | The block asked for one cycle ago |
-| `stall` | in | The buffer has no room for two |
+| `stall` | in | Wait: the buffer has no room for two, or `fetch_blocked` |
 | `redirect_valid`, `redirect_pc` [31:0] | in | Restart here |
 | `instructionA`, `instructionB` | out | Up to two `instruction_entry_t`, A older than B |
 | `instructionA_valid`, `instructionB_valid` | out | Which are real. B is never valid without A |

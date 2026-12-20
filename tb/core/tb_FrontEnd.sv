@@ -9,6 +9,9 @@
 //     than count, never in a redirect cycle);
 //   - it redirects at random to a random address, sometimes while the buffer
 //     is full and the fetcher is stalled.
+// In the second half, the memory is also taken away from fetch at random
+// (fetch_blocked). The next cycle it returns a backward branch that isn't in the
+// program, like the data of a load.
 //
 // The reference is the fetch order the predictor implies: after an instruction
 // at address a comes a + imm if it is a backward branch, else a + 4; after a
@@ -19,7 +22,7 @@
 module tb_FrontEnd;
     import cpu_pkg::*;
 
-    localparam int CYCLES = 50000;
+    localparam int CYCLES = 100000;
     localparam int NWORDS = 256;            // memory size, in instructions
 
     logic clk = 0, rst = 1;
@@ -29,8 +32,10 @@ module tb_FrontEnd;
     logic [31:0] mem [NWORDS];
     logic [63:0] mem_data;
     logic [31:0] iaddr;
+    logic fetch_blocked = 0;
     always_ff @(posedge clk)
-        mem_data <= {mem[(iaddr[31:2] + 1) % NWORDS], mem[iaddr[31:2] % NWORDS]};
+        if (fetch_blocked) mem_data <= {2{32'hFE00_00E3}};
+        else mem_data <= {mem[(iaddr[31:2] + 1) % NWORDS], mem[iaddr[31:2] % NWORDS]};
 
     function automatic logic [31:0] word_at(input logic [31:0] addr);
         return mem[addr[31:2] % NWORDS];
@@ -48,6 +53,7 @@ module tb_FrontEnd;
         .rst(rst),
         .instructionAddress(iaddr),
         .fetchedInstruction(mem_data),
+        .fetch_blocked(fetch_blocked),
         .redirect_valid(redirect_valid),
         .redirect_pc(redirect_pc),
         .entry0(entry0),
@@ -98,7 +104,7 @@ module tb_FrontEnd;
     // ---------------- Run ----------------
     int errors = 0, checks = 0, popped = 0, redirects = 0, redirects_stalled = 0;
     int empty_run = 0, max_empty_after_start = 0, taken_seen = 0, unaligned_starts = 0;
-    int pop2 = 0;
+    int pop2 = 0, blocked = 0, blocked_stalled = 0, blocked_redirects = 0;
 
     task automatic fail(input string msg);
         errors++;
@@ -136,9 +142,10 @@ module tb_FrontEnd;
         for (int cyc = 0; cyc < CYCLES; cyc++) begin
             // Checks on what the buffer shows now
             if (count > 4) fail($sformatf("count = %0d", count));
-            // The front end must refill quickly, also after a redirect
+            // The front end must refill quickly, also after a redirect. Cycles
+            // without the memory don't count
             if (count == 0) begin
-                empty_run++;
+                if (!fetch_blocked) empty_run++;
                 if (empty_run > max_empty_after_start) max_empty_after_start = empty_run;
                 if (empty_run == 10) fail("buffer empty for 10 cycles: fetch stopped");
             end else begin
@@ -146,6 +153,8 @@ module tb_FrontEnd;
             end
             if (count >= 1) check_entry("entry0", entry0, expect_addr);
             if (count >= 2) check_entry("entry1", entry1, next_addr(expect_addr));
+
+            fetch_blocked = cyc >= CYCLES / 2 && $urandom % 2 == 0;
 
             // The back end's move for this cycle
             redirect_valid = 0;
@@ -162,6 +171,11 @@ module tb_FrontEnd;
                 pop1 = (npop == 2);
             end
             #1;
+            if (fetch_blocked) begin
+                blocked++;
+                if (stall) blocked_stalled++;
+                if (redirect_valid) blocked_redirects++;
+            end
 
             @(posedge clk);
             if (redirect_valid) begin
@@ -182,6 +196,8 @@ module tb_FrontEnd;
                  CYCLES, popped, pop2, taken_seen);
         $display("   %0d redirects (%0d to an address in the upper half of a block, %0d while fetch was stalled)",
                  redirects, unaligned_starts, redirects_stalled);
+        $display("   %0d cycles without the memory (%0d while the buffer was full, %0d with a redirect)",
+                 blocked, blocked_stalled, blocked_redirects);
         $display("   longest run with an empty buffer (including after redirects and at reset): %0d cycles", max_empty_after_start);
         $display("checks %0d, errors %0d", checks, errors);
         if (errors == 0) $display("PASS");

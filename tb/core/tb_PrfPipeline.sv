@@ -58,6 +58,7 @@ module tb_PrfPipeline;
         .rst(rst),
         .instructionAddress(iaddr),
         .fetchedInstruction(mem_data),
+        .fetch_blocked(1'b0),
         .redirect_valid(1'b0),
         .redirect_pc(32'h0),
         .entry0(entry0),

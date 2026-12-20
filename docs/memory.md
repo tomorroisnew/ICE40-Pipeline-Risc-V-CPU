@@ -28,5 +28,6 @@ address is I/O or doesn't exist.
 The iCE40 UP5K has 128 KB of SPRAM, enough for code and data. Two differences from simulation:
 
 - **One port instead of two.** The LSU goes first, and fetch waits a cycle. The instruction buffer hides
-  most of that. The fetcher needs a new input for "no answer this time".
+  most of that. The back end takes the memory with
+  [`fetch_blocked`](frontend.md#giving-the-memory-to-the-back-end).
 - **It starts empty.** A small boot loader copies the program from the board's flash chip.

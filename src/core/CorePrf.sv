@@ -18,6 +18,7 @@ module CorePrf (
         .rst(rst),
         .instructionAddress(instructionAddress),
         .fetchedInstruction(fetchedInstruction),
+        .fetch_blocked(1'b0),         // Until the LSU shares the memory
         .redirect_valid(redirect_valid),
         .redirect_pc(redirect_pc),
         .entry0(entry0),

@@ -63,6 +63,7 @@ back end can replace `PrfBackEnd` if it uses the same ones.
 | `pop0`, `pop1` | back → front | Taken this cycle, gone in the next. Never more than `count`, never `pop1` without `pop0` |
 | `redirect_valid` | back → front | Throw away everything fetched and restart. Wins over everything else |
 | `redirect_pc` [31:0] | back → front | Where to restart |
+| `fetch_blocked` | back → front | The back end uses the memory this cycle, so [fetch waits](frontend.md#giving-the-memory-to-the-back-end). 0 until the LSU exists |
 
 ## Shared types
 
