@@ -3,7 +3,7 @@
 `PrfBackEnd` runs the instructions: one enters, one starts and one commits per cycle, but
 between entering and committing they can overtake each other.
 
-[Watch an array sum run through the pipeline](pipeline.svg).
+![Datapath of PrfBackEnd: dispatcher, issue queue, payload RAM, execute register and register file feed the ALU, BRU and LSU; write-back returns results to the dispatcher, issue queue, register file and ROB; the ROB commits and flushes.](backend-datapath.svg)
 
 ## The main idea: renaming
 
