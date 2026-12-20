@@ -6,6 +6,8 @@ simulation first and sized for the Lattice iCE40 UP5K FPGA (iCEBreaker board).
 - **Front end:** fetches two instructions per cycle and predicts branches.
 - **Back end:** renames registers, runs instructions out of order and commits them in order.
 
+![CorePrf running an array sum through fetch, rename, issue, execution, write-back and in-order retirement.](docs/pipeline.svg)
+
 **[How it works](docs/README.md)** is the place to start.
 
 ## Status
