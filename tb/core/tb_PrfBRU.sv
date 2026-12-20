@@ -22,7 +22,7 @@ module tb_PrfBRU;
     logic [31:0] rdata0 = '0, rdata1 = '0;
     logic [7:0]  unit_valid = '0, taken = '0;
     logic [5:0]  pd = '0;
-    logic [2:0]  rob_idx = '0, rob_head = '0;
+    logic [ROB_BITS-1:0]  rob_idx = '0, rob_head = '0;
     instruction_entry_t payload = '0;
     prf_exec_result_t   result;
     logic        unit_ready;
@@ -134,7 +134,7 @@ module tb_PrfBRU;
     endtask
 
     task automatic send(input op_e op, input logic [31:0] a, b, off, pc,
-                        input logic pred, input logic [2:0] idx, input logic [5:0] dest);
+                        input logic pred, input logic [ROB_BITS-1:0] idx, input logic [5:0] dest);
         unit_valid = 8'b1 << BRU;
         payload.instruction = encode(op, off);
         payload.address = pc;
@@ -161,7 +161,7 @@ module tb_PrfBRU;
         wrong = next != (pred ? pc + off : pc + 4);
         dest  = (op >= JAL) ? 6'($urandom) : 6'd0;
 
-        rob_head = 3'($urandom);
+        rob_head = ROB_BITS'($urandom);
         send(op, a, b, off, pc, pred, rob_head, dest);
         taken = 8'b1 << BRU;
         #2;
@@ -201,7 +201,7 @@ module tb_PrfBRU;
 
     // --- 2. Named situations ----------------------------------------------------------
     // A wrongly guessed branch at address pc, going to pc + 0x100
-    task automatic wrong_branch(input logic [2:0] idx, input logic [31:0] pc);
+    task automatic wrong_branch(input logic [ROB_BITS-1:0] idx, input logic [31:0] pc);
         send(BEQ, 32'd7, 32'd7, 32'h100, pc, 1'b0, idx, 6'd0);
         taken = 8'b1 << BRU;
         tick;
@@ -209,21 +209,21 @@ module tb_PrfBRU;
     endtask
 
     task automatic test_situations;
-        for (int h = 0; h < 8; h++) begin
-            do_reset; rob_head = 3'(h);
-            wrong_branch(3'(h + 3), 32'h3000);
-            wrong_branch(3'(h + 1), 32'h1000);
-            rob_head = 3'(h + 1); tick;
+        for (int h = 0; h < ROB_SIZE; h++) begin
+            do_reset; rob_head = ROB_BITS'(h);
+            wrong_branch(ROB_BITS'(h + 3), 32'h3000);
+            wrong_branch(ROB_BITS'(h + 1), 32'h1000);
+            rob_head = ROB_BITS'(h + 1); tick;
             #2 check("redirect_pc", redirect_pc, 32'h1100);
             do_flush;
         end
         report("older wrong branch replaces a younger one");
 
-        for (int h = 0; h < 8; h++) begin
-            do_reset; rob_head = 3'(h);
-            wrong_branch(3'(h + 1), 32'h1000);
-            wrong_branch(3'(h + 3), 32'h3000);
-            rob_head = 3'(h + 1); tick;
+        for (int h = 0; h < ROB_SIZE; h++) begin
+            do_reset; rob_head = ROB_BITS'(h);
+            wrong_branch(ROB_BITS'(h + 1), 32'h1000);
+            wrong_branch(ROB_BITS'(h + 3), 32'h3000);
+            rob_head = ROB_BITS'(h + 1); tick;
             #2 check("redirect_pc", redirect_pc, 32'h1100);
             do_flush;
         end
@@ -231,13 +231,13 @@ module tb_PrfBRU;
 
         // Saved 3 places from the head. Two commit, so now it is 1 place away, and
         // a younger one arrives 2 places away
-        for (int h = 0; h < 8; h++) begin
-            do_reset; rob_head = 3'(h);
-            wrong_branch(3'(h + 3), 32'h3000);
-            rob_head = 3'(h + 1); tick;
-            rob_head = 3'(h + 2); tick;
-            wrong_branch(3'(h + 4), 32'h4000);
-            rob_head = 3'(h + 3); tick;
+        for (int h = 0; h < ROB_SIZE; h++) begin
+            do_reset; rob_head = ROB_BITS'(h);
+            wrong_branch(ROB_BITS'(h + 3), 32'h3000);
+            rob_head = ROB_BITS'(h + 1); tick;
+            rob_head = ROB_BITS'(h + 2); tick;
+            wrong_branch(ROB_BITS'(h + 4), 32'h4000);
+            rob_head = ROB_BITS'(h + 3); tick;
             #2 check("redirect_pc", redirect_pc, 32'h3100);
             do_flush;
         end
@@ -246,26 +246,26 @@ module tb_PrfBRU;
         // The younger one executes in the flush cycle: it is thrown away too, so
         // it must not stay saved
         do_reset;
-        wrong_branch(3'd0, 32'h1000);
+        wrong_branch(ROB_BITS'(0), 32'h1000);
         tick;
-        send(BEQ, 32'd7, 32'd7, 32'h100, 32'h2000, 1'b0, 3'd1, 6'd0);
+        send(BEQ, 32'd7, 32'd7, 32'h100, 32'h2000, 1'b0, ROB_BITS'(1), 6'd0);
         #2 check("redirect_pc", redirect_pc, 32'h1100);
         do_flush;
-        rob_head = 3'd1; idle_inputs; tick;
-        wrong_branch(3'd2, 32'h5000);
-        rob_head = 3'd2; tick;
+        rob_head = ROB_BITS'(1); idle_inputs; tick;
+        wrong_branch(ROB_BITS'(2), 32'h5000);
+        rob_head = ROB_BITS'(2); tick;
         #2 check("redirect_pc", redirect_pc, 32'h5100);
         do_flush;
         report("a flush clears the saved address");
 
         // Not taken for 3 cycles, while the inputs change
         do_reset;
-        send(JAL, 0, 0, 32'h40, 32'h2000, 1'b0, 3'd5, 6'd33);
+        send(JAL, 0, 0, 32'h40, 32'h2000, 1'b0, ROB_BITS'(5), 6'd33);
         for (int i = 0; i < 4; i++) begin
             taken = (i == 3) ? 8'b1 << BRU : '0;
             #2;
             check("result.done", 32'(result.done), 1);
-            check("result.rob_idx", 32'(result.rob_idx), 5);
+            check("result.rob_idx", 32'(result.rob_idx), 5 % ROB_SIZE);
             check("result.pd", 32'(result.pd), 33);
             check("result.flush", 32'(result.flush), 1);
             check("result.value", result.value, 32'h2004);
@@ -280,7 +280,7 @@ module tb_PrfBRU;
 
         // A flush drops a waiting result
         do_reset;
-        send(JAL, 0, 0, 32'h40, 32'h2000, 1'b0, 3'd5, 6'd33);
+        send(JAL, 0, 0, 32'h40, 32'h2000, 1'b0, ROB_BITS'(5), 6'd33);
         tick; idle_inputs; tick;
         do_flush;
         #2 check("result.done after flush", 32'(result.done), 0);
@@ -291,23 +291,23 @@ module tb_PrfBRU;
     // --- 3. Random --------------------------------------------------------------------
     // The model's ROB: one row per place
     localparam logic [1:0] WAITING = 0, SENT = 1, DONE = 2;
-    logic        m_bru [8];               // For this unit, or for another one
-    logic [1:0]  m_state [8];
-    int          m_commit_at [8];         // First cycle it can commit in
-    op_e         m_op [8];
-    logic [31:0] m_a [8], m_b [8], m_off [8], m_pc [8], m_next [8];
-    logic        m_pred [8], m_wrong [8];
-    logic [5:0]  m_pd [8];
+    logic        m_bru [ROB_SIZE];               // For this unit, or for another one
+    logic [1:0]  m_state [ROB_SIZE];
+    int          m_commit_at [ROB_SIZE];         // First cycle it can commit in
+    op_e         m_op [ROB_SIZE];
+    logic [31:0] m_a [ROB_SIZE], m_b [ROB_SIZE], m_off [ROB_SIZE], m_pc [ROB_SIZE], m_next [ROB_SIZE];
+    logic        m_pred [ROB_SIZE], m_wrong [ROB_SIZE];
+    logic [5:0]  m_pd [ROB_SIZE];
 
-    logic [2:0] head;
+    logic [ROB_BITS-1:0] head;
     int   count;
     logic arriving, pending;              // Enters the unit now; is in the unit
-    logic [2:0] arriving_idx, pending_idx;
+    logic [ROB_BITS-1:0] arriving_idx, pending_idx;
     int   n_flush = 0, n_held = 0, n_two_wrong = 0, n_in_flush = 0, n_reset = 0;
 
     task automatic push(input int now);
-        logic [2:0] i;
-        i = head + 3'(count);
+        logic [ROB_BITS-1:0] i;
+        i = head + ROB_BITS'(count);
         m_bru[i]   = ($urandom % 4) != 0;
         m_state[i] = WAITING;
         m_op[i]    = op_e'($urandom % OPS);
@@ -325,7 +325,7 @@ module tb_PrfBRU;
 
     task automatic test_random;
         logic commit, send_next;
-        logic [2:0] i, next_idx;
+        logic [ROB_BITS-1:0] i, next_idx;
         int wrong_seen;
         do_reset;
         head = '0; count = 0; arriving = 0; pending = 0; wrong_seen = 0;
@@ -368,14 +368,14 @@ module tb_PrfBRU;
             send_next = 0;
             if (!pending || taken[BRU])
                 for (int k = 0; k < count; k++) begin
-                    i = head + 3'(k);
+                    i = head + ROB_BITS'(k);
                     if (m_bru[i] && m_state[i] == WAITING && ($urandom % 2 == 0)) begin
                         send_next = 1; next_idx = i;
                     end
                 end
             // The other units
             for (int k = 0; k < count; k++) begin
-                i = head + 3'(k);
+                i = head + ROB_BITS'(k);
                 if (!m_bru[i] && m_state[i] == WAITING && ($urandom % 4 == 0)) begin
                     m_state[i] = DONE; m_commit_at[i] = now + 2;
                 end
@@ -386,7 +386,7 @@ module tb_PrfBRU;
             if (pending && !taken[BRU]) n_held++;
             if (rst || flush) begin
                 if (flush) n_flush++; else n_reset++;
-                head = 3'($urandom); count = 0;
+                head = ROB_BITS'($urandom); count = 0;
                 arriving = 0; pending = 0; wrong_seen = 0;
             end else begin
                 if (taken[BRU]) begin
@@ -397,7 +397,7 @@ module tb_PrfBRU;
                 if (commit) begin head++; count--; end
                 arriving = send_next; arriving_idx = next_idx;
                 if (send_next) m_state[next_idx] = SENT;
-                if (count < 8 && ($urandom % 4 != 0)) push(now);
+                if (count < ROB_SIZE && ($urandom % 4 != 0)) push(now);
             end
         end
         rst = 0; flush = 0;

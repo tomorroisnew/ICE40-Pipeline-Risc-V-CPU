@@ -72,10 +72,10 @@ module tb_PrfPipeline;
     prf_issue_entry_t issue_entry;
     logic issue_full = 0, wb_valid = 0, commit = 0;
     logic disp_flush = 0;     // no flushes here: they need a redirect of the front end too
-    logic rob_full = 0;       // the ROB stand-in holds 8, like the real one
+    logic rob_full = 0;       // the ROB stand-in holds ROB_SIZE, like the real one
     logic [5:0] wb_pd = 0;
     prf_rob_entry_t rob_entry, commit_entry = '0;
-    logic [2:0] rob_idx = 0;                  // the ROB stand-in's tail
+    logic [ROB_BITS-1:0] rob_idx = 0;                  // the ROB stand-in's tail
     instruction_entry_t payload_wdata;
     logic payload_we;
 
@@ -243,7 +243,7 @@ module tb_PrfPipeline;
                 end
             end
             commit = do_cmt; commit_entry = cmte;
-            rob_full = (q_rob.size() >= 8);
+            rob_full = (q_rob.size() >= ROB_SIZE);
             @(negedge clk);                       // the dispatcher reads its RAT here
             #1;
 

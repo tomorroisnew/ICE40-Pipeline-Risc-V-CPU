@@ -14,7 +14,7 @@
 module tb_PrfPayloadRam;
     import cpu_pkg::*;
 
-    localparam int ROWS   = 8;
+    localparam int ROWS   = ROB_SIZE;
     localparam int CYCLES = 20000;
 
     logic clk = 0, rst = 0;
@@ -22,7 +22,7 @@ module tb_PrfPayloadRam;
 
     logic               we = 0;
     instruction_entry_t wdata = '0;
-    logic [2:0]         w_rob_idx = 0, r_rob_idx = 0;
+    logic [ROB_BITS-1:0] w_rob_idx = 0, r_rob_idx = 0;
     instruction_entry_t payload;
 
     PrfPayloadRam dut (.*);
@@ -53,9 +53,9 @@ module tb_PrfPayloadRam;
 
     // One clock cycle: drive the inputs, let the rising edge read and write, then
     // check the output and that it holds through the falling edge.
-    task automatic cycle(input logic wen, input logic [2:0] widx,
+    task automatic cycle(input logic wen, input logic [ROB_BITS-1:0] widx,
                          input instruction_entry_t wd,
-                         input logic [2:0] ridx);
+                         input logic [ROB_BITS-1:0] ridx);
         instruction_entry_t held;
         we = wen; w_rob_idx = widx; wdata = wd; r_rob_idx = ridx;
 
@@ -95,21 +95,21 @@ module tb_PrfPayloadRam;
         @(posedge clk); #1;
 
         // ------------------------------------------------------------
-        section("write all 8 rows, read them back");
-        for (int i = 0; i < ROWS; i++) cycle(1, 3'(i), random_entry(), 0);
-        for (int i = 0; i < ROWS; i++) cycle(0, 0, '0, 3'(i));
+        section("write every row, read them back");
+        for (int i = 0; i < ROWS; i++) cycle(1, ROB_BITS'(i), random_entry(), 0);
+        for (int i = 0; i < ROWS; i++) cycle(0, 0, '0, ROB_BITS'(i));
         checks++;
-        if (m_written != 8'hFF) fail("not every row was written");
+        if (m_written != '1) fail("not every row was written");
 
         // ------------------------------------------------------------
         section("every field survives (instruction, address, pred_taken)");
         a.instruction = 32'hFFFF_FFFF; a.address = 32'hFFFF_FFFF; a.pred_taken = 1;
         b.instruction = 32'h0000_0000; b.address = 32'h0000_0000; b.pred_taken = 0;
-        cycle(1, 5, a, 0);
-        cycle(1, 6, b, 0);
-        cycle(0, 0, '0, 5);
+        cycle(1, 1, a, 0);
+        cycle(1, 2, b, 0);
+        cycle(0, 0, '0, 1);
         checks++; if (r_payload !== a) fail("all-ones row came back different");
-        cycle(0, 0, '0, 6);
+        cycle(0, 0, '0, 2);
         checks++; if (r_payload !== b) fail("all-zeros row came back different");
         a.instruction = 32'h1234_5678; a.address = 32'h0000_0FFE; a.pred_taken = 1;
         cycle(1, 2, a, 0);
@@ -126,16 +126,16 @@ module tb_PrfPayloadRam;
 
         // ------------------------------------------------------------
         section("a write changes only its own row");
-        for (int i = 0; i < ROWS; i++) cycle(1, 3'(i), random_entry(), 0);
-        cycle(1, 4, random_entry(), 0);
-        for (int i = 0; i < ROWS; i++) cycle(0, 0, '0, 3'(i));
+        for (int i = 0; i < ROWS; i++) cycle(1, ROB_BITS'(i), random_entry(), 0);
+        cycle(1, 2, random_entry(), 0);
+        for (int i = 0; i < ROWS; i++) cycle(0, 0, '0, ROB_BITS'(i));
 
         // ------------------------------------------------------------
         section("write one row and read another in the same cycle");
         a = random_entry();
-        cycle(1, 7, a, 1);                            // dispatch row 7, issue row 1
-        cycle(1, 0, random_entry(), 7);               // next cycle: row 7 is readable
-        checks++; if (r_payload !== a) fail("row 7 not readable the cycle after its write");
+        cycle(1, ROWS - 1, a, 1);                         // dispatch the last row, issue row 1
+        cycle(1, 0, random_entry(), ROWS - 1);               // next cycle: the last row is readable
+        checks++; if (r_payload !== a) fail("the last row not readable the cycle after its write");
 
         // ------------------------------------------------------------
         section("same row written and read in one cycle: the read sees the old value");
@@ -149,20 +149,20 @@ module tb_PrfPayloadRam;
 
         // ------------------------------------------------------------
         section("the output holds between reads");
-        cycle(0, 0, '0, 5);
+        cycle(0, 0, '0, 1);
         a = r_payload;
-        for (int i = 0; i < 4; i++) cycle(1, 5, random_entry(), 3'(i));   // row 5 rewritten
-        cycle(0, 0, '0, 5);
-        checks++; if (r_payload === a) fail("row 5 still shows the old value after rewrites");
+        for (int i = 0; i < 4; i++) cycle(1, 1, random_entry(), ROB_BITS'(i));   // row 1 rewritten
+        cycle(0, 0, '0, 1);
+        checks++; if (r_payload === a) fail("row 1 still shows the old value after rewrites");
 
         // ------------------------------------------------------------
         section($sformatf("random: %0d cycles against the model", CYCLES));
         for (int n = 0; n < CYCLES; n++) begin
             logic wen;
-            logic [2:0] widx, ridx;
+            logic [ROB_BITS-1:0] widx, ridx;
             wen  = ($urandom % 4 != 0);
-            widx = 3'($urandom);
-            ridx = 3'($urandom);
+            widx = ROB_BITS'($urandom);
+            ridx = ROB_BITS'($urandom);
             if (wen && widx == ridx) hit_same_row++;
             else if (wen) hit_both++;
             if (!wen) hit_reread++;

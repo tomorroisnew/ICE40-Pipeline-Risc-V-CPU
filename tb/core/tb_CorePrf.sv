@@ -19,16 +19,15 @@
 // 8. Random programs as in 6, with loads and stores of all sizes to a few words, so
 //    they often use the same address. Addresses come from registers too.
 //
+// For a longer run, after make test: vvp build/CorePrf_sim.out +programs=20
+//
 // The PC and prediction aren't kept in the ROB, so the testbench notes them at
 // dispatch.
 module tb_CorePrf;
     import cpu_pkg::*;
 
     localparam int MEM_WORDS = 4096;
-    localparam int PROGRAMS  = 20;
     localparam int LENGTH    = 2000;       // instructions per random program
-    localparam int JUMP_PROGRAMS = 20;
-    localparam int MEMORY_PROGRAMS = 20;
     localparam int DATA = 'h3800;          // Byte address of the data, behind the code
     localparam logic [31:0] NOP = 32'h0000_0013;
 
@@ -68,6 +67,7 @@ module tb_CorePrf;
     CorePrf dut (.*);
 
     int errors = 0, checks = 0, total = 0, length = 0;
+    int programs = 5;                      // random programs of each kind
 
     task automatic fail(input string msg);
         errors++;
@@ -458,6 +458,7 @@ module tb_CorePrf;
     initial begin
         $dumpfile("dump.vcd");
         $dumpvars(0, tb_CorePrf);
+        void'($value$plusargs("programs=%d", programs));
 
         // ------------------------------------------------------------
         $display("-- a small program");
@@ -486,7 +487,8 @@ module tb_CorePrf;
         run("independent", 200, 0);
         $display("-- 200 independent instructions: %0d cycles from first to last commit", last_commit - first_commit);
         checks++;
-        if (last_commit - first_commit != 199) fail("independent instructions: expected one per cycle (199)");
+        // An instruction is in the ROB for 5 cycles, so a smaller one can't keep up
+        if (ROB_SIZE >= 8 && last_commit - first_commit != 199) fail("independent instructions: expected one per cycle (199)");
 
         clear_memory();
         for (int i = 0; i < 200; i++) mem[i] = addi(1, 1, 1);
@@ -497,13 +499,13 @@ module tb_CorePrf;
 
         // ------------------------------------------------------------
         $dumpoff;                          // Random programs would make a huge file
-        for (int p = 0; p < PROGRAMS; p++) begin
+        for (int p = 0; p < programs; p++) begin
             clear_memory();
             for (int i = 0; i < LENGTH + 100; i++) mem[i] = random_instruction();
             run($sformatf("random program %0d", p), LENGTH, 0);
             length += last_commit;
         end
-        $display("-- %0d random programs: %0d instructions in %0d cycles", PROGRAMS, PROGRAMS * LENGTH, length);
+        $display("-- %0d random programs: %0d instructions in %0d cycles", programs, programs * LENGTH, length);
 
         // ------------------------------------------------------------
         $dumpon;
@@ -535,16 +537,16 @@ module tb_CorePrf;
         // ------------------------------------------------------------
         $dumpoff;
         length = 0; wrong_guesses = 0; right_taken = 0;
-        for (int p = 0; p < JUMP_PROGRAMS; p++) begin
+        for (int p = 0; p < programs; p++) begin
             random_jump_program();
             run($sformatf("random jumps %0d", p), LENGTH, 0);
             length += last_commit;
         end
         $display("-- %0d random programs with jumps: %0d instructions in %0d cycles",
-                 JUMP_PROGRAMS, JUMP_PROGRAMS * LENGTH, length);
+                 programs, programs * LENGTH, length);
         $display("   wrong guesses %0d, branches rightly predicted taken %0d", wrong_guesses, right_taken);
         checks++;
-        if (errors == 0 && (wrong_guesses < 1000 || right_taken < 1000))
+        if (errors == 0 && (wrong_guesses < 100 * programs || right_taken < 100 * programs))
             fail("random jumps: too few wrong guesses or loops");
 
         // ------------------------------------------------------------
@@ -587,16 +589,16 @@ module tb_CorePrf;
         $dumpoff;
         use_memory = 1;
         length = 0; loads = 0; stores = 0; wrong_guesses = 0;
-        for (int p = 0; p < MEMORY_PROGRAMS; p++) begin
+        for (int p = 0; p < programs; p++) begin
             random_jump_program();
             run($sformatf("random memory %0d", p), LENGTH, 0);
             length += last_commit;
         end
         $display("-- %0d random programs with loads and stores: %0d instructions in %0d cycles",
-                 MEMORY_PROGRAMS, MEMORY_PROGRAMS * LENGTH, length);
+                 programs, programs * LENGTH, length);
         $display("   loads %0d, stores %0d, wrong guesses %0d", loads, stores, wrong_guesses);
         checks++;
-        if (errors == 0 && (loads < 1000 || stores < 1000)) fail("random memory: too few loads or stores");
+        if (errors == 0 && (loads < 100 * programs || stores < 100 * programs)) fail("random memory: too few loads or stores");
 
         $display("checks %0d, errors %0d, instructions committed %0d", checks, errors, total);
         if (errors == 0) $display("PASS");

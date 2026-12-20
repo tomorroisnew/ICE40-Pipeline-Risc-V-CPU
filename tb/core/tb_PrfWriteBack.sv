@@ -29,7 +29,7 @@ module tb_PrfWriteBack;
     logic [7:0][W-1:0] others = '0;          // the other units, for the test of all 8
     logic [7:0]  taken;
     logic        wb_done, wb_flush;
-    logic [2:0]  wb_rob_idx;
+    logic [ROB_BITS-1:0] wb_rob_idx;
     logic [5:0]  wb_pd;
     logic [31:0] wb_value;
 
@@ -53,7 +53,7 @@ module tb_PrfWriteBack;
     function automatic prf_exec_result_t random_packet(input logic done);
         prf_exec_result_t p;
         p.done    = done;
-        p.rob_idx = 3'($urandom);
+        p.rob_idx = ROB_BITS'($urandom);
         p.flush   = 1'($urandom);
         p.pd      = 6'($urandom);
         p.value   = $urandom;
@@ -128,7 +128,7 @@ module tb_PrfWriteBack;
     function automatic logic [W-1:0] numbered(input int u, input int n);
         prf_exec_result_t p;
         p.done    = 1'b1;
-        p.rob_idx = 3'(n);
+        p.rob_idx = ROB_BITS'(n);
         p.flush   = 1'(n >> 3);
         p.pd      = 6'(n * 7 + u);
         p.value   = {2'(u), 30'(n)};
@@ -166,9 +166,9 @@ module tb_PrfWriteBack;
         $dumpfile("dump.vcd");
         $dumpvars(0, tb_PrfWriteBack);
 
-        // PrfWriteBack and PrfBackEnd have this width written out as [42:0]
+        // The width of the results port; cpu_pkg adds it up by hand
         checks++;
-        if (W != 43) fail($sformatf("prf_exec_result_t is %0d bits, the results port has 43", W));
+        if (W != RESULT_BITS) fail($sformatf("prf_exec_result_t is %0d bits, RESULT_BITS is %0d", W, RESULT_BITS));
 
         // Power-on reset; the outputs are unknown before it
         rst = 1; #1; clk = 1; #1; clk = 0; rst = 0;

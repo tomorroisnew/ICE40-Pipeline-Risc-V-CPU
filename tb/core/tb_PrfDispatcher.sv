@@ -24,7 +24,7 @@
 // The testbench is also the ROB: it keeps every popped instruction's
 // rob_entry in order and hands the oldest back as commit_entry. It checks
 // rob_entry against the model, and the committed RAT and free list after every
-// random cycle. Its tail (pushes counted mod 8) drives rob_idx; the testbench
+// random cycle. Its tail (pushes counted mod ROB_SIZE) drives rob_idx; the testbench
 // checks that issue_entry carries it, and that the payload RAM write (wdata,
 // we) is entry0 and pop0.
 //
@@ -48,7 +48,7 @@ module tb_PrfDispatcher;
     prf_rob_entry_t rob_entry;
     logic        rob_push;
     logic        commit = 0;
-    logic [2:0]  rob_idx = 0;                 // the ROB stand-in's tail
+    logic [ROB_BITS-1:0] rob_idx = 0;                 // the ROB stand-in's tail
     instruction_entry_t wdata;
     logic        we;
     logic        pop0;
@@ -57,7 +57,7 @@ module tb_PrfDispatcher;
     // The issue-queue fields, unpacked for the checks
     execution_units_e unit;
     logic [5:0]  ps1, ps2, pd;
-    logic [2:0]  iq_rob_idx;
+    logic [ROB_BITS-1:0] iq_rob_idx;
     logic        ready1, ready2;
     assign unit        = issue_entry.unit;
     assign ps1         = issue_entry.ps1;
@@ -211,7 +211,7 @@ module tb_PrfDispatcher;
             for (int i = 0; i < 32; i++) m_rat[i] = m_crat[i];
             m_free = m_cfree;
             m_busy = '0;
-            rob_idx = rob_idx - 3'(q_rob.size());     // tail back to head
+            rob_idx = rob_idx - ROB_BITS'(q_rob.size());     // tail back to head
             q_rob.delete();
         end
         #1;
@@ -541,7 +541,7 @@ module tb_PrfDispatcher;
             // ROB full when 8 are in flight (counted before this cycle's
             // commit frees one), sometimes at random; flush now and then, with
             // or without a commit of the head in the same cycle
-            rfull = (q_rob.size() >= 8) || ($urandom % 16 == 0);
+            rfull = (q_rob.size() >= ROB_SIZE) || ($urandom % 16 == 0);
             fl = ($urandom % 40 == 0);
             if (cnt >= 1 && rfull) hit_rob_full++;
             if (fl) hit_flush++;

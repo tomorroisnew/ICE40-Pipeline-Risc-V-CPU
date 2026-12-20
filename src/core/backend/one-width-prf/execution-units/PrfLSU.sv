@@ -22,7 +22,7 @@ module PrfLSU (
     // From execute register
     input logic [7:0] unit_valid,      // one bit per unit, like unit_ready and taken
     input logic [5:0] pd,
-    input logic [2:0] rob_idx,
+    input logic [cpu_pkg::ROB_BITS-1:0] rob_idx,
 
     // From payload ram
     input cpu_pkg::instruction_entry_t payload,
@@ -37,7 +37,7 @@ module PrfLSU (
     output logic unit_ready,
 
     // From rob
-    input logic [2:0] rob_head,
+    input logic [cpu_pkg::ROB_BITS-1:0] rob_head,
 
     // Expose to instruction fetcher to take control of the memory
     output logic fetch_blocked,
@@ -79,8 +79,8 @@ module PrfLSU (
     // Loads do their shit, stores have to wait till commit
     // memory_entry_t memory_entries [8];
     memory_entry_t instace;
-    (* no_rw_check *) logic [$bits(instace)-1:0] memory_entries [8]; // Yosys hacky shit
-    logic [7:0] entry_free;
+    (* no_rw_check *) logic [$bits(instace)-1:0] memory_entries [cpu_pkg::ROB_SIZE]; // Yosys hacky shit
+    logic [cpu_pkg::ROB_SIZE-1:0] entry_free;
 
     logic [31:0] address;
     // assign address = rdata0 + imm_i;

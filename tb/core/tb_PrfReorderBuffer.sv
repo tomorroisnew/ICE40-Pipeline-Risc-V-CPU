@@ -21,17 +21,17 @@ module tb_PrfReorderBuffer;
     always #5 clk = ~clk;
 
     logic       wb_done = 0, wb_flush = 0;
-    logic [2:0] wb_rob_idx = 0;
+    logic [ROB_BITS-1:0] wb_rob_idx = 0;
     prf_rob_entry_t rob_entry = '0, commit_entry;
     logic       rob_push = 0;
-    logic [2:0] rob_idx, rob_head;
+    logic [ROB_BITS-1:0] rob_idx, rob_head;
     logic       flush, rob_full, commit;
 
     PrfReorderBuffer dut (.*);
 
     // ---------------- Model ----------------
-    logic [17:0] m_entry [8];
-    logic        m_done [8], m_flush [8];
+    logic [17:0] m_entry [ROB_SIZE];
+    logic        m_done [ROB_SIZE], m_flush [ROB_SIZE];
     int          head = 0, count = 0;
 
     int errors = 0, checks = 0;
@@ -39,7 +39,7 @@ module tb_PrfReorderBuffer;
         commits = 0;
 
     function automatic int tail();
-        tail = (head + count) % 8;
+        tail = (head + count) % ROB_SIZE;
     endfunction
 
     task automatic fail(input string msg);
@@ -65,17 +65,17 @@ module tb_PrfReorderBuffer;
                          input logic wb = 0, input int wbi = 0, input logic wbf = 0);
         logic exp_commit, exp_flush;
         rob_push = push; rob_entry = prf_rob_entry_t'(e);
-        wb_done = wb; wb_rob_idx = 3'(wbi); wb_flush = wbf;
+        wb_done = wb; wb_rob_idx = ROB_BITS'(wbi); wb_flush = wbf;
         #1;
         exp_commit = (count > 0) && m_done[head];
         exp_flush  = exp_commit && m_flush[head];
         expect_bit("commit", commit, exp_commit);
         expect_bit("flush", flush, exp_flush);
-        expect_bit("rob_full", rob_full, count == 8);
+        expect_bit("rob_full", rob_full, count == ROB_SIZE);
         checks += 2;
-        if (rob_idx !== 3'(tail()))
+        if (rob_idx !== ROB_BITS'(tail()))
             fail($sformatf("rob_idx = %0d, expected %0d (the tail: next free entry)", rob_idx, tail()));
-        if (rob_head !== 3'(head)) fail($sformatf("rob_head = %0d, expected %0d", rob_head, head));
+        if (rob_head !== ROB_BITS'(head)) fail($sformatf("rob_head = %0d, expected %0d", rob_head, head));
         if (exp_commit) begin
             checks++;
             if (commit_entry !== m_entry[head])
@@ -89,7 +89,7 @@ module tb_PrfReorderBuffer;
         end
         if (wb) begin m_done[wbi] = 1; m_flush[wbi] = wbf; end
         if (push) count++;
-        if (exp_commit) begin head = (head + 1) % 8; count--; commits++; end
+        if (exp_commit) begin head = (head + 1) % ROB_SIZE; count--; commits++; end
         #1;
         if (exp_flush) begin
             count = 0;
@@ -156,16 +156,16 @@ module tb_PrfReorderBuffer;
         cycle(0, , 1, a); cycle();
         expect_bit("commits without a flush", r_flush, 0);
 
-        section("full after 8, and the indexes wrap");
+        section($sformatf("full after %0d, and the indexes wrap", ROB_SIZE));
         do_reset();
-        for (int i = 0; i < 8; i++) begin
+        for (int i = 0; i < ROB_SIZE; i++) begin
             expect_bit("not full yet", rob_full, 0);
             cycle(1, entry(i));
         end
         expect_bit("full", rob_full, 1);
         cycle();
-        for (int i = 7; i >= 0; i--) cycle(0, , 1, (head + i) % 8);
-        for (int i = 0; i < 8; i++) begin
+        for (int i = ROB_SIZE - 1; i >= 0; i--) cycle(0, , 1, (head + i) % ROB_SIZE);
+        for (int i = 0; i < ROB_SIZE; i++) begin
             cycle();
             checks++; if (r_entry !== entry(i)) fail($sformatf("commit %0d is wrong", i));
         end
@@ -180,9 +180,9 @@ module tb_PrfReorderBuffer;
 
         section("push and commit in the same cycle keep the count");
         do_reset();
-        for (int i = 0; i < 7; i++) cycle(1, entry(i));
-        for (int i = 0; i < 7; i++) cycle(0, , 1, i == 0 ? (head + 6) % 8 : (head + i - 1) % 8);
-        cycle(1, entry(7)); cycle();
+        for (int i = 0; i < ROB_SIZE - 1; i++) cycle(1, entry(i));
+        for (int i = 0; i < ROB_SIZE - 1; i++) cycle(0, , 1, i == 0 ? (head + ROB_SIZE - 2) % ROB_SIZE : (head + i - 1) % ROB_SIZE);
+        cycle(1, entry(ROB_SIZE - 1)); cycle();
 
         section("a mispredict commits, flushes, and empties the ROB");
         do_reset();
@@ -202,18 +202,18 @@ module tb_PrfReorderBuffer;
         section("a flush with a full ROB; the flush bit doesn't stick to the entry");
         do_reset();
         a = tail();
-        for (int i = 0; i < 8; i++) cycle(1, entry(i));
+        for (int i = 0; i < ROB_SIZE; i++) cycle(1, entry(i));
         cycle(0, , 1, a, 1);
         cycle(); expect_bit("flush", r_flush, 1);
         expect_bit("not full", rob_full, 0);
-        for (int i = 0; i < 8; i++) begin
+        for (int i = 0; i < ROB_SIZE; i++) begin
             a = tail(); cycle(1, entry(i)); cycle(0, , 1, a); cycle();
             expect_bit("commits", r_commit, 1);
             expect_bit("doesn't flush again", r_flush, 0);
         end
 
         section("reset in the middle empties it");
-        for (int i = 0; i < 5; i++) cycle(1, entry(i));
+        for (int i = 0; i < ROB_SIZE - 1; i++) cycle(1, entry(i));
         cycle(0, , 1, head);
         do_reset();
         cycle(); cycle();
@@ -227,24 +227,24 @@ module tb_PrfReorderBuffer;
                 if (n % 200 == 0) begin                // busy and quiet stretches
                     rate_push = 1 + $urandom % 9; rate_wb = 1 + $urandom % 9;
                 end
-                w = -1; k = $urandom % 8;
+                w = -1; k = $urandom % ROB_SIZE;
                 for (int i = 0; i < count; i++) begin
-                    e = (head + (i + k) % count) % 8;
+                    e = (head + (i + k) % count) % ROB_SIZE;
                     if (!m_done[e]) w = e;
                 end
                 wb = (w >= 0) && ($urandom % 10 < rate_wb);
                 wbf = wb ? ($urandom % 25 == 0) : 1'($urandom);
-                push = (count < 8) && ($urandom % 10 < rate_push)
+                push = (count < ROB_SIZE) && ($urandom % 10 < rate_push)
                        && !(count > 0 && m_done[head] && m_flush[head]);
 
-                if (count == 8) hit_full++;
+                if (count == ROB_SIZE) hit_full++;
                 if (count == 0) hit_empty++;
                 if (count > 0 && m_done[head] && m_flush[head]) begin
                     hit_flush++; if (wb) hit_flush_wb++;
                 end else if (count > 0 && m_done[head] && push) hit_both++;
                 if (wb && w != head && !m_done[head]) hit_ooo++;
 
-                cycle(push, 18'($urandom), wb, wb ? w : $urandom % 8, wbf);
+                cycle(push, 18'($urandom), wb, wb ? w : $urandom % ROB_SIZE, wbf);
             end
         end
         checks++;

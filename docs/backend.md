@@ -3,10 +3,7 @@
 `PrfBackEnd` runs the instructions: one enters, one starts and one commits per cycle, but
 between entering and committing they can overtake each other.
 
-![Block diagram: the dispatcher fills the issue queue, payload RAM and ROB; the issue queue sends ready instructions to the units; write-back stores their results; the ROB commits in order.](block-diagram.svg)
-
-Black: an instruction's way through. Blue: results coming back. Red: commit and flush.
-Grey dashed boxes don't exist yet.
+[Watch an array sum run through the pipeline](pipeline.svg).
 
 ## The main idea: renaming
 
@@ -34,12 +31,29 @@ of wrong instructions are never seen.
 - **Everything is stored on the rising edge.** The exception is the RAT, read on the falling
   edge so the answer is there in the same cycle.
 - **`rob_idx` is an instruction's name.** It is its place in the ROB and its row in the payload
-  RAM. To compare ages, use `rob_idx - rob_head` in 3 bits: smaller is older.
+  RAM. To compare ages, use `rob_idx - rob_head` in `ROB_BITS` bits: smaller is older.
 - **`unit_valid`, `unit_ready`, `taken` and `results` have one slot per unit**, indexed by
   `execution_units_e`. No shared module names a unit.
 - **`flush` comes only from the ROB**, when the instruction that caused it is the oldest. So
   everything else is younger, and every module simply empties itself.
 - **`PrfBackEnd` only connects modules.** Logic goes inside them.
+
+## Sizes you can change
+
+Two numbers in [`cpu_pkg.sv`](../src/core/cpu_pkg.sv). Everything else follows from them, the testbenches too.
+
+| Name | Now | Meaning | Limits |
+|---|---:|---|---|
+| `ROB_SIZE` | 8 | Instructions in flight | A power of two, at least 4, because `rob_idx` counts around |
+| `ISSUE_QUEUE_SIZE` | 3 | Instructions waiting for their inputs | From 2 up to `ROB_SIZE` |
+
+- **An instruction spends 5 cycles in the ROB**, so with fewer than 5 entries the CPU can't commit one per cycle.
+- **A ROB of more than 8 hardly helps yet.** There are only 8 spare physical registers, and that number doesn't
+  follow `ROB_SIZE`. An instruction that writes a register waits when they run out.
+- **A fourth issue queue slot** costs about 80 LUTs and makes programs at most 2% faster. Slow units, like a divider,
+  will make a bigger queue more useful.
+
+The tables below show the widths for a ROB of 8.
 
 ## Modules
 
@@ -81,7 +95,7 @@ Combinational, inside the dispatcher.
 
 ### PrfIssueQueue
 
-Four slots where instructions wait for their inputs. Each cycle, the **oldest** one whose inputs
+A few slots (`ISSUE_QUEUE_SIZE`) where instructions wait for their inputs. Each cycle, the **oldest** one whose inputs
 and unit are ready leaves. An older one that is still waiting doesn't block a younger one.
 
 | Signal | Dir | Meaning |
@@ -130,7 +144,7 @@ same cycle, so everything reaches the unit together.
 
 ### Execution units
 
-`PrfALU`, `PrfBRU` and `PrfLSU` today. All units have the same interface: see
+`PrfALU_optimized`, `PrfBRU` and `PrfLSU` today. All units have the same interface: see
 [execution units](execution-units.md). The BRU also gives the front end `redirect_pc`, and the LSU has the data
 memory port and `fetch_blocked`.
 
@@ -144,7 +158,7 @@ the others keep their result until it is their turn.
 
 | Signal | Dir | Meaning |
 |---|---|---|
-| `results` [7:0][42:0] | in | One `prf_exec_result_t` per unit. The width is written out because of [Yosys](development.md#yosys) |
+| `results` [7:0][42:0] | in | One `prf_exec_result_t` per unit. The width is `RESULT_BITS`, because of [Yosys](development.md#yosys) |
 | `taken` [7:0] | out | This unit's result was accepted |
 | `flush` | in | Drop the result waiting to go out |
 | `wb_done` | out | There is a result. Other modules call it `wb_valid` or `wrenable` |

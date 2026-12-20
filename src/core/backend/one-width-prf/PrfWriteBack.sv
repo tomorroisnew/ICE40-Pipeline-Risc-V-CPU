@@ -5,7 +5,7 @@ module PrfWriteBack (
     // One result per unit, indexed by execution_units_e. Each is a
     // cpu_pkg::prf_exec_result_t (43 bits), as plain bits because Yosys
     // doesn't support arrays of structs
-    input logic [7:0][42:0] results,
+    input logic [7:0][cpu_pkg::RESULT_BITS-1:0] results,
 
     // 1 = this unit's result was accepted. Done but not taken: it has to stall.
     // One bit per unit, indexed by execution_units_e
@@ -13,7 +13,7 @@ module PrfWriteBack (
 
     // To rob
     output logic wb_done,
-    output logic [2:0] wb_rob_idx,
+    output logic [cpu_pkg::ROB_BITS-1:0] wb_rob_idx,
     output logic wb_flush,
 
     // To prf for writebacks

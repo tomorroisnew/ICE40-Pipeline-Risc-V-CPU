@@ -27,7 +27,7 @@ module PrfDispatcher (
     input logic commit,
 
     // From rob, the tail of the rob buffer
-    input logic [2:0] rob_idx,
+    input logic [cpu_pkg::ROB_BITS-1:0] rob_idx,
     input logic flush, rob_full,
 
     // To Payload Ram. All big data that the execution units will need

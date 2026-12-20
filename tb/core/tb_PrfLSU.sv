@@ -23,7 +23,7 @@ module tb_PrfLSU;
     logic [31:0] rdata0 = 0, rdata1 = 0;
     logic [7:0] unit_valid = 0, taken = 0;
     logic [5:0] pd = 0;
-    logic [2:0] rob_idx = 0, rob_head = 0;
+    logic [ROB_BITS-1:0] rob_idx = 0, rob_head = 0;
     instruction_entry_t payload = '0;
     prf_exec_result_t result;
     logic unit_ready, fetch_blocked;
@@ -88,12 +88,12 @@ module tb_PrfLSU;
     endfunction
 
     // ---------------- The ROB and the memory ----------------
-    int          kind     [8];
-    logic [31:0] address  [8];
-    logic [31:0] value    [8];             // what a store writes
-    logic [5:0]  dest     [8];
-    logic        executed [8], sent [8], finished [8], ready [8];
-    logic [2:0]  head, tail;
+    int          kind     [ROB_SIZE];
+    logic [31:0] address  [ROB_SIZE];
+    logic [31:0] value    [ROB_SIZE];             // what a store writes
+    logic [5:0]  dest     [ROB_SIZE];
+    logic        executed [ROB_SIZE], sent [ROB_SIZE], finished [ROB_SIZE], ready [ROB_SIZE];
+    logic [ROB_BITS-1:0] head, tail;
     int          count;
     logic [7:0]  mem [128];                // one byte each; only address[6:0] counts
 
@@ -128,7 +128,7 @@ module tb_PrfLSU;
     // allowed: which kinds may appear, one bit each
     task automatic run(input string title, input logic [KINDS-1:0] allowed);
         logic can_execute, wb_valid, accept, do_commit;
-        logic [2:0] wb_idx, e;
+        logic [ROB_BITS-1:0] wb_idx, e;
         int idle, k;
         logic [11:0] imm;
         logic [3:0] mask;
@@ -151,7 +151,8 @@ module tb_PrfLSU;
             rdata0 = $urandom; rdata1 = $urandom; pd = $urandom; rob_idx = $urandom;
             payload = {$urandom, $urandom, $urandom};
             if (can_execute && count != 0 && $urandom % 4 != 0) begin
-                e = head + 3'($urandom % count);
+                e = head + ROB_BITS'($urandom % count);
+                if ($urandom % 8 == 0) e = head;       // so a big ROB doesn't wait too long
                 if (!executed[e]) begin
                     imm = $urandom;
                     rob_idx = e;
@@ -243,12 +244,12 @@ module tb_PrfLSU;
             can_execute = unit_ready_q;
 
             // Commit the oldest, then take in a new instruction
-            if (do_commit) begin head = head + 3'd1; count--; idle = 0; end
+            if (do_commit) begin head = head + 1'b1; count--; idle = 0; end
             if (flush) begin
                 head = 0; tail = 0; count = 0; wb_valid = 0; read_done = 0;
                 flushes++;
                 can_execute = 1;
-            end else if (count < 8 && $urandom % 4 != 0) begin
+            end else if (count < ROB_SIZE && $urandom % 4 != 0) begin
                 kind[tail] = OTHER;
                 if ($urandom % 3 != 0) do kind[tail] = $urandom % KINDS; while (!allowed[kind[tail]]);
                 address[tail] = $urandom;
@@ -257,7 +258,7 @@ module tb_PrfLSU;
                 value[tail] = $urandom;
                 dest[tail] = is_store(kind[tail]) ? 6'd0 : 6'($urandom % 40);
                 executed[tail] = 0; sent[tail] = 0; finished[tail] = 0; ready[tail] = 0;
-                tail = tail + 3'd1; count++;
+                tail = tail + 1'b1; count++;
             end
 
             if (idle == 100) begin

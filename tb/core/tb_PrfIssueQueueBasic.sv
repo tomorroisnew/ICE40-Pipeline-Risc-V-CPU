@@ -13,10 +13,10 @@ module tb_PrfIssueQueueBasic;
     logic       issue_valid = 0, issue_full, flush = 0;
     logic       wb_valid = 0;
     logic [5:0] wb_pd = 0;
-    logic [2:0] rob_head = 0;
+    logic [ROB_BITS-1:0] rob_head = 0;
     prf_issue_entry_t execute_payload;
     execution_units_e unit;
-    logic [2:0] rob_idx;
+    logic [ROB_BITS-1:0] rob_idx;
     assign unit    = execute_payload.unit;
     assign rob_idx = execute_payload.rob_idx;
     logic       execute_ready;
@@ -26,7 +26,7 @@ module tb_PrfIssueQueueBasic;
                        .wb_valid, .wb_pd, .rob_head, .unit_ready, .execute_payload, .execute_ready);
 
     int errors = 0, n_out = 0;
-    logic [2:0] out_rob [64];
+    logic [ROB_BITS-1:0] out_rob [64];
     logic [2:0] out_unit [64];
 
     // Record everything that issues, just before each rising edge
@@ -51,7 +51,7 @@ module tb_PrfIssueQueueBasic;
 
     task automatic insert(input int idx, input logic ready, input execution_units_e u);
         issue_entry = '0;
-        issue_entry.unit = u;       issue_entry.rob_idx = 3'(idx);
+        issue_entry.unit = u;       issue_entry.rob_idx = ROB_BITS'(idx);
         issue_entry.ps1 = 6'd10;    issue_entry.ready1 = ready;
         issue_entry.ps2 = 6'd11;    issue_entry.ready2 = ready;
         issue_valid = 1;
@@ -83,32 +83,32 @@ module tb_PrfIssueQueueBasic;
         check("rob_idx", out_rob[0], 3);
         check("unit", out_unit[0], MDU);
 
-        $display("-- rob_idx 7 issues too");
-        do_reset(); insert(7, 1, ALU1); idle(6);
+        $display("-- the last rob_idx issues too");
+        do_reset(); insert(ROB_SIZE - 1, 1, ALU1); idle(6);
         check("issued", n_out, 1);
-        check("rob_idx", out_rob[0], 7);
+        check("rob_idx", out_rob[0], ROB_SIZE - 1);
 
         $display("-- six in a row: each once, in order");
         do_reset();
         for (int i = 0; i < 6; i++) insert(i, 1, ALU1);
         idle(8);
         check("issued", n_out, 6);
-        for (int i = 0; i < 6; i++) check($sformatf("issue number %0d", i), out_rob[i], i);
+        for (int i = 0; i < 6; i++) check($sformatf("issue number %0d", i), out_rob[i], i % ROB_SIZE);
 
-        $display("-- not ready: they stay, and four fill the queue");
+        $display("-- not ready: they stay, and fill the queue");
         do_reset();
-        for (int i = 0; i < 3; i++) insert(i, 0, ALU1);
-        idle(2); check("issue_full with 3", issue_full, 0);
-        insert(3, 0, ALU1);
-        idle(2); check("issue_full with 4", issue_full, 1);
+        for (int i = 0; i < ISSUE_QUEUE_SIZE - 1; i++) insert(i, 0, ALU1);
+        idle(2); check("issue_full with one slot left", issue_full, 0);
+        insert(ISSUE_QUEUE_SIZE - 1, 0, ALU1);
+        idle(2); check("issue_full with none left", issue_full, 1);
         check("issued", n_out, 0);
 
         $display("-- flush empties it");
         flush = 1; idle(1); flush = 0; idle(2);
         check("issue_full", issue_full, 0);
-        insert(5, 1, ALU1); idle(6);
+        insert(1, 1, ALU1); idle(6);
         check("issued", n_out, 1);
-        check("rob_idx", out_rob[0], 5);
+        check("rob_idx", out_rob[0], 1);
 
         if (errors == 0) $display("PASS");
         else             $display("FAIL (%0d errors)", errors);

@@ -53,11 +53,13 @@ Each unit builds its own immediate, where `i` is the instruction:
 
 ## ALU
 
-Works; 1 cycle. Two modules, so another back end can reuse the first:
+Works; 1 cycle. There are two versions with the same ports and the same results. `PrfBackEnd` uses the second:
 
-- **`ALU`** (shared, combinational) only computes.
-- **`PrfALU`**: the interface above around it. A result that isn't taken goes into a register,
-  `held`, and is offered again every cycle until it is.
+- **`PrfALU`** is the easy one to read. The shared module **`ALU`** only computes, so another back end can reuse
+  it, and `PrfALU` adds the interface above.
+- **`PrfALU_optimized`** is about 220 LUTs smaller and does everything in one module.
+
+In both, a result that isn't taken goes into a register, `held`, and is offered again every cycle until it is.
 
 ### ALU
 
@@ -68,7 +70,18 @@ Works; 1 cycle. Two modules, so another back end can reuse the first:
 | `result` [31:0] | out | |
 
 It chooses its two operands first, so register, immediate and upper-immediate instructions share the same
-hardware. It can still shrink: `-`, `<` and the shifts could share one adder and one shifter.
+hardware.
+
+### PrfALU_optimized
+
+`ALU` has an adder, a subtractor, two comparators and three shifters. This one has one adder and one shifter,
+and changes what goes into them:
+
+- **`a - b` is `a + ~b + 1`**, so the adder can subtract.
+- **`a < b` is a subtraction too.** Unsigned, `a` is smaller if there is no carry out. Signed, it is the sign of the
+  difference, or, when the signs of `a` and `b` differ, simply the negative one.
+- **The shifter only shifts right.** For a left shift, the bits are reversed before and after it. For `sra`, copies of
+  the sign come in from the left instead of zeros.
 
 ## BRU
 
@@ -98,7 +111,7 @@ lasts until `taken`, the address until `flush`.
 Works. Runs loads and stores, **one at a time and in program order**.
 
 - **Each one waits in a row of its own.** When a load or store executes, the LSU works out its address, store
-  data and byte mask, and saves them in row `rob_idx` of a block RAM. There are 8 rows, one for each
+  data and byte mask, and saves them in row `rob_idx` of a block RAM. There is one row for each
   instruction in the ROB, so there is always room. `entry_free` remembers which rows still have work to do.
 - **Only the oldest instruction uses the memory:** the LSU reads row `rob_head` and sends it, if it has work.
 - **That makes stores safe.** A write can't be undone, but when a store is the oldest, every branch before it

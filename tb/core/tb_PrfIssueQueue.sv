@@ -31,7 +31,7 @@ module tb_PrfIssueQueue;
 
     prf_issue_entry_t issue_entry = '0;
     logic       issue_valid = 0, issue_full, flush = 0;
-    logic [2:0] rob_head = 0;
+    logic [ROB_BITS-1:0] rob_head = 0;
     logic       wb_valid = 0;
     logic [5:0] wb_pd = 0;
     logic [7:0] unit_ready = '1;
@@ -39,7 +39,7 @@ module tb_PrfIssueQueue;
     prf_issue_entry_t execute_payload;
     // Its fields, unpacked for the checks
     execution_units_e unit;
-    logic [2:0] rob_idx;
+    logic [ROB_BITS-1:0] rob_idx;
     logic [5:0] ps1, ps2, pd;
     assign unit    = execute_payload.unit;
     assign rob_idx = execute_payload.rob_idx;
@@ -50,11 +50,11 @@ module tb_PrfIssueQueue;
     PrfIssueQueue dut (.*);
 
     // ---------------- Model: one row per ROB index ----------------
-    logic       m_used [8];
-    logic       m_r1 [8], m_r2 [8];
-    logic [5:0] m_ps1 [8], m_ps2 [8], m_pd [8];
-    logic [2:0] m_unit [8];
-    int         m_seq [8];
+    logic       m_used [ROB_SIZE];
+    logic       m_r1 [ROB_SIZE], m_r2 [ROB_SIZE];
+    logic [5:0] m_ps1 [ROB_SIZE], m_ps2 [ROB_SIZE], m_pd [ROB_SIZE];
+    logic [2:0] m_unit [ROB_SIZE];
+    int         m_seq [ROB_SIZE];
     int         seq = 0;
 
     int errors = 0, checks = 0;
@@ -71,13 +71,13 @@ module tb_PrfIssueQueue;
 
     function automatic int m_count();
         m_count = 0;
-        for (int i = 0; i < 8; i++) if (m_used[i]) m_count++;
+        for (int i = 0; i < ROB_SIZE; i++) if (m_used[i]) m_count++;
     endfunction
 
     // The oldest entry with both sources and its unit ready, or -1
     function automatic int m_pick();
         m_pick = -1;
-        for (int i = 0; i < 8; i++)
+        for (int i = 0; i < ROB_SIZE; i++)
             if (m_used[i] && m_r1[i] && m_r2[i] && unit_ready[m_unit[i]] && (m_pick < 0 || m_seq[i] < m_seq[m_pick]))
                 m_pick = i;
     endfunction
@@ -88,9 +88,10 @@ module tb_PrfIssueQueue;
         entry.unit = u;
         entry.ps1 = 6'(s1); entry.ready1 = r1;
         entry.ps2 = 6'(s2); entry.ready2 = r2;
-        entry.pd = 6'(d);   entry.rob_idx = 3'(idx);
+        entry.pd = 6'(d);   entry.rob_idx = ROB_BITS'(idx);
     endfunction
 
+    int mid;
     int r_issued;       // ROB index issued in the last cycle, or -1
 
     // One clock cycle: drive, check the outputs, take the edge, update the model
@@ -104,7 +105,7 @@ module tb_PrfIssueQueue;
         #1;
         p = m_pick();
         checks++;
-        if (issue_full !== (m_count() == 4))
+        if (issue_full !== (m_count() == ISSUE_QUEUE_SIZE))
             fail($sformatf("issue_full = %b with %0d entries", issue_full, m_count()));
         if (!fl) begin
             checks++;
@@ -112,7 +113,7 @@ module tb_PrfIssueQueue;
                 fail($sformatf("execute_ready = %b, expected %b", execute_ready, p >= 0));
             if (p >= 0) begin
                 checks++;
-                if (rob_idx !== 3'(p))
+                if (rob_idx !== ROB_BITS'(p))
                     fail($sformatf("issued rob_idx %0d, expected %0d (oldest ready)", rob_idx, p));
                 else if (unit !== m_unit[p] || ps1 !== m_ps1[p] || ps2 !== m_ps2[p] || pd !== m_pd[p])
                     fail($sformatf("rob_idx %0d: unit %0d ps1 p%0d ps2 p%0d pd p%0d, expected %0d p%0d p%0d p%0d",
@@ -123,10 +124,10 @@ module tb_PrfIssueQueue;
 
         @(posedge clk);
         if (fl) begin
-            for (int i = 0; i < 8; i++) m_used[i] = 0;
+            for (int i = 0; i < ROB_SIZE; i++) m_used[i] = 0;
         end else begin
             if (p >= 0) m_used[p] = 0;
-            for (int i = 0; i < 8; i++) if (m_used[i] && wbv) begin
+            for (int i = 0; i < ROB_SIZE; i++) if (m_used[i] && wbv) begin
                 if (m_ps1[i] == wbpd) m_r1[i] = 1;
                 if (m_ps2[i] == wbpd) m_r2[i] = 1;
             end
@@ -146,8 +147,8 @@ module tb_PrfIssueQueue;
         issue_valid = 0; wb_valid = 0; flush = 0;
         @(posedge clk); #1;
         rst = 0;
-        rob_head = 3'(head);
-        for (int i = 0; i < 8; i++) m_used[i] = 0;
+        rob_head = ROB_BITS'(head);
+        for (int i = 0; i < ROB_SIZE; i++) m_used[i] = 0;
     endtask
 
     task automatic section(input string name);
@@ -157,10 +158,10 @@ module tb_PrfIssueQueue;
     // ---------------- Random run: rename, units and ROB ----------------
     logic [5:0]  rat [32], crat [32];
     logic [39:0] free, cfree, busy;
-    logic        q_wr [8], q_done [8], q_flying [8];
-    logic [4:0]  q_rd [8];
-    logic [5:0]  q_pd [8], q_old [8];
-    int          q_wait [8];            // cycles until the unit has its result
+    logic        q_wr [ROB_SIZE], q_done [ROB_SIZE], q_flying [ROB_SIZE];
+    logic [4:0]  q_rd [ROB_SIZE];
+    logic [5:0]  q_pd [ROB_SIZE], q_old [ROB_SIZE];
+    int          q_wait [ROB_SIZE];            // cycles until the unit has its result
     int          rob_count, tail;
     int hit_full = 0, hit_flush = 0, hit_older = 0, hit_wrap = 0, hit_same = 0, hit_both = 0,
         issued = 0, longest = 0, hit_skip = 0, hit_all_stuck = 0;
@@ -174,7 +175,7 @@ module tb_PrfIssueQueue;
         do_reset();
         for (int i = 0; i < 32; i++) begin rat[i] = 6'(i); crat[i] = 6'(i); end
         free = 40'hFF_0000_0000; cfree = free; busy = '0;
-        for (int i = 0; i < 8; i++) begin q_done[i] = 0; q_flying[i] = 0; end
+        for (int i = 0; i < ROB_SIZE; i++) begin q_done[i] = 0; q_flying[i] = 0; end
         rob_count = 0; tail = 0; waited = 0;
 
         for (int n_cyc = 0; n_cyc < CYCLES; n_cyc++) begin
@@ -185,9 +186,9 @@ module tb_PrfIssueQueue;
 
             // One result per cycle, from any unit that is finished
             wbv = 0; wbpd = 0; w = -1;
-            k = $urandom % 8;
-            for (int i = 0; i < 8; i++)
-                if (q_flying[(i + k) % 8] && q_wait[(i + k) % 8] == 0) w = (i + k) % 8;
+            k = $urandom % ROB_SIZE;
+            for (int i = 0; i < ROB_SIZE; i++)
+                if (q_flying[(i + k) % ROB_SIZE] && q_wait[(i + k) % ROB_SIZE] == 0) w = (i + k) % ROB_SIZE;
             if (w >= 0) begin wbv = 1; wbpd = q_pd[w]; end
             else wbpd = 6'($urandom);           // not valid: must wake nothing
 
@@ -196,7 +197,7 @@ module tb_PrfIssueQueue;
             wr = (rd != 0) && ($urandom % 5 != 0);
             nounit = ($urandom % 12 == 0);
             if (nounit) wr = 0;
-            popped = ($urandom % 10 != 0) && !fl && rob_count < 8 && (m_count() < 4)
+            popped = ($urandom % 10 != 0) && !fl && rob_count < ROB_SIZE && (m_count() < ISSUE_QUEUE_SIZE)
                      && (!wr || free != 0);
             ins = popped && !nounit;
             d = 0;
@@ -206,11 +207,11 @@ module tb_PrfIssueQueue;
                             execution_units_e'(1 + $urandom % 6));
 
             // Count the edge cases
-            if (m_count() == 4) hit_full++;
+            if (m_count() == ISSUE_QUEUE_SIZE) hit_full++;
             if (fl && m_count() > 0) hit_flush++;
             if (m_pick() >= 0) begin
                 n = 0;
-                for (int i = 0; i < 8; i++) if (m_used[i] && m_r1[i] && m_r2[i]) n++;
+                for (int i = 0; i < ROB_SIZE; i++) if (m_used[i] && m_r1[i] && m_r2[i]) n++;
                 if (n > 1) begin
                     hit_older++;
                     for (int i = 0; i < m_pick(); i++) if (m_used[i] && m_r1[i] && m_r2[i]) begin
@@ -220,19 +221,19 @@ module tb_PrfIssueQueue;
             end
             // An entry waiting only for its unit: something else issues, or nothing
             stuck = 0;
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < ROB_SIZE; i++)
                 if (m_used[i] && m_r1[i] && m_r2[i] && !unit_ready[m_unit[i]]
                         && (m_pick() < 0 || m_seq[i] < m_seq[m_pick()])) stuck = 1;
             if (stuck && m_pick() >= 0) hit_skip++;
             if (stuck && m_pick() < 0)  hit_all_stuck++;
-            if (wbv) for (int i = 0; i < 8; i++) if (m_used[i] && !m_r1[i] && !m_r2[i]
+            if (wbv) for (int i = 0; i < ROB_SIZE; i++) if (m_used[i] && !m_r1[i] && !m_r2[i]
                     && m_ps1[i] == wbpd && m_ps2[i] == wbpd) hit_both++;
             if (ins && m_pick() >= 0 && !fl) hit_same++;
 
             cycle(ins, e, wbv, wbpd, fl);
 
             // After the edge: units, ROB, rename tables
-            for (int i = 0; i < 8; i++) if (q_flying[i] && q_wait[i] > 0) q_wait[i]--;
+            for (int i = 0; i < ROB_SIZE; i++) if (q_flying[i] && q_wait[i] > 0) q_wait[i]--;
             if (w >= 0) begin q_flying[w] = 0; q_done[w] = 1; busy[q_pd[w]] = 0; end
             waited = (r_issued >= 0 || m_count() == 0) ? 0 : waited + 1;
             if (waited > longest) longest = waited;
@@ -245,13 +246,13 @@ module tb_PrfIssueQueue;
                 q_wr[tail] = wr; q_rd[tail] = rd; q_pd[tail] = 6'(d); q_old[tail] = rat[rd];
                 q_done[tail] = nounit; q_flying[tail] = 0;
                 if (wr) begin rat[rd] = 6'(d); free[d] = 0; busy[d] = 1; end
-                tail = (tail + 1) % 8; rob_count++;
+                tail = (tail + 1) % ROB_SIZE; rob_count++;
             end
             if (fl) begin
                 tail = head; rob_count = 0;
                 for (int i = 0; i < 32; i++) rat[i] = crat[i];
                 free = cfree; busy = '0;
-                for (int i = 0; i < 8; i++) begin q_flying[i] = 0; q_done[i] = 0; end
+                for (int i = 0; i < ROB_SIZE; i++) begin q_flying[i] = 0; q_done[i] = 0; end
             end else if (rob_count > 0 && q_done[head] && $urandom % 4 != 0) begin
                 if (q_wr[head]) begin
                     free[q_old[head]] = 1; cfree[q_old[head]] = 1; cfree[q_pd[head]] = 0;
@@ -297,9 +298,9 @@ module tb_PrfIssueQueue;
 
         section("one write-back wakes several entries; the oldest goes first");
         do_reset();
-        for (int i = 0; i < 4; i++) cycle(1, entry(i, 33, 0, i, 1, 36 + i));
+        for (int i = 0; i < ISSUE_QUEUE_SIZE; i++) cycle(1, entry(i, 33, 0, i, 1, 36 + i));
         cycle(0, , 1, 6'd33);
-        for (int i = 0; i < 4; i++) begin
+        for (int i = 0; i < ISSUE_QUEUE_SIZE; i++) begin
             cycle(); expect_eq("in program order", r_issued, i);
         end
 
@@ -311,39 +312,40 @@ module tb_PrfIssueQueue;
         cycle(0, , 1, 6'd33);
         cycle(); expect_eq("then the older", r_issued, 0);
 
-        section("oldest first when ROB indexes wrap (head 6: 6, 7, 0, 1)");
-        do_reset(6);
-        for (int i = 0; i < 4; i++) cycle(1, entry((6 + i) % 8, 33, 0, 1, 1, 34 + i));
+        section("oldest first when ROB indexes wrap");
+        do_reset(ROB_SIZE - 2);
+        for (int i = 0; i < ISSUE_QUEUE_SIZE; i++) cycle(1, entry((ROB_SIZE - 2 + i) % ROB_SIZE, 33, 0, 1, 1, 34 + i));
         cycle(0, , 1, 6'd33);
-        for (int i = 0; i < 4; i++) begin
-            cycle(); expect_eq("in program order", r_issued, (6 + i) % 8);
+        for (int i = 0; i < ISSUE_QUEUE_SIZE; i++) begin
+            cycle(); expect_eq("in program order", r_issued, (ROB_SIZE - 2 + i) % ROB_SIZE);
         end
 
-        section("full after 4 entries; a freed slot is reused");
+        section($sformatf("full after %0d entries; a freed slot is reused", ISSUE_QUEUE_SIZE));
         do_reset();
-        for (int i = 0; i < 4; i++) cycle(1, entry(i, 33 + i, 0, 1, 1, 37));
+        mid = ISSUE_QUEUE_SIZE / 2;
+        for (int i = 0; i < ISSUE_QUEUE_SIZE; i++) cycle(1, entry(i, 33 + i, 0, 1, 1, 37));
         expect_eq("issue_full", issue_full, 1);
-        cycle(0, , 1, 6'd35);                       // wakes entry 2, in the middle
-        cycle(); expect_eq("the middle one issues", r_issued, 2);
+        cycle(0, , 1, 6'(33 + mid));                // wakes one in the middle
+        cycle(); expect_eq("the middle one issues", r_issued, mid);
         expect_eq("no longer full", issue_full, 0);
-        cycle(1, entry(4, 1, 1, 2, 1, 38));
+        cycle(1, entry(mid, 1, 1, 2, 1, 38));
         expect_eq("full again", issue_full, 1);
-        cycle(); expect_eq("the new one issues", r_issued, 4);
-        cycle(0, , 1, 6'd33);
-        cycle(); expect_eq("the others weren't overwritten", r_issued, 0);
-        cycle(0, , 1, 6'd36);
-        cycle(); expect_eq("nor this one", r_issued, 3);
-        cycle(0, , 1, 6'd34);
-        cycle(); expect_eq("nor this one", r_issued, 1);
+        cycle(); expect_eq("the new one issues", r_issued, mid);
+        for (int i = ISSUE_QUEUE_SIZE - 1; i >= 0; i--) if (i != mid) begin
+            cycle(0, , 1, 6'(33 + i));
+            cycle(); expect_eq("the others weren't overwritten", r_issued, i);
+        end
 
-        section("insert, issue and write-back in the same cycle");
-        do_reset();
-        cycle(1, entry(0, 33, 0, 1, 1, 34));
-        cycle(1, entry(1, 1, 1, 2, 1, 35));
-        cycle(1, entry(2, 3, 1, 4, 1, 36), 1, 6'd33);
-        expect_eq("1 issues meanwhile", r_issued, 1);
-        cycle(); expect_eq("0 was woken", r_issued, 0);
-        cycle(); expect_eq("2 was stored", r_issued, 2);
+        if (ISSUE_QUEUE_SIZE > 2) begin             // it holds three at once
+            section("insert, issue and write-back in the same cycle");
+            do_reset();
+            cycle(1, entry(0, 33, 0, 1, 1, 34));
+            cycle(1, entry(1, 1, 1, 2, 1, 35));
+            cycle(1, entry(2, 3, 1, 4, 1, 36), 1, 6'd33);
+            expect_eq("1 issues meanwhile", r_issued, 1);
+            cycle(); expect_eq("0 was woken", r_issued, 0);
+            cycle(); expect_eq("2 was stored", r_issued, 2);
+        end
 
         section("a busy unit: its instruction stays, a younger one for another unit goes");
         do_reset();
@@ -361,10 +363,10 @@ module tb_PrfIssueQueue;
         for (int u = 1; u <= 6; u++) begin
             do_reset();
             unit_ready = ~(8'b1 << u);
-            cycle(1, entry(u, 1, 1, 2, 1, 34, execution_units_e'(u)));
+            cycle(1, entry(u % ROB_SIZE, 1, 1, 2, 1, 34, execution_units_e'(u)));
             cycle(); expect_eq("only its own unit is busy", r_issued, -1);
             unit_ready = 8'b1 << u;
-            cycle(); expect_eq("only its own unit is ready", r_issued, u);
+            cycle(); expect_eq("only its own unit is ready", r_issued, u % ROB_SIZE);
         end
         unit_ready = '1;
 
@@ -379,14 +381,14 @@ module tb_PrfIssueQueue;
 
         section("flush empties the queue");
         do_reset();
-        for (int i = 0; i < 4; i++) cycle(1, entry(i, 33, 0, 34, 0, 36 + i));
+        for (int i = 0; i < ISSUE_QUEUE_SIZE; i++) cycle(1, entry(i, 33, 0, 34, 0, 36 + i));
         cycle(0, , 0, , 1);
         expect_eq("not full", issue_full, 0);
         cycle(0, , 1, 6'd33); cycle(0, , 1, 6'd34); cycle();
         expect_eq("flushed entries never issue", r_issued, -1);
 
         section("leftovers in a free slot don't wake a new entry");
-        for (int i = 0; i < 4; i++) cycle(1, entry(i, 33, 0, 34, 0, 36 + i));
+        for (int i = 0; i < ISSUE_QUEUE_SIZE; i++) cycle(1, entry(i, 33, 0, 34, 0, 36 + i));
         cycle(0, , 0, , 1);                         // free slots still hold p33, p34
         cycle(1, entry(0, 35, 0, 1, 1, 36), 1, 6'd33);
         cycle(); expect_eq("ps1 = p35 isn't written yet", r_issued, -1);
@@ -397,7 +399,7 @@ module tb_PrfIssueQueue;
         expect_eq("both issue after it is", r_issued, 1);
 
         section("reset empties a full queue");
-        for (int i = 0; i < 4; i++) cycle(1, entry(i, 33, 0, 1, 1, 36 + i));
+        for (int i = 0; i < ISSUE_QUEUE_SIZE; i++) cycle(1, entry(i, 33, 0, 1, 1, 36 + i));
         do_reset();
         cycle(0, , 1, 6'd33); cycle();
         expect_eq("nothing left", r_issued, -1);

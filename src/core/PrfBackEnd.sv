@@ -30,7 +30,7 @@ module PrfBackEnd (
 
     // ROB
     cpu_pkg::prf_rob_entry_t commit_entry;
-    logic [2:0] rob_idx, rob_head;    // tail and head
+    logic [cpu_pkg::ROB_BITS-1:0] rob_idx, rob_head;    // tail and head
     logic commit, flush, rob_full;
 
     // Issue queue to PRF, payload RAM and execute register
@@ -41,15 +41,15 @@ module PrfBackEnd (
     cpu_pkg::instruction_entry_t payload;
     logic [31:0] rdata0, rdata1;
     logic [5:0] execute_pd;
-    logic [2:0] execute_rob_idx;
+    logic [cpu_pkg::ROB_BITS-1:0] execute_rob_idx;
 
     // One bit per unit, indexed by execution_units_e
     logic [7:0] unit_valid, unit_ready, taken;
 
     // Write-back
-    logic [7:0][42:0] results;        // one prf_exec_result_t per unit
+    logic [7:0][cpu_pkg::RESULT_BITS-1:0] results; // one prf_exec_result_t per unit
     logic wb_done, wb_flush;
-    logic [2:0] wb_rob_idx;
+    logic [cpu_pkg::ROB_BITS-1:0] wb_rob_idx;
     logic [5:0] wb_pd;
     logic [31:0] wb_value;
 
@@ -153,7 +153,7 @@ module PrfBackEnd (
         .rob_idx(execute_rob_idx)
     );
 
-    PrfALU alu (
+    PrfALU_optimized alu (
         .clk(clk),
         .rst(rst),
         .flush(flush),

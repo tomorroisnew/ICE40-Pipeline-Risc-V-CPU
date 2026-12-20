@@ -9,7 +9,12 @@ make synth MODULE=PrfIssueQueue           # build it for the iCE40, print its si
 make pnr MODULE=top                       # place and route a top level from src/fpga
 ```
 
-`MODULE=CorePrf` tests the whole CPU: random programs, with every commit compared to a simple model.
+`MODULE=CorePrf` tests the whole CPU: random programs, with every commit compared to a simple model. It takes under a
+minute. For a longer run, do this afterwards:
+
+```bash
+vvp build/CorePrf_sim.out +programs=20
+```
 
 ## Coding rules
 
@@ -26,8 +31,8 @@ It accepts less than the simulator, and some of these fail **silently**. Check t
 - Write package types in full: `cpu_pkg::instruction_entry_t`. `import` only works in testbenches.
 - No arrays of structs: the circuit comes out wrong, without an error. Use one array per field, or plain
   bits.
-- No `$bits` of a type. That is why `results` has `[42:0]` written out: change it in `PrfWriteBack` and
-  `PrfBackEnd` if `prf_exec_result_t` changes.
+- No `$bits` of a type. That is why `cpu_pkg` adds up `RESULT_BITS` by hand: change it there too if
+  `prf_exec_result_t` changes.
 - No `'{field: value}`. Assign the fields one by one.
 - **Block RAM** needs one write and one clocked read per array, and no reset. Otherwise it turns into
   thousands of flip-flops. `(* no_rw_check *)` saves logic when the same address is never read and written
@@ -41,19 +46,20 @@ The iCE40 UP5K has 5,280 logic cells and 30 block RAMs.
 |---|---:|---:|
 | `FrontEnd` | 892 | 0 |
 | `PrfDispatcher` | 857 | 6 |
-| `PrfIssueQueue` | 206 | 0 |
-| `PrfReorderBuffer` | 105 | 2 |
+| `PrfIssueQueue` | 152 | 0 |
+| `PrfReorderBuffer` | 107 | 2 |
 | `PrfRegFile` | 3 | 4 |
 | `PrfPayloadRam` | 1 | 5 |
 | `PrfExecuteRegister` | 14 | 0 |
-| `PrfALU` | 774 | 0 |
+| `PrfALU_optimized` | 558 | 0 |
+| `PrfALU` (not used) | 774 | 0 |
 | `PrfBRU` | 260 | 0 |
 | `PrfLSU` | 366 | 5 |
 | `PrfWriteBack` (3 units connected) | 89 | 0 |
-| **`CorePrf`** | **3,295** | **22** |
+| **`CorePrf`** | **2,990** | **22** |
 
-Placed on the chip, the CPU with a simple memory takes about 3,900 logic cells (74%) and runs at about 15 MHz. The slowest path
-is in dispatch, from the RAT read to the issue queue.
+Placed on the chip, the CPU with a simple memory takes about 3,600 logic cells (68%) and runs at about 16 MHz.
+The slowest path is in dispatch, from the RAT read to the issue queue.
 
 ## Test programs
 

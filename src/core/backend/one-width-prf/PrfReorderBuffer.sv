@@ -3,7 +3,7 @@ module PrfReorderBuffer (
 
     // From write-back
     input logic wb_done,
-    input logic [2:0] wb_rob_idx,
+    input logic [cpu_pkg::ROB_BITS-1:0] wb_rob_idx,
     input logic wb_flush,
 
     // From Dispatcher
@@ -11,26 +11,26 @@ module PrfReorderBuffer (
     input logic rob_push,
 
     // To Dispatcher
-    output logic [2:0] rob_idx,
+    output logic [cpu_pkg::ROB_BITS-1:0] rob_idx,
     output logic flush, rob_full,
     output cpu_pkg::prf_rob_entry_t commit_entry,
     output logic commit,
 
     // To isssue queue
     // it uses the flush too
-    output logic [2:0] rob_head
+    output logic [cpu_pkg::ROB_BITS-1:0] rob_head
 );
 
     // cpu_pkg::prf_rob_entry_t rob [8];
-    logic [$bits(rob_entry)-1:0] rob [8];
-    logic [7:0] ready;
-    logic [7:0] flush_bit;
-    logic [2:0] head, tail;
-    logic [3:0] count;
+    logic [$bits(rob_entry)-1:0] rob [cpu_pkg::ROB_SIZE];
+    logic [cpu_pkg::ROB_SIZE-1:0] ready;
+    logic [cpu_pkg::ROB_SIZE-1:0] flush_bit;
+    logic [cpu_pkg::ROB_BITS-1:0] head, tail;
+    logic [cpu_pkg::ROB_BITS:0] count; // One more bit: it can be ROB_SIZE
 
     // Push at the tail, pop at the head
     assign rob_idx      = tail;
-    assign rob_full     = count > 7;
+    assign rob_full     = count == cpu_pkg::ROB_SIZE;
     assign commit       = (count != 0) && ready[head];
     assign commit_entry = rob[head];
     assign flush        = commit && flush_bit[head];
@@ -38,11 +38,11 @@ module PrfReorderBuffer (
 
     always_ff @( posedge clk ) begin
         if (rst || flush) begin
-            head      <= 3'b000;
-            tail      <= 3'b000;
-            count     <= 4'b0000;
-            ready     <= 8'b0;
-            flush_bit <= 8'b0;
+            head      <= '0;
+            tail      <= '0;
+            count     <= '0;
+            ready     <= '0;
+            flush_bit <= '0;
         end else begin
             
             // Dispatcher add to the rob

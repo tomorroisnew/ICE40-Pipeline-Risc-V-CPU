@@ -30,52 +30,64 @@ module PrfMDU (
     input logic [31:0] rdata0, rdata1,
     input logic [7:0] unit_valid,
     input logic [5:0] pd,
-    input logic [2:0] rob_idx,
+    input logic [cpu_pkg::ROB_BITS-1:0] rob_idx,
     input cpu_pkg::instruction_entry_t payload,
     output cpu_pkg::prf_exec_result_t result,
     input logic [7:0] taken,
     output logic unit_ready
 );
 
+    cpu_pkg::prf_exec_result_t computed; // The finished result, for one cycle
+    cpu_pkg::prf_exec_result_t held;     // A result that wasn't taken
+
     logic start, busy;
-    logic [5:0] steps;                // cycles left
+    logic [5:0] steps;                   // Cycles left
     logic [5:0] saved_pd;
-    logic [2:0] saved_rob_idx;
+    logic [cpu_pkg::ROB_BITS-1:0] saved_rob_idx;
     logic [31:0] value, b;
 
     assign start = unit_valid[cpu_pkg::MDU];
 
-    assign result.done    = busy && steps == 0;
-    assign result.rob_idx = saved_rob_idx;
-    assign result.flush   = 1'b0;
-    assign result.pd      = saved_pd;
-    assign result.value   = value;
+    assign computed.done    = busy && steps == 0;
+    assign computed.rob_idx = saved_rob_idx;
+    assign computed.flush   = 1'b0;
+    assign computed.pd      = saved_pd;
+    assign computed.value   = value;
 
-    // Free, or its result leaves this cycle
-    assign unit_ready = !start && (!busy || (result.done && taken[cpu_pkg::MDU]));
+    // The held result goes first
+    assign result     = held.done ? held : computed;
+    assign unit_ready = !start && !(busy && steps != 0) && !(result.done && !taken[cpu_pkg::MDU]);
 
     always_ff @(posedge clk) begin
         if (rst || flush) begin
             busy <= 1'b0;
-        end else if (start) begin
-            busy          <= 1'b1;
-            steps         <= 6'd32;
-            saved_pd      <= pd;
-            saved_rob_idx <= rob_idx;
-            b             <= rdata1;  // needed later, so save it
-            value         <= rdata0;  // start of the calculation
-        end else if (result.done) begin
-            if (taken[cpu_pkg::MDU]) busy <= 1'b0;
-        end else if (busy) begin
-            steps <= steps - 1;
-            value <= value + b;       // one step of the calculation
+            held <= '0;
+        end else begin
+            if (start) begin             // Save the inputs: they are gone in the next cycle
+                busy          <= 1'b1;
+                steps         <= 6'd32;
+                saved_pd      <= pd;
+                saved_rob_idx <= rob_idx;
+                b             <= rdata1;
+                value         <= rdata0;
+            end else if (steps != 0) begin
+                steps <= steps - 1;
+                value <= value + b;      // One step of the calculation
+            end else busy <= 1'b0;
+
+            if (result.done && !taken[cpu_pkg::MDU]) held <= result; // Not taken: keep it
+            else                                     held <= '0;
         end
     end
 endmodule
 ```
 
-The calculation here (`rdata0 + 32 * rdata1`) only shows where yours goes. It keeps its own copy of
-the result, so it needs no `held` register.
+`computed` and `held` work as in the other units. Two things are new, because the work takes several cycles:
+
+- **The inputs are saved at the start**, since they are valid for only one cycle.
+- **`unit_ready` is also 0 while it works**, because it can do only one instruction at a time.
+
+The calculation here (`rdata0 + 32 * rdata1`) only shows where yours goes.
 
 ## 4. Connect it
 
@@ -98,8 +110,7 @@ Signals only this unit has, like a memory port, become ports of `PrfBackEnd`.
 ## 6. Update the docs
 
 Its section in [execution units](execution-units.md), the checklist in the [README](../README.md#status),
-its size in [development](development.md#sizes), and its box in `block-diagram.svg`: change the class from
-`plan` to `done`.
+and its size in [development](development.md#sizes).
 
 ## If it goes wrong
 

@@ -1,6 +1,13 @@
 // Shared types
 
 package cpu_pkg;
+    // Sizes of the one-width-prf back end. Change only these two
+    localparam int ROB_SIZE         = 8; // A power of two, because rob_idx wraps around
+    localparam int ISSUE_QUEUE_SIZE = 3; // Any number from 2
+
+    localparam int ROB_BITS         = $clog2(ROB_SIZE);         // bits of a rob_idx
+    localparam int ISSUE_QUEUE_BITS = $clog2(ISSUE_QUEUE_SIZE); // bits of a slot number
+
     typedef struct packed {
         logic [31:0] instruction;
         logic [31:0] address;
@@ -28,7 +35,7 @@ package cpu_pkg;
         logic [5:0]  ps2;
         logic        ready2;
         logic [5:0]  pd;           // p0 when it writes no register
-        logic [2:0] rob_idx;
+        logic [ROB_BITS-1:0] rob_idx;
     } prf_issue_entry_t;
 
     // one-width-prf: what the dispatcher sends to the ROB for one instruction,
@@ -43,10 +50,13 @@ package cpu_pkg;
 
     typedef struct packed {
         logic done;
-        logic [2:0] rob_idx;
+        logic [ROB_BITS-1:0] rob_idx;
         logic flush;
         logic [5:0]  pd;
         logic [31:0] value;
     } prf_exec_result_t;
+
+    // Bits of a prf_exec_result_t, because Yosys has no $bits of a type
+    localparam int RESULT_BITS = 1 + ROB_BITS + 1 + 6 + 32;
 endpackage
 

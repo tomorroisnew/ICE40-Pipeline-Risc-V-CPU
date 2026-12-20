@@ -8,7 +8,7 @@ module PrfBRU (
     // From execute register
     input logic [7:0] unit_valid,      // one bit per unit, like unit_ready and taken
     input logic [5:0] pd,
-    input logic [2:0] rob_idx,
+    input logic [cpu_pkg::ROB_BITS-1:0] rob_idx,
 
     // From payload ram
     input cpu_pkg::instruction_entry_t payload,
@@ -23,7 +23,7 @@ module PrfBRU (
     output logic unit_ready,
 
     // From rob
-    input logic [2:0] rob_head,
+    input logic [cpu_pkg::ROB_BITS-1:0] rob_head,
 
     // Expose to instruction fetcher, 
     //or anything that needs to know the direction on a flush
@@ -75,7 +75,7 @@ module PrfBRU (
 
     assign wrong_prediction = branch_taken != payload.pred_taken;
 
-    logic [2:0] oldest_mispredict;
+    logic [cpu_pkg::ROB_BITS-1:0] oldest_mispredict;
     logic mispredict_valid;
     // Store the redirect pc of a wrong prediction. 
     always_ff @( posedge clk ) begin

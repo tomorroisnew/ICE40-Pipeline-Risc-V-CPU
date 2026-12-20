@@ -21,7 +21,7 @@ module tb_PrfExecuteRegister;
     prf_issue_entry_t execute_payload = '0;
     logic [7:0] unit_valid;
     logic [5:0] pd;
-    logic [2:0] rob_idx;
+    logic [ROB_BITS-1:0] rob_idx;
 
     PrfExecuteRegister dut (.*);
 
@@ -53,7 +53,7 @@ module tb_PrfExecuteRegister;
         e.ps1 = 6'($urandom); e.ready1 = 1'($urandom);
         e.ps2 = 6'($urandom); e.ready2 = 1'($urandom);
         e.pd = 6'($urandom);
-        e.rob_idx = 3'($urandom);
+        e.rob_idx = ROB_BITS'($urandom);
         return e;
     endfunction
 
