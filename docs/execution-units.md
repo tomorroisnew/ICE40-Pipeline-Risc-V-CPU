@@ -55,11 +55,11 @@ Each unit builds its own immediate, where `i` is the instruction:
 
 Works; 1 cycle. Two modules, so another back end can reuse the first:
 
-- **`Alu`** (shared, combinational) only computes.
-- **`PrfAlu`**: the interface above around it. A result that isn't taken goes into a register,
+- **`ALU`** (shared, combinational) only computes.
+- **`PrfALU`**: the interface above around it. A result that isn't taken goes into a register,
   `held`, and is offered again every cycle until it is.
 
-### Alu
+### ALU
 
 | Signal | Dir | Meaning |
 |---|---|---|
@@ -83,26 +83,66 @@ Works; 1 cycle. Runs branches and jumps.
   register is enough: only the oldest wrong branch counts, since it throws away the younger ones. To compare
   ages it keeps that branch's `rob_idx`, not its distance to `rob_head`, because `rob_head` moves.
 
-A result that isn't taken goes into `held`, as in `PrfAlu`. That is separate from the saved address: `held`
+A result that isn't taken goes into `held`, as in `PrfALU`. That is separate from the saved address: `held`
 lasts until `taken`, the address until `flush`.
 
-`PrfBru` has the interface above, plus:
+`PrfBRU` has the interface above, plus:
 
 | Signal | Dir | Meaning |
 |---|---|---|
 | `rob_head` [2:0] | in | The oldest instruction, to compare ages |
 | `redirect_pc` [31:0] | out | Where to restart. Only valid in the cycle of the flush it caused |
 
-## LSU (planned)
+## LSU
 
-Loads and stores. **A store may only write memory at commit**, because a flush can't undo a write.
+Works. Runs loads and stores, **one at a time and in program order**.
 
-- Memory accesses sit in a 4-entry queue in program order, entered at dispatch.
-- **Stores** send their result once the address is known. When the ROB commits them, they write memory.
-- **Loads** run when they are the oldest in that queue. A load from an I/O address also waits
-  until it is the oldest in the ROB.
-- Extra connections: the [data port](memory.md), `rob_head`, a "store commits now" signal from the
-  ROB, and queue entry and full signals to the dispatcher.
+- **Each one waits in a row of its own.** When a load or store executes, the LSU works out its address, store
+  data and byte mask, and saves them in row `rob_idx` of a block RAM. There are 8 rows, one for each
+  instruction in the ROB, so there is always room. `entry_free` remembers which rows still have work to do.
+- **Only the oldest instruction uses the memory:** the LSU reads row `rob_head` and sends it, if it has work.
+- **That makes stores safe.** A write can't be undone, but when a store is the oldest, every branch before it
+  has committed, so no flush can remove it anymore.
+- **It also makes the order right.** A load can't miss the value of an older store, because that store has
+  already written. So the LSU never compares addresses.
+- **Loads** pick their byte, half or word out of the 8-byte block and extend it with zeros or the sign.
+  **Stores** copy their byte or half to every position, and `maskwren` picks the ones to write. Their `pd` is
+  already `p0`.
+
+Addresses that aren't a multiple of the access size aren't supported until traps exist.
+
+`PrfLSU` has the interface above, plus:
+
+| Signal | Dir | Meaning |
+|---|---|---|
+| `rob_head` [2:0] | in | The oldest instruction: the only row that may run |
+| `fetch_blocked` | out | The LSU uses the memory this cycle. The signals below count only while it is 1 |
+| `mem_address` [31:0] | out | Address of the word |
+| `write_enable` | out | 1: store, 0: load |
+| `data_write` [31:0], `maskwren` [3:0] | out | The word to write, and which of its bytes |
+| `data_read` [63:0] | in | The 8-byte block, one cycle after the address |
+| `read_done` | in | `data_read` is the load's data |
+| `write_done` | in | The store is written at the end of this cycle |
+
+### It's slow
+
+This is the simplest LSU that works, and it's bad for speed: back to back, a load takes
+[5 cycles and a store 4](pipeline.md#loads-and-stores). A load waits for *every* older instruction, even ones
+it has nothing to do with, and everything that needs its value waits too. Out of order execution hardly helps
+here.
+
+Ways to make it faster:
+
+- **Let loads run early.** A load only has to wait for older stores to the same address. The LSU would compare
+  its address with theirs, and wait as long as one of them is unknown. In a trial with two waiting stores, small
+  C programs took about 30% fewer cycles, for about 300 more logic cells.
+- **Store forwarding.** If an older store to the same address is still waiting, give its data straight to the
+  load, without the memory. This builds on the same comparison. If the store covers only some of the load's
+  bytes, the load still has to wait.
+- **Overlap loads.** Send the next load while the first one's data is on its way.
+
+The first two need all store addresses at once. A block RAM shows one row at a time, so those addresses would
+have to move to flip-flops.
 
 ## CSR unit (planned)
 

@@ -1,4 +1,4 @@
-module PrfAlu (
+module PrfALU (
     input logic clk, rst,
     input logic flush, // From rob: drop the held result
 
@@ -27,7 +27,7 @@ module PrfAlu (
     cpu_pkg::prf_exec_result_t held;     // A result that wasn't taken
     logic [31:0] alu_result;
 
-    Alu alu(
+    ALU alu(
         .instruction(payload.instruction),
         .pc(payload.address),
         .rs1_value(rdata0),

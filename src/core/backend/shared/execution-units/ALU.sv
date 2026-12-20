@@ -1,4 +1,4 @@
-module Alu (
+module ALU (
     input logic [31:0] instruction, pc, rs1_value, rs2_value,
 
     output logic [31:0] result

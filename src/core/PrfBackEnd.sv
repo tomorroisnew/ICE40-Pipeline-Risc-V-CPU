@@ -1,5 +1,5 @@
 // The one-width-prf back end: dispatch, issue, execute, write-back and commit.
-// Only connections. The units so far: ALU and BRU.
+// Only connections. The units so far: ALU, BRU and LSU.
 module PrfBackEnd (
     input logic clk, rst,
 
@@ -10,7 +10,16 @@ module PrfBackEnd (
     // To the front end
     output logic pop0,                // entry0 was taken this cycle
     output logic redirect_valid,      // restart fetch at redirect_pc
-    output logic [31:0] redirect_pc
+    output logic [31:0] redirect_pc,
+    output logic fetch_blocked,       // the LSU uses the memory this cycle
+
+    // Data memory. The request is valid while fetch_blocked = 1
+    output logic [31:0] mem_address,
+    output logic [31:0] data_write,
+    output logic write_enable,        // 1: store, 0: load
+    output logic [3:0] maskwren,      // bytes to write
+    input logic [63:0] data_read,     // the 8-byte block, one cycle later
+    input logic read_done, write_done
 );
 
     // Dispatcher to issue queue, ROB and payload RAM
@@ -54,8 +63,6 @@ module PrfBackEnd (
     assign results[cpu_pkg::MDU] = '0;
     assign unit_ready[cpu_pkg::CSR] = 1'b0;
     assign results[cpu_pkg::CSR] = '0;
-    assign unit_ready[cpu_pkg::LSU] = 1'b0;
-    assign results[cpu_pkg::LSU] = '0;
     assign unit_ready[7] = 1'b0;
     assign results[7] = '0;
 
@@ -146,7 +153,7 @@ module PrfBackEnd (
         .rob_idx(execute_rob_idx)
     );
 
-    PrfAlu alu (
+    PrfALU alu (
         .clk(clk),
         .rst(rst),
         .flush(flush),
@@ -161,7 +168,7 @@ module PrfBackEnd (
         .unit_ready(unit_ready[cpu_pkg::ALU1])
     );
 
-    PrfBru bru (
+    PrfBRU bru (
         .clk(clk),
         .rst(rst),
         .flush(flush),
@@ -176,6 +183,30 @@ module PrfBackEnd (
         .unit_ready(unit_ready[cpu_pkg::BRU]),
         .rob_head(rob_head),
         .redirect_pc(redirect_pc)
+    );
+
+    PrfLSU lsu (
+        .clk(clk),
+        .rst(rst),
+        .flush(flush),
+        .rdata0(rdata0),
+        .rdata1(rdata1),
+        .unit_valid(unit_valid),
+        .pd(execute_pd),
+        .rob_idx(execute_rob_idx),
+        .payload(payload),
+        .result(results[cpu_pkg::LSU]),
+        .taken(taken),
+        .unit_ready(unit_ready[cpu_pkg::LSU]),
+        .rob_head(rob_head),
+        .fetch_blocked(fetch_blocked),
+        .data_read(data_read),
+        .read_done(read_done),
+        .write_done(write_done),
+        .mem_address(mem_address),
+        .data_write(data_write),
+        .write_enable(write_enable),
+        .maskwren(maskwren)
     );
 
     PrfWriteBack write_back (

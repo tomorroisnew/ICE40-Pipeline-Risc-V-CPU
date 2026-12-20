@@ -10,7 +10,7 @@
 // redirect_pc is only checked in the cycle of a flush: that is when fetch uses it.
 // Signed compares are worked out without $signed, so the same mistake can't hide
 // in both the unit and the test.
-module tb_PrfBru;
+module tb_PrfBRU;
     import cpu_pkg::*;
 
     localparam int RANDOM = 1000;
@@ -28,7 +28,7 @@ module tb_PrfBru;
     logic        unit_ready;
     logic [31:0] redirect_pc;
 
-    PrfBru dut (.*);
+    PrfBRU dut (.*);
 
     typedef enum int { BEQ, BNE, BLT, BGE, BLTU, BGEU, JAL, JALR } op_e;
     localparam int OPS = 8;

@@ -40,26 +40,24 @@ The iCE40 UP5K has 5,280 logic cells and 30 block RAMs.
 | Module | LUTs | Block RAMs |
 |---|---:|---:|
 | `FrontEnd` | 892 | 0 |
-| `PrfDispatcher` | 858 | 6 |
-| `PrfIssueQueue` | 207 | 0 |
-| `PrfReorderBuffer` | 117 | 2 |
+| `PrfDispatcher` | 857 | 6 |
+| `PrfIssueQueue` | 206 | 0 |
+| `PrfReorderBuffer` | 105 | 2 |
 | `PrfRegFile` | 3 | 4 |
 | `PrfPayloadRam` | 1 | 5 |
 | `PrfExecuteRegister` | 14 | 0 |
-| `PrfAlu` | 774 | 0 |
-| `PrfBru` | 260 | 0 |
+| `PrfALU` | 774 | 0 |
+| `PrfBRU` | 260 | 0 |
+| `PrfLSU` | 366 | 5 |
 | `PrfWriteBack` (3 units connected) | 89 | 0 |
-| **`CorePrf`** | **2,860** | **17** |
+| **`CorePrf`** | **3,295** | **22** |
 
-Placed on the chip, the CPU takes about 3,400 logic cells (64%) and runs at about 15 MHz. The slowest path
+Placed on the chip, the CPU with a simple memory takes about 3,900 logic cells (74%) and runs at about 15 MHz. The slowest path
 is in dispatch, from the RAT read to the issue queue.
-
-`make synth MODULE=CorePrf` shows almost the same size: branches use the results, so Yosys can't remove the logic
-that computes them. The numbers for the whole CPU come from a copy with the results also connected to outputs.
 
 ## Test programs
 
-For when loads and stores work. The install script sets up the compiler:
+The install script sets up the compiler:
 
 ```bash
 riscv-none-elf-gcc -march=rv32i -mabi=ilp32 -ffreestanding -nostdlib -T link.ld -o prog.elf start.S prog.c -lgcc

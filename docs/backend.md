@@ -130,8 +130,9 @@ same cycle, so everything reaches the unit together.
 
 ### Execution units
 
-`PrfAlu` and `PrfBru` today. All units have the same interface: see [execution units](execution-units.md). The BRU
-also gives the front end `redirect_pc`.
+`PrfALU`, `PrfBRU` and `PrfLSU` today. All units have the same interface: see
+[execution units](execution-units.md). The BRU also gives the front end `redirect_pc`, and the LSU has the data
+memory port and `fetch_blocked`.
 
 ### PrfWriteBack
 

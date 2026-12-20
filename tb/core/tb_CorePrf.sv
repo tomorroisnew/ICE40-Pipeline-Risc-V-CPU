@@ -1,12 +1,12 @@
 // Self-checking testbench for the whole CPU (CorePrf: FrontEnd + PrfBackEnd).
 // It tests PrfBackEnd too.
 //
-// Runs programs of ALU instructions, branches and jumps from a memory with a
-// one-cycle latency. At every commit it executes the same instruction in a simple
-// reference model, one at a time and in program order, and compares the PC, the
-// destination register and its value. It flushes exactly when the front end guessed
-// wrong, and then restarts at the model's next PC. After each program it compares
-// all 32 registers.
+// Runs programs of ALU instructions, branches, jumps, loads and stores. Fetch and
+// the LSU share one memory with a one-cycle latency. At every commit it executes the
+// same instruction in a simple reference model, one at a time and in program order,
+// and compares the PC, the destination register and its value, or the stored word. It
+// flushes exactly when the front end guessed wrong, and then restarts at the model's
+// next PC. After each program it compares all 32 registers and the whole memory.
 //
 // 1. A small hand-written program, printed as a commit trace.
 // 2. Independent instructions: one commits every cycle.
@@ -15,6 +15,9 @@
 //    each other often. Each starts with a reset in the middle of the last one.
 // 5. A hand-written loop and function call, and the cost of a wrong guess.
 // 6. Random programs with loops, nested skips and function calls.
+// 7. A hand-written program with every load and store, and what each one costs.
+// 8. Random programs as in 6, with loads and stores of all sizes to a few words, so
+//    they often use the same address. Addresses come from registers too.
 //
 // The PC and prediction aren't kept in the ROB, so the testbench notes them at
 // dispatch.
@@ -25,6 +28,8 @@ module tb_CorePrf;
     localparam int PROGRAMS  = 20;
     localparam int LENGTH    = 2000;       // instructions per random program
     localparam int JUMP_PROGRAMS = 20;
+    localparam int MEMORY_PROGRAMS = 20;
+    localparam int DATA = 'h3800;          // Byte address of the data, behind the code
     localparam logic [31:0] NOP = 32'h0000_0013;
 
     logic clk = 0, rst = 1;
@@ -33,9 +38,32 @@ module tb_CorePrf;
     logic [31:0] mem [MEM_WORDS];
     logic [31:0] instructionAddress;
     logic [63:0] fetchedInstruction;
-    always_ff @(posedge clk)
-        fetchedInstruction <= {mem[{instructionAddress[13:3], 1'b1}],
-                               mem[{instructionAddress[13:3], 1'b0}]};
+
+    // The shared memory. While fetch_blocked = 1 it serves the LSU, and what it
+    // returns goes to both. A write returns garbage
+    logic fetch_blocked, write_enable, read_done, write_done;
+    logic [31:0] mem_address, data_write;
+    logic [3:0] maskwren;
+    logic [63:0] data_read;
+    int writes;                            // since reset
+    logic [11:0] last_written;             // word
+
+    assign write_done = fetch_blocked && write_enable;
+    assign data_read = fetchedInstruction;
+    always @(posedge clk) begin
+        logic [10:0] block;
+        block = fetch_blocked ? mem_address[13:3] : instructionAddress[13:3];
+        read_done <= !rst && fetch_blocked && !write_enable;
+        fetchedInstruction <= {mem[{block, 1'b1}], mem[{block, 1'b0}]};
+        if (rst) writes <= 0;
+        else if (write_done) begin
+            fetchedInstruction <= {$urandom, $urandom};
+            for (int b = 0; b < 4; b++)
+                if (maskwren[b]) mem[mem_address[13:2]][8*b +: 8] <= data_write[8*b +: 8];
+            writes <= writes + 1;
+            last_written <= mem_address[13:2];
+        end
+    end
 
     CorePrf dut (.*);
 
@@ -48,6 +76,36 @@ module tb_CorePrf;
 
     // ---------------- Reference model ----------------
     logic [31:0] regs [32];
+    logic [31:0] model_mem [MEM_WORDS];
+
+    function automatic logic is_store(input logic [31:0] ins);
+        return ins[6:0] == 7'h23;
+    endfunction
+
+    function automatic logic [31:0] data_address(input logic [31:0] ins);
+        if (is_store(ins)) return regs[ins[19:15]] + {{20{ins[31]}}, ins[31:25], ins[11:7]};
+        return regs[ins[19:15]] + {{20{ins[31]}}, ins[31:20]};
+    endfunction
+
+    function automatic logic [31:0] load(input logic [31:0] ins);
+        logic [31:0] a, w;
+        a = data_address(ins);
+        w = model_mem[a[13:2]] >> (8 * a[1:0]);
+        case (ins[14:12])
+            0: return 32'(w[7:0]) - (w[7] ? 32'd256 : 32'd0);
+            1: return 32'(w[15:0]) - (w[15] ? 32'd65536 : 32'd0);
+            4: return 32'(w[7:0]);
+            5: return 32'(w[15:0]);
+            default: return w;
+        endcase
+    endfunction
+
+    task automatic store(input logic [31:0] ins);
+        logic [31:0] a;
+        a = data_address(ins);
+        for (int b = 0; b < (1 << ins[13:12]); b++)
+            model_mem[a[13:2]][8*(a[1:0] + b) +: 8] = regs[ins[24:20]][8*b +: 8];
+    endtask
 
     function automatic logic [31:0] execute(input logic [31:0] ins, pc);
         logic [31:0] a, b, flip;
@@ -57,6 +115,7 @@ module tb_CorePrf;
         if (ins[6:0] == 7'h37) return {ins[31:12], 12'b0};
         if (ins[6:0] == 7'h17) return pc + {ins[31:12], 12'b0};
         if (ins[6:0] == 7'h6F || ins[6:0] == 7'h67) return pc + 4;   // jal, jalr: the link
+        if (ins[6:0] == 7'h03) return load(ins);
         case (ins[14:12])
             0: return (ins[5] && ins[30]) ? a - b : a + b;
             1: return a << b[4:0];
@@ -148,14 +207,38 @@ module tb_CorePrf;
         return {12'(imm), 5'(rs1), 3'b000, 5'(rd), 7'h67};
     endfunction
 
-    // Programs with jumps. Their random instructions never write x28 (address of a
-    // function), x29 (return address) and x30 (loop counter), so they always end.
+    // Programs with jumps. Their random instructions never write x26 and x27 (a
+    // data offset and address), x28 (address of a function), x29 (return address), x30 (loop counter)
+    // and x31 (start of the data), so they always end and never overwrite their code.
     int at;                                // Next free word
+    logic use_memory = 0;                  // also emit loads and stores
 
     task automatic emit(input logic [31:0] ins);
         mem[at] = ins;
         at++;
     endtask
+
+    function automatic logic [31:0] lx(input int funct3, rd, rs1, imm);
+        return {12'(imm), 5'(rs1), 3'(funct3), 5'(rd), 7'h03};
+    endfunction
+
+    function automatic logic [31:0] sx(input int funct3, rs2, rs1, imm);
+        logic [11:0] i;
+        i = 12'(imm);
+        return {i[11:5], 5'(rs2), 5'(rs1), 3'(funct3), i[4:0], 7'h23};
+    endfunction
+
+    // A random aligned load or store at base + (-32 to 31)
+    function automatic logic [31:0] random_memory(input int base);
+        int funct3, offset, rd;
+        funct3 = $urandom % 3;
+        offset = (int'($urandom % 64) - 32) & ~((1 << funct3) - 1);
+        if ($urandom % 2) return sx(funct3, pick_reg(), base, offset);
+        if (funct3 != 2 && $urandom % 2) funct3 += 4;      // lbu, lhu
+        rd = pick_reg();
+        if (rd >= 26) rd = 6;
+        return lx(funct3, rd, base, offset);
+    endfunction
 
     // n random instructions. Branches and jumps only skip forward, at most to the
     // instruction after the last one
@@ -171,9 +254,22 @@ module tb_CorePrf;
             case ($urandom % 8)
                 0, 1: emit(branch(funct3, pick_reg(), pick_reg(), offset));
                 2:    emit(jal(($urandom % 2) * 5, offset));
+                3, 4, 5: if (use_memory) begin
+                    if (last - at >= 3 && $urandom % 3 == 0) begin
+                        // andi x26, xN, 0x1C; add x27, x26, x31; a load or store.
+                        // Still a good address if a branch skips one of them
+                        emit({12'h01C, pick_reg(), 3'b111, 5'd26, 7'h13});
+                        emit({7'h00, 5'd31, 5'd26, 3'b000, 5'd27, 7'h33});
+                        emit(random_memory(27));
+                    end else emit(random_memory(31));
+                end else begin
+                    ins = random_instruction();
+                    if (ins[11:7] >= 26) ins[11:7] = 5'd7;
+                    emit(ins);
+                end
                 default: begin
                     ins = random_instruction();
-                    if (ins[11:7] >= 28 && ins[11:7] <= 30) ins[11:7] = 5'd7;
+                    if (ins[11:7] >= 26) ins[11:7] = 5'd7;
                     emit(ins);
                 end
             endcase
@@ -193,6 +289,10 @@ module tb_CorePrf;
         end
 
         at = 0;
+        emit({20'h00004, 5'd31, 7'h37});                              // x31 = DATA
+        emit(addi(31, 31, DATA - 'h4000));
+        emit(addi(26, 0, 0));
+        emit(addi(27, 31, 0));
         while (at < 1500) begin
             case ($urandom % 4)
                 0: emit_body(1 + $urandom % 10);
@@ -220,26 +320,29 @@ module tb_CorePrf;
             endcase
         end
         emit(jal(0, -at));                                            // start again
+        for (int i = DATA / 4 - 8; i < DATA / 4 + 16; i++) mem[i] = $urandom;
     endtask
 
     // ---------------- Run ----------------
     logic [31:0] pcs [$];                  // PC of every instruction in the ROB
     logic        preds [$];                // and whether it was predicted taken
-    int wrong_guesses = 0, right_taken = 0;
+    int wrong_guesses = 0, right_taken = 0, loads = 0, stores = 0;
     int first_commit, last_commit;         // cycles, the first after reset is 1
 
     task automatic run(input string name, input int n, input logic trace);
         logic [31:0] pc, ins, expected, got, model_pc, next;
         logic pred, wrong;
         prf_rob_entry_t e;
-        int done, idle;
-        pcs = {}; preds = {}; done = 0; idle = 0; model_pc = '0;
+        logic [31:0] a;
+        int done, idle, stored;
+        pcs = {}; preds = {}; done = 0; idle = 0; stored = 0; model_pc = '0;
 
         rst = 1;
         repeat (2) @(posedge clk);
         #1;
         // The registers are undefined at reset: the model starts with what is there
         for (int r = 0; r < 32; r++) regs[r] = dut.back_end.prf.bram0[r];
+        for (int i = 0; i < MEM_WORDS; i++) model_mem[i] = mem[i];
         rst = 0;
 
         for (int cycle = 1; done < n; cycle++) begin
@@ -247,6 +350,7 @@ module tb_CorePrf;
             checks++;
             if (dut.back_end.commit !== 1'b1 && dut.back_end.flush !== 1'b0)
                 fail($sformatf("%s: flush = %b without a commit", name, dut.back_end.flush));
+            if (fetch_blocked === 1'bx || write_enable === 1'bx) fail($sformatf("%s: the memory request is unknown", name));
             if (dut.pop0 === 1'bx) fail($sformatf("%s: pop0 is unknown", name));
 
             idle++;
@@ -261,6 +365,7 @@ module tb_CorePrf;
                     pred = preds.pop_front();
                     ins = mem[pc[13:2]];
                     e = dut.back_end.commit_entry;
+                    a = data_address(ins);
                     expected = execute(ins, pc);
                     next = next_pc(ins, pc);
                     wrong = jumps(ins) != pred;
@@ -280,7 +385,23 @@ module tb_CorePrf;
                                            ins, dut.redirect_pc, next));
                     end else if (pred) right_taken++;
                     model_pc = next;
-                    if (e.write !== (ins[11:7] != 0 && ins[6:0] != 7'h63) || e.rd !== ins[11:7])
+                    if (ins[6:0] == 7'h03) loads++;
+                    if (is_store(ins)) begin
+                        stores++;
+                        stored++;
+                        if (use_memory && (a < DATA - 32 || a >= DATA + 64))
+                            fail($sformatf("%s: pc %h (%h): store to %h, outside the data", name, pc, ins, a));
+                        store(ins);
+                        checks++;
+                        if (mem[a[13:2]] !== model_mem[a[13:2]])
+                            fail($sformatf("%s: pc %h (%h): memory at %h = %h, expected %h", name, pc,
+                                           ins, {a[31:2], 2'b00}, mem[a[13:2]], model_mem[a[13:2]]));
+                    end
+                    // A store writes just before it commits, and only once
+                    checks++;
+                    if (writes !== stored)
+                        fail($sformatf("%s: pc %h: %0d writes to memory for %0d stores", name, pc, writes, stored));
+                    if (e.write !== (ins[11:7] != 0 && ins[6:0] != 7'h63 && !is_store(ins)) || e.rd !== ins[11:7])
                         fail($sformatf("%s: pc %h: write = %b, rd = x%0d", name, pc, e.write, e.rd));
                     if (e.write) begin
                         got = dut.back_end.prf.bram0[e.pd];
@@ -291,6 +412,7 @@ module tb_CorePrf;
                     end
                     if (trace) begin
                         if (e.write) $display("  cycle %2d  %h %h x%0d=%h%s", cycle, pc, ins, e.rd, got, wrong ? "  wrong guess" : "");
+                        else if (is_store(ins)) $display("  cycle %2d  %h %h memory[%h]=%h", cycle, pc, ins, {a[31:2], 2'b00}, mem[a[13:2]]);
                         else         $display("  cycle %2d  %h %h%s", cycle, pc, ins, wrong ? "  wrong guess" : "");
                     end
                     done++;
@@ -319,6 +441,12 @@ module tb_CorePrf;
             if (dut.back_end.prf.bram0[p] !== regs[r])
                 fail($sformatf("%s: at the end x%0d = %h, expected %h", name, r,
                                dut.back_end.prf.bram0[p], regs[r]));
+        end
+        // The memory. The next store may have written already
+        for (int i = 0; i < MEM_WORDS; i++) begin
+            checks++;
+            if (mem[i] !== model_mem[i] && !(writes == stored + 1 && i == last_written))
+                fail($sformatf("%s: at the end memory at %h = %h, expected %h", name, i * 4, mem[i], model_mem[i]));
         end
         total += done;
     endtask
@@ -418,6 +546,57 @@ module tb_CorePrf;
         checks++;
         if (errors == 0 && (wrong_guesses < 1000 || right_taken < 1000))
             fail("random jumps: too few wrong guesses or loops");
+
+        // ------------------------------------------------------------
+        $dumpon;
+        $display("-- every load and store");
+        clear_memory();
+        mem[0]  = {20'h00004, 5'd31, 7'h37};                      // lui  x31, 4
+        mem[1]  = addi(31, 31, DATA - 'h4000);                    // addi x31, x31, -0x800
+        mem[2]  = addi(1, 0, -2);                                 // addi x1, x0, -2
+        mem[3]  = sx(2, 1, 31, 4);                                // sw   x1, 4(x31)
+        mem[4]  = lx(2, 2, 31, 4);                                // lw   x2, 4(x31)
+        mem[5]  = addi(3, 2, 130);                                // addi x3, x2, 130
+        mem[6]  = sx(0, 3, 31, 6);                                // sb   x3, 6(x31)
+        mem[7]  = lx(0, 4, 31, 6);                                // lb   x4, 6(x31)
+        mem[8]  = lx(4, 5, 31, 6);                                // lbu  x5, 6(x31)
+        mem[9]  = sx(1, 3, 31, 4);                                // sh   x3, 4(x31)
+        mem[10] = lx(1, 6, 31, 6);                                // lh   x6, 6(x31)
+        mem[11] = lx(5, 7, 31, 6);                                // lhu  x7, 6(x31)
+        mem[12] = lx(2, 8, 31, 4);                                // lw   x8, 4(x31)
+        run("loads and stores", 13, 1);
+        checks++;
+        if (regs[2] != 32'hFFFF_FFFE || regs[4] != 32'hFFFF_FF80 || regs[5] != 32'h80 ||
+            regs[6] != 32'hFFFF_FF80 || regs[7] != 32'hFF80 || regs[8] != 32'hFF80_0080)
+            fail("loads and stores: wrong final values");
+
+        clear_memory();
+        for (int i = 0; i < 100; i++) mem[i] = lx(2, 1 + i % 8, 0, 4 * 32 * (i % 8));
+        run("loads", 100, 0);
+        $display("-- 100 loads: %0d cycles from first to last commit", last_commit - first_commit);
+        clear_memory();
+        for (int i = 0; i < 100; i++) mem[i] = sx(2, 1, 0, 2016);
+        run("stores", 100, 0);
+        $display("-- 100 stores: %0d cycles from first to last commit", last_commit - first_commit);
+        clear_memory();
+        for (int i = 0; i < 400; i++) mem[i] = (i % 4 == 0) ? lx(2, 1 + i % 8, 0, 0) : addi(9 + i % 16, 0, 32 * (i % 60));
+        run("one load in four", 400, 0);
+        $display("-- 400 instructions, every fourth a load: %0d cycles from first to last commit", last_commit - first_commit);
+
+        // ------------------------------------------------------------
+        $dumpoff;
+        use_memory = 1;
+        length = 0; loads = 0; stores = 0; wrong_guesses = 0;
+        for (int p = 0; p < MEMORY_PROGRAMS; p++) begin
+            random_jump_program();
+            run($sformatf("random memory %0d", p), LENGTH, 0);
+            length += last_commit;
+        end
+        $display("-- %0d random programs with loads and stores: %0d instructions in %0d cycles",
+                 MEMORY_PROGRAMS, MEMORY_PROGRAMS * LENGTH, length);
+        $display("   loads %0d, stores %0d, wrong guesses %0d", loads, stores, wrong_guesses);
+        checks++;
+        if (errors == 0 && (loads < 1000 || stores < 1000)) fail("random memory: too few loads or stores");
 
         $display("checks %0d, errors %0d, instructions committed %0d", checks, errors, total);
         if (errors == 0) $display("PASS");

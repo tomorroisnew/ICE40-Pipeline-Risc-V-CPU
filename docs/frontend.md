@@ -21,7 +21,7 @@ flowchart LR
 
 ## Giving the memory to the back end
 
-Fetch and the back end will share one memory. While `fetch_blocked` is 1, the memory belongs to the back
+Fetch and the back end share one memory. While `fetch_blocked` is 1, the memory belongs to the back
 end, for as many cycles as it needs.
 
 - **Fetch waits** as if the buffer were full: `FrontEnd` gives the fetcher `stall || fetch_blocked`. It keeps
@@ -34,7 +34,7 @@ end, for as many cycles as it needs.
   `fetch_blocked` with the OR of their requests.
 - **It must not depend on `stall` or `instructionAddress`**, or there could be a combinational loop.
 
-Nothing drives it yet: `CorePrf` sets it to 0 until the LSU exists.
+The [LSU](execution-units.md#lsu) drives it, for one cycle per load or store.
 
 ## InstructionFetcher
 

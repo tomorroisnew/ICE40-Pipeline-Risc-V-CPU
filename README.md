@@ -10,19 +10,20 @@ simulation first and sized for the Lattice iCE40 UP5K FPGA (iCEBreaker board).
 
 ## Status
 
-It runs programs with loops and function calls, using only registers. Next: loads and stores.
+It runs programs with loops, function calls, loads and stores. Next: the memory.
 
 - [x] **Front end:** fetcher, branch predictor, instruction buffer
 - [x] **Back end:** dispatcher, issue queue, register file, payload RAM, execute register, write-back, reorder buffer
 - [x] **ALU**
 - [x] **Branches:** BRU, loops and function calls
-- [ ] **Loads and stores:** LSU, memory mapper, memory model. *Goal: compiled C programs, `rv32ui` tests*
+- [x] **Loads and stores:** LSU, the simplest one: correct but [slow](docs/execution-units.md#its-slow)
+- [ ] **Memory:** one memory for fetch and the LSU, memory mapper. *Goal: compiled C programs, `rv32ui` tests*
 - [ ] **System:** CSR unit, traps, MDU (multiply, divide). *Goal: `rv32um` tests*
 - [ ] **FPGA:** fit the UP5K, SPRAM memory, boot loader, pins
 
-Later ideas: predicting `jal`, forwarding results straight to the next instruction, a smaller free list (a
-queue of register numbers), interrupts, floating point, and other back ends behind the same front end
-(a simple in-order one, a 2-wide one).
+Later ideas: predicting `jal`, a faster LSU (early loads, store forwarding), forwarding results straight to
+the next instruction, a smaller free list (a queue of register numbers), interrupts, floating point, and
+other back ends behind the same front end (a simple in-order one, a 2-wide one).
 
 ## Getting started
 

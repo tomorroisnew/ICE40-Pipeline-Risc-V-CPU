@@ -19,13 +19,13 @@ instructions ([table](execution-units.md#which-unit-runs-what)).
 In `src/core/backend/one-width-prf/execution-units/`.
 
 **If it takes one cycle,** copy
-[`PrfAlu.sv`](../src/core/backend/one-width-prf/execution-units/PrfAlu.sv) and change how `computed` is
+[`PrfALU.sv`](../src/core/backend/one-width-prf/execution-units/PrfALU.sv) and change how `computed` is
 filled in.
 
 **If it takes several,** start from this:
 
 ```systemverilog
-module PrfMdu (
+module PrfMDU (
     input logic clk, rst, flush,
     input logic [31:0] rdata0, rdata1,
     input logic [7:0] unit_valid,
@@ -91,7 +91,7 @@ Signals only this unit has, like a memory port, become ports of `PrfBackEnd`.
 
 ## 5. Test it
 
-- **Alone** (`tb/core/tb_PrfMdu.sv`): every operation, `taken` = 0 for a few cycles, a `flush` while it is
+- **Alone** (`tb/core/tb_PrfMDU.sv`): every operation, `taken` = 0 for a few cycles, a `flush` while it is
   working and while it waits, and inputs that change after the first cycle.
 - **In the CPU:** add its instructions to the random programs and the model in `tb_CorePrf`.
 

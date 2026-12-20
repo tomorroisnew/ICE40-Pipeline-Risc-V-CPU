@@ -7,7 +7,7 @@
 // Each instruction gets its own PASS/FAIL line, with its first wrong result.
 // The expected values are worked out without >>> or $signed, so the same
 // mistake can't hide in both the ALU and the test.
-module tb_Alu;
+module tb_ALU;
 
     localparam int RANDOM = 2000;
     localparam int EDGES  = 10;
@@ -16,7 +16,7 @@ module tb_Alu;
     logic [31:0] instruction = '0, pc = '0, rs1_value = '0, rs2_value = '0;
     logic [31:0] result;
 
-    Alu dut (.*);
+    ALU dut (.*);
 
     typedef enum int {
         ADD, SUB, SLL, SLT, SLTU, XOR, SRL, SRA, OR, AND,

@@ -1,6 +1,6 @@
 # Memory
 
-Only the fetch port exists today. The rest is the plan.
+The CPU has both ports. The memory behind them doesn't exist yet, only a simple one in `tb_CorePrf`.
 
 ## Ports
 
@@ -9,7 +9,11 @@ Both answer one cycle after the address, like the FPGA's RAMs.
 | Port | Signals |
 |---|---|
 | Fetch, 64-bit | `instructionAddress` → `fetchedInstruction` |
-| Data, 32-bit (with the LSU) | `addr`, `we`, `wstrb` [3:0] (which bytes to write), `wdata` → `rdata` |
+| Data: reads 64 bits, writes up to 32 | `mem_address`, `write_enable`, `maskwren` [3:0] (which bytes to write), `data_write` → `data_read`, `read_done`, `write_done` |
+
+**They share one memory**, so it serves one of them per cycle. While `fetch_blocked` is 1, it takes the data port's
+address, otherwise fetch's. `write_done` is 1 in the cycle of the write, `read_done` in the cycle after a read's
+address, together with `data_read`.
 
 ## Address map
 
@@ -25,9 +29,8 @@ address is I/O or doesn't exist.
 
 ## On the FPGA
 
-The iCE40 UP5K has 128 KB of SPRAM, enough for code and data. Two differences from simulation:
+The iCE40 UP5K has 128 KB of SPRAM, enough for code and data.
 
-- **One port instead of two.** The LSU goes first, and fetch waits a cycle. The instruction buffer hides
-  most of that. The back end takes the memory with
-  [`fetch_blocked`](frontend.md#giving-the-memory-to-the-back-end).
+- **It has one port.** That is why the LSU goes first and fetch waits a cycle. The instruction buffer
+  [hides most of that](frontend.md#giving-the-memory-to-the-back-end).
 - **It starts empty.** A small boot loader copies the program from the board's flash chip.

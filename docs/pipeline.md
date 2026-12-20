@@ -42,8 +42,22 @@ Without dependencies, one instruction commits every cycle.
 |---|---|
 | Instruction buffer | The issue queue or ROB is full, or no physical register is free |
 | Issue queue | An input isn't written yet, its unit is busy, or an older one goes first |
-| Unit | Another unit's result goes first |
+| Unit | Another unit's result goes first. In the LSU: it isn't the oldest yet |
 | ROB | Older instructions haven't committed |
+
+## Loads and stores
+
+The [LSU](execution-units.md#lsu) starts one only when it is the oldest. Counted from that cycle:
+
+| Cycle | Load | Store |
+|---|---|---|
+| 1 | Its row is read | Its row is read |
+| 2 | The address goes to memory | It writes memory, and is finished |
+| 3 | The data arrives, and it is finished | Write-back |
+| 4 | Write-back | Commit |
+| 5 | Commit | |
+
+The next one becomes the oldest only after that, so they never overlap. Fetch loses the memory in cycle 2.
 
 ## When two units finish together
 

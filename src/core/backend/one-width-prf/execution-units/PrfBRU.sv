@@ -1,4 +1,4 @@
-module PrfBru (
+module PrfBRU (
     input logic clk, rst,
     input logic flush, // From rob: drop the held result
 

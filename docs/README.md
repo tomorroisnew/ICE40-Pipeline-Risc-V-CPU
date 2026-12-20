@@ -8,9 +8,10 @@ It has two halves:
 
 ```mermaid
 flowchart LR
-    M[(Instruction<br/>memory)] -- 2 instructions --> FE[FrontEnd<br/>fetches and predicts]
+    M[(Memory)] -- 2 instructions --> FE[FrontEnd<br/>fetches and predicts]
     FE -- "oldest instruction" --> BE[PrfBackEnd<br/>runs them]
     BE -- "pop, redirect" --> FE
+    BE <-- "loads, stores" --> M
 ```
 
 ## The life of an instruction
@@ -34,7 +35,7 @@ everything younger is thrown away and fetch restarts at the right address.
 | [Front end](frontend.md) | Fetcher, branch predictor, instruction buffer, and their interfaces |
 | [Back end](backend.md) | How out of order works here, and the interface of every module |
 | [Pipeline](pipeline.md) | What happens in each cycle, with examples |
-| [Execution units](execution-units.md) | What a unit must do; the ALU and BRU; plans for the LSU, CSR unit and MDU |
+| [Execution units](execution-units.md) | What a unit must do; the ALU, BRU and LSU; plans for the CSR unit and MDU |
 | [Adding a unit](adding-a-unit.md) | Step by step, with code to start from |
 | [Memory](memory.md) | Memory ports, address map, plans for the FPGA |
 | [Development](development.md) | Coding rules, testing, sizes |
@@ -50,8 +51,9 @@ The three modules directly in `src/core/` are all only connections.
 | `clk`, `rst` | in | Clock, and synchronous active-high reset. Fetch starts at address 0 |
 | `instructionAddress` [31:0] | out | 8-byte block to read |
 | `fetchedInstruction` [63:0] | in | That block, one cycle later. The lower address is in `[31:0]` |
-
-A data memory port comes with the LSU.
+| `fetch_blocked` | out | The LSU uses the memory this cycle, so the memory must ignore `instructionAddress` |
+| `mem_address`, `write_enable`, `data_write`, `maskwren` | out | The LSU's request |
+| `data_read`, `read_done`, `write_done` | in | The answer. See [memory](memory.md#ports) |
 
 **Between `FrontEnd` and `PrfBackEnd`**: the only signals the two halves share. Another
 back end can replace `PrfBackEnd` if it uses the same ones.
@@ -63,7 +65,7 @@ back end can replace `PrfBackEnd` if it uses the same ones.
 | `pop0`, `pop1` | back → front | Taken this cycle, gone in the next. Never more than `count`, never `pop1` without `pop0` |
 | `redirect_valid` | back → front | Throw away everything fetched and restart. Wins over everything else |
 | `redirect_pc` [31:0] | back → front | Where to restart |
-| `fetch_blocked` | back → front | The back end uses the memory this cycle, so [fetch waits](frontend.md#giving-the-memory-to-the-back-end). 0 until the LSU exists |
+| `fetch_blocked` | back → front | The back end uses the memory this cycle, so [fetch waits](frontend.md#giving-the-memory-to-the-back-end) |
 
 ## Shared types
 

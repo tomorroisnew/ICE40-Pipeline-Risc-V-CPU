@@ -18,8 +18,8 @@ module Decoder (
         case (opcode)
             7'b0110011 : begin unit = cpu_pkg::ALU1; write_register = 1'b1; end // Arithmetic
             7'b0010011 : begin unit = cpu_pkg::ALU1; write_register = 1'b1; end // Arithmetic
-            7'b0000011 : begin unit = cpu_pkg::LSU; write_register = 1'b1; end // MEMORY
-            7'b0100011 : begin unit = cpu_pkg::LSU; write_register = 1'b0; end // Memory immidiate
+            7'b0000011 : begin unit = cpu_pkg::LSU; write_register = 1'b1; end // MEMORY reads
+            7'b0100011 : begin unit = cpu_pkg::LSU; write_register = 1'b0; end // Memory stores
             7'b1100011 : begin unit = cpu_pkg::BRU; write_register = 1'b0; end // Brances
             7'b1101111 : begin unit = cpu_pkg::BRU; write_register = 1'b1; end // jal
             7'b1100111 : begin unit = cpu_pkg::BRU; write_register = 1'b1; end // jalr

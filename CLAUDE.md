@@ -26,7 +26,7 @@ make targets) and [docs/README.md](docs/README.md) (design docs, module status).
 - `src/core/frontend/`: modules inside `FrontEnd`.
 - `src/core/backend/<back end>/`: back-end modules, prefixed with the back end
   (`PrfRegFile`, `PrfDispatcher`); units are in its `execution-units/`.
-  `src/core/backend/shared/`: modules any back end uses (`Decoder`, `Alu`).
+  `src/core/backend/shared/`: modules any back end uses (`Decoder`, `ALU`).
 - `src/fpga/`: top levels for the board. `top.sv` is an old utilization harness.
 - `tb/core/tb_<Module>.sv`: one testbench per module, self-checking where
   possible (print `PASS`/`FAIL`).
