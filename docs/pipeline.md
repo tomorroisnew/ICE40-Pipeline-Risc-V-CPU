@@ -20,7 +20,7 @@ stage starts from there.
 ## Several instructions
 
 D = dispatch, I = issue, E = execute, W = write-back, C = commit, `·` = waiting. Taken from a
-simulation of `CorePrf`.
+simulation of `CorePrfV1`.
 
 | Instruction | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 |
 |---|---|---|---|---|---|---|---|---|---|---|---|

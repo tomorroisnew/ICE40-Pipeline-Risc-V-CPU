@@ -21,19 +21,27 @@ make targets) and [docs/README.md](docs/README.md) (design docs, module status).
 
 ## Layout
 
-- Wrappers (`CorePrf`, `FrontEnd`, `PrfBackEnd`) contain connections and no
-  logic. `FrontEnd` and `PrfBackEnd` sit at the top of the folder they assemble.
+- Wrappers (`CorePrfV1`, `CorePrfV2`, `FrontEndV1`, `FrontEndV2`, `PrfBackEnd`)
+  contain connections and no logic. Front ends and back ends sit at the top of
+  the folder they assemble.
+- **Versions:** a module whose ports change gets a new version
+  (`InstructionFetcherV2`) instead of replacing the old one, and so does every
+  wrapper above it. Old versions keep working, with their own testbenches.
 - `src/core/`: only `cpu_pkg.sv` and folders.
-- `src/core/cores/`: assembled cores, one per mix of parts. `CorePrf` is
-  `FrontEnd` + `PrfBackEnd` (+ `ICache` + `DCache`, planned): the L1 caches are
-  part of the core.
-- `src/core/frontend/`: `FrontEnd` and the modules inside it.
+- `src/core/cores/`: assembled cores, one per mix of parts.
+  `CorePrfV1` = `FrontEndV1` + `PrfBackEnd`: fetch answers always come one
+  cycle later. `CorePrfV2` = `FrontEndV2` + `PrfBackEnd`: fetch waits for each
+  answer (`fetch_request`, `fetch_done`). The L1 caches (`ICache` + `DCache`,
+  planned) go into V2: they are part of the core.
+- `src/core/frontend/`: `FrontEndV1`, `FrontEndV2` and the modules inside them.
 - `src/core/cache/` (planned): `ICache`, `DCache`.
 - `src/core/backend/`: assembled back ends (`PrfBackEnd`).
   `src/core/backend/<back end>/`: back-end modules, prefixed with the back end
   (`PrfRegFile`, `PrfDispatcher`); units are in its `execution-units/`.
   `src/core/backend/shared/`: modules any back end uses (`Decoder`, `ALU`).
-- `src/fpga/`: top levels for the board. `top.sv` is an old utilization harness.
+- `src/fpga/`: the board's top level, `Soc`: later the core, the memory system
+  and the peripherals. For now it only measures `CorePrfV2`: its inputs come
+  from a shift register and its outputs are XOR-ed into the LED.
 - `tb/core/tb_<Module>.sv`: one testbench per module, self-checking where
   possible (print `PASS`/`FAIL`).
 - `docs/`: one page per topic; start at `docs/README.md`. The back end is
@@ -47,7 +55,7 @@ make synth MODULE=X          # Yosys synth_ice40, prints cell counts
 ```
 
 - Run every testbench after changing a shared file (`cpu_pkg.sv`, the
-  Makefile). `tb_InstructionFetcher` only prints a trace. `tb_PrfPipeline`
+  Makefile). `tb_PrfPipeline`
   tests several modules together and has no module of its own:
   `make test MODULE=PrfPipeline` works, `make synth MODULE=PrfPipeline` doesn't.
 - `tb_PrfIssueQueueBasic` is a small first test of `PrfIssueQueue`; it has no
@@ -56,7 +64,7 @@ make synth MODULE=X          # Yosys synth_ice40, prints cell counts
   flip-flops. A memory that should be block RAM but shows up as thousands of
   flip-flops (warning `Replacing memory ... with list of registers`) has a
   reset, a combinational read or a second write.
-- `make synth` leaves out `src/fpga/`; use `make pnr MODULE=top`.
+- `make synth` leaves out `src/fpga/`; use `make pnr MODULE=Soc`.
 
 ## Tools
 

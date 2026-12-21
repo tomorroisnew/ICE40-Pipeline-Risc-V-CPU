@@ -1,8 +1,8 @@
-// The front end: fetcher (with the branch predictor) and instruction buffer.
+// The front end, version 1 (fetch answers always come one cycle later): fetcher (with the branch predictor) and instruction buffer.
 // Only connections, and one OR for the fetcher's stall. Its ports are the
 // boundary between the front end and any back end (docs/README.md, top level
 // interfaces).
-module FrontEnd (
+module FrontEndV1 (
     input logic clk, rst,
 
     // Instruction memory: 64-bit blocks, the data comes one cycle later
@@ -29,7 +29,7 @@ module FrontEnd (
     logic instructionA_valid, instructionB_valid;
     logic stall;
 
-    InstructionFetcher fetcher (
+    InstructionFetcherV1 fetcher (
         .clk(clk),
         .rst(rst),
         .stall(stall || fetch_blocked),

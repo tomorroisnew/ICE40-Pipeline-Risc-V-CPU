@@ -45,19 +45,24 @@ module tb_PrfPipeline;
     string       prog_text [NPROG];
     logic [63:0] mem_data;
     logic [31:0] iaddr;
-    always_ff @(posedge clk)
+    logic fetch_request, fetch_done;
+    always_ff @(posedge clk) begin
+        fetch_done <= !rst && fetch_request;
         mem_data <= {prog[iaddr[7:2] + 1], prog[iaddr[7:2]]};
+    end
 
     // ---------------- Front end ----------------
     instruction_entry_t entry0, entry1;
     logic [2:0] count;
     logic pop0;
 
-    FrontEnd front (
+    FrontEndV2 front (
         .clk(clk),
         .rst(rst),
         .instructionAddress(iaddr),
+        .fetch_request(fetch_request),
         .fetchedInstruction(mem_data),
+        .fetch_done(fetch_done),
         .fetch_blocked(1'b0),
         .redirect_valid(1'b0),
         .redirect_pc(32'h0),

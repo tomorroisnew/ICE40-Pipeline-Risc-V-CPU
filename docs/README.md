@@ -42,21 +42,24 @@ everything younger is thrown away and fetch restarts at the right address.
 
 ## Top level interfaces
 
-The three wrappers are all only connections: `CorePrf` in `src/core/cores/`, `FrontEnd` in `frontend/`,
-`PrfBackEnd` in `backend/`.
+The wrappers are all only connections: `CorePrfV1` and `CorePrfV2` in `src/core/cores/`, `FrontEndV1` and
+`FrontEndV2` in `frontend/`, `PrfBackEnd` in `backend/`.
 
-**`CorePrf`**: the whole CPU.
+**`CorePrfV2`**: the whole CPU. `CorePrfV1` is the same without `fetch_request` and `fetch_done`: its memory must
+answer every `instructionAddress` one cycle later.
 
 | Signal | Dir | Meaning |
 |---|---|---|
 | `clk`, `rst` | in | Clock, and synchronous active-high reset. Fetch starts at address 0 |
 | `instructionAddress` [31:0] | out | 8-byte block to read |
-| `fetchedInstruction` [63:0] | in | That block, one cycle later. The lower address is in `[31:0]` |
+| `fetch_request` | out | The memory takes `instructionAddress` at this clock edge |
+| `fetchedInstruction` [63:0] | in | That block, with `fetch_done`. The lower address is in `[31:0]` |
+| `fetch_done` | in | The answer, one or more cycles after the request. One request waits at a time |
 | `fetch_blocked` | out | The LSU uses the memory this cycle, so the memory must ignore `instructionAddress` |
 | `mem_address`, `write_enable`, `data_write`, `maskwren` | out | The LSU's request |
 | `data_read`, `read_done`, `write_done` | in | The answer. See [memory](memory.md#ports) |
 
-**Between `FrontEnd` and `PrfBackEnd`**: the only signals the two halves share. Another
+**Between the front end and `PrfBackEnd`**: the only signals the two halves share. Another
 back end can replace `PrfBackEnd` if it uses the same ones.
 
 | Signal | Direction | Meaning |

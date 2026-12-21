@@ -6,7 +6,7 @@ simulation first and sized for the Lattice iCE40 UP5K FPGA (iCEBreaker board).
 - **Front end:** fetches two instructions per cycle and predicts branches.
 - **Back end:** renames registers, runs instructions out of order and commits them in order.
 
-![CorePrf running an array sum through fetch, rename, issue, execution, write-back and in-order retirement.](docs/pipeline.svg)
+![CorePrfV1 running an array sum through fetch, rename, issue, execution, write-back and in-order retirement.](docs/pipeline.svg)
 
 **[How it works](docs/README.md)** is the place to start.
 
@@ -66,7 +66,7 @@ through Git for Windows' `sh`, so Git must be installed.
 ### 2. Run something
 
 ```bash
-make test MODULE=CorePrf WAVES=0
+make test MODULE=CorePrfV2 WAVES=0
 ```
 
 This runs random programs on the whole CPU and checks every result. Any other module with a testbench in
@@ -78,15 +78,16 @@ This runs random programs on the whole CPU and checks every result. Any other mo
 src/core/                the CPU
 ├── cpu_pkg.sv           shared types
 ├── cores/
-│   └── CorePrf.sv       the whole CPU: front end + back end (+ L1 caches)
+│   ├── CorePrfV1.sv     the whole CPU: front end + back end, fixed fetch timing
+│   └── CorePrfV2.sv     the same, fetch waits for each answer (+ L1 caches)
 ├── frontend/
-│   ├── FrontEnd.sv      front end, wrapped
-│   └── ...              modules inside FrontEnd
+│   ├── FrontEndV1.sv    front end, wrapped (V2: waits for each fetch answer)
+│   └── ...              modules inside them
 └── backend/
     ├── PrfBackEnd.sv    back end, wrapped
     ├── one-width-prf/   modules inside PrfBackEnd (and execution-units/)
     └── shared/          modules any back end can use
-src/fpga/                top levels for the board
+src/fpga/                the board's top level: Soc.sv
 tb/core/                 testbenches, tb_<Module>.sv
 docs/                    how it works
 scripts/                 tool installers

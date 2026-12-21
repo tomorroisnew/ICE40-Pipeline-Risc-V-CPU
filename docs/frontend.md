@@ -16,7 +16,7 @@ flowchart LR
     BE -- "pop0, pop1, redirect" --> B
 ```
 
-`FrontEnd` only connects these modules, plus one OR (below). Its ports are the
+`FrontEndV1` and `FrontEndV2` only connect these modules, plus one OR (below). Their ports are the
 [top level interface](README.md#top-level-interfaces).
 
 ## Giving the memory to the back end
@@ -24,12 +24,12 @@ flowchart LR
 Fetch and the back end share one memory. While `fetch_blocked` is 1, the memory belongs to the back
 end, for as many cycles as it needs.
 
-- **Fetch waits** as if the buffer were full: `FrontEnd` gives the fetcher `stall || fetch_blocked`. It keeps
-  the block that just arrived and asks for the same address again, so nothing is lost or fetched twice.
+- **Fetch waits** as if the buffer were full: the front end gives the fetcher `stall || fetch_blocked`. It keeps
+  a block that arrives and sends no `fetch_request`, so nothing is lost or fetched twice.
 - **It costs one fetch per blocked cycle.** The back end keeps running from the buffer, and a fetch brings
   two instructions, so short blocks usually cost nothing.
-- **The address and `fetch_blocked` go together.** The memory's answer comes a cycle later, when fetch may
-  already have the address port again.
+- **The address and `fetch_blocked` go together.** While it is 1, `fetch_request` is 0. The memory's answer
+  comes a cycle later, when fetch may already have the address port again.
 - **Several users need an arbiter.** It picks one, sends its address to the memory, and drives
   `fetch_blocked` with the OR of their requests.
 - **It must not depend on `stall` or `instructionAddress`**, or there could be a combinational loop.
@@ -38,21 +38,28 @@ The [LSU](execution-units.md#lsu) drives it, for one cycle per load or store.
 
 ## InstructionFetcher
 
-Asks for 8 bytes per cycle. The data comes back one cycle later, so it remembers which
-address it belongs to.
+`InstructionFetcherV2` (in `FrontEndV2`) asks for 8 bytes at a time, and waits for each answer:
+from a cache, it can take one cycle or many. It remembers which address the waited-for block
+belongs to. `InstructionFetcherV1` (in `FrontEndV1`) has no `fetch_request` and `read_done`: it
+asks every cycle and expects each block one cycle later.
 
+- **One request waits at a time.** `fetch_request` goes out when nothing is waiting, or in the cycle
+  the answer (`read_done`) arrives. With one-cycle answers that is still a block per cycle.
 - **Two instructions per cycle**, or one after jumping into the middle of an 8-byte block.
 - **A branch predicted taken** changes the address right away. The block already on its way
   is dropped, which costs one cycle.
-- **When the buffer is full or the memory is taken** (`stall`), it waits and keeps the block that just
-  arrived.
+- **When the buffer is full or the memory is taken** (`stall`), it sends no request, and keeps a block
+  that arrives until it can hand it over.
 - **A redirect** wins over everything. The next instruction arrives in the buffer 3 cycles
-  later.
+  later with one-cycle answers. A request still waiting is answered anyway, and that block is
+  dropped, like the one after a branch predicted taken (`fetch_buf_valid`).
 
 | Signal | Dir | Meaning |
 |---|---|---|
 | `instructionAddress` [31:0] | out | 8-byte block to read |
-| `fetchedInstruction` [63:0] | in | The block asked for one cycle ago |
+| `fetch_request` | out | Take `instructionAddress` at this clock edge. Only when nothing is waiting, or `read_done` is 1 |
+| `fetchedInstruction` [63:0] | in | The block asked for, valid with `read_done` |
+| `read_done` | in | The answer to the waiting request, one or more cycles after it |
 | `stall` | in | Wait: the buffer has no room for two, or `fetch_blocked` |
 | `redirect_valid`, `redirect_pc` [31:0] | in | Restart here |
 | `instructionA`, `instructionB` | out | Up to two `instruction_entry_t`, A older than B |

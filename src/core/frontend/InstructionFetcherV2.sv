@@ -1,6 +1,7 @@
-module InstructionFetcher(
+module InstructionFetcherV2(
     // Data from I-Cache
     input logic [63:0] fetchedInstruction,
+    input logic read_done,              // fetchedInstruction is the answer to the request
 
     // Control
     input logic         clk,
@@ -11,9 +12,13 @@ module InstructionFetcher(
     // mret, fence.i). Wins over everything else, including stall.
     input logic [31:0]  redirect_pc,
     input logic         redirect_valid,
-    
-    // Data to I-Cache
+
+    // Data to I-Cache. The cache takes instructionAddress on a clock edge where
+    // fetch_request is 1, and answers with read_done one or more cycles later.
+    // Only one request waits at a time: a new one goes out when nothing is
+    // waiting, or in the cycle the answer arrives.
     output logic [31:0] instructionAddress,
+    output logic        fetch_request,
 
     // Data to Instruction Buffer. Each entry carries the instruction, its
     // address and the prediction made for it (pred_taken).
@@ -28,16 +33,25 @@ module InstructionFetcher(
 
     // Delayed Control signals
     logic delayed_pc2;              // For the memory alignment part, check if the arrived data from last cycle is aligned by 4 or not
-    logic delayed_stall;
-    logic fetch_buf_valid;          // Handle special case when stall and branch is at the same time.
+    logic fetch_buf_valid;          // The pair waited for is right-path: not before a redirect or after a predicted-taken branch
     logic [31:0] delayed_pc;        // Part of metadata
     logic [63:0] savedInstruction;  // For stalling
+    logic saved_read_done;          // savedInstruction holds an answer not handed over yet
+    logic waiting;                  // A request was taken and its answer hasn't arrived
+
+    // An answer is here: just arrived, or saved during a stall
+    logic answer_here;
+    assign answer_here = read_done || saved_read_done;
+
+    // Ask for the next block when the cache is free, the buffer has room and
+    // no redirect is happening
+    assign fetch_request = !stall && !redirect_valid && (!waiting || read_done);
 
     // Branch Predictor fields
     logic [31:0] instruction_low;
     logic [31:0] instruction_high;
-    assign instruction_low = delayed_stall ? savedInstruction[31:0]  : fetchedInstruction[31:0];
-    assign instruction_high = delayed_stall ? savedInstruction[63:32] : fetchedInstruction[63:32];
+    assign instruction_low = saved_read_done ? savedInstruction[31:0]  : fetchedInstruction[31:0];
+    assign instruction_high = saved_read_done ? savedInstruction[63:32] : fetchedInstruction[63:32];
 
     logic take_branch;
     logic instrBSkipped;
@@ -57,7 +71,7 @@ module InstructionFetcher(
     // data) and is actually being handed to the buffer this cycle. While stalled,
     // the pair is replayed later and the prediction is made then.
     logic predict_taken;
-    assign predict_taken = take_branch && fetch_buf_valid && !stall;
+    assign predict_taken = take_branch && fetch_buf_valid && answer_here && !stall;
 
     // Update PC logic
     always_ff @( posedge clk ) begin
@@ -65,7 +79,7 @@ module InstructionFetcher(
             pc <= 32'h0;
         end else if (redirect_valid) begin
             pc <= redirect_pc;
-        end else if (!stall) begin
+        end else if (fetch_request) begin
             if (predict_taken) begin
                 pc <= target;
             end else begin
@@ -74,29 +88,39 @@ module InstructionFetcher(
         end
     end
 
-    // Delay Control Signals Because I-Cache have one cycle latency
+    // Delay Control Signals Because the I-Cache answers one or more cycles later
     always_ff @( posedge clk ) begin
         if (rst) begin
             delayed_pc2      <= 0;
             fetch_buf_valid  <= 0;
-            delayed_stall    <= 0;
             delayed_pc       <= 0;
             savedInstruction <= 0;
+            saved_read_done  <= 0;
+            waiting          <= 0;
         end else begin
-            delayed_stall <= stall;
-
-            // Capture the pair being presented on the FIRST stall cycle only, and
-            // keep it until it is handed off. Re-capturing on later stall cycles
-            // would overwrite it with the next pair (lost + duplicated pair).
-            if (!delayed_stall) begin
+            // An answer that arrives while the buffer is full is kept until it
+            // is handed off. It is handed off (or dropped) in a cycle without stall.
+            if (redirect_valid || !stall) begin
+                saved_read_done <= 0;
+            end else if (read_done) begin
                 savedInstruction <= fetchedInstruction;
+                saved_read_done  <= 1;
             end
 
+            // One request waits at a time
+            if (fetch_request) begin
+                waiting <= 1;
+            end else if (read_done) begin
+                waiting <= 0;
+            end
+
+            // After a redirect, the answer to a request still waiting is wrong-path.
+            // No new request goes out before it arrives, so fetch_buf_valid drops it.
             if (redirect_valid) begin
                 fetch_buf_valid <= 0;
-            end else if (!stall) begin
-                // The pair at pc is consumed: its data arrives next cycle.
-                // While stalled, keep the metadata of the pair being held.
+            end else if (fetch_request) begin
+                // The pair at pc is requested: its data arrives one or more cycles later.
+                // Until then, keep the metadata of the pair being waited for.
                 delayed_pc      <= pc;
                 delayed_pc2     <= pc[2];
                 // A predicted-taken branch makes the next arriving pair wrong-path.
@@ -113,21 +137,21 @@ module InstructionFetcher(
         instructionA_valid = 1'b0;
         instructionB_valid = 1'b0;
 
-        if (fetch_buf_valid && !stall && !rst) begin
+        if (fetch_buf_valid && answer_here && !stall && !rst) begin
             // Check if its aligned by 4
             if (delayed_pc2) begin
                 instructionA_valid = 1;
                 instructionB_valid = 0;
-                instructionA.instruction = delayed_stall ? savedInstruction[63:32] : fetchedInstruction[63:32];
+                instructionA.instruction = instruction_high;
                 instructionA.address     = delayed_pc;
                 // Only the upper word is here, so any prediction is A's.
                 instructionA.pred_taken  = take_branch;
             end else begin
                 instructionA_valid = 1;
                 instructionB_valid = 1 & !instrBSkipped;
-                instructionA.instruction = delayed_stall ? savedInstruction[31:0]  : fetchedInstruction[31:0];
+                instructionA.instruction = instruction_low;
                 instructionA.address     = delayed_pc;
-                instructionB.instruction = delayed_stall ? savedInstruction[63:32] : fetchedInstruction[63:32];
+                instructionB.instruction = instruction_high;
                 instructionB.address     = delayed_pc + 32'd4;
                 // A taken branch in A skips B (instrBSkipped); otherwise any
                 // taken prediction belongs to B.

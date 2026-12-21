@@ -1,4 +1,4 @@
-// Self-checking testbench for FrontEnd: InstructionFetcher (with the
+// Self-checking testbench for FrontEndV1: InstructionFetcher (with the
 // BranchPredictor) and InstructionBuffer behind the boundary signals of
 // docs/README.md.
 //
@@ -19,7 +19,7 @@
 // instruction, pred_taken) against that order, so an instruction lost,
 // repeated, reordered or left over from before a redirect is caught. It also
 // checks that the buffer never stays empty for long.
-module tb_FrontEnd;
+module tb_FrontEndV1;
     import cpu_pkg::*;
 
     localparam int CYCLES = 100000;
@@ -48,7 +48,7 @@ module tb_FrontEnd;
     logic pop0 = 0, pop1 = 0;
     logic [2:0] count;
 
-    FrontEnd dut (
+    FrontEndV1 dut (
         .clk(clk),
         .rst(rst),
         .instructionAddress(iaddr),
@@ -129,7 +129,7 @@ module tb_FrontEnd;
         int seed;
 
         $dumpfile("dump.vcd");
-        $dumpvars(0, tb_FrontEnd);
+        $dumpvars(0, tb_FrontEndV1);
 
         seed = 7;
         void'($urandom(seed));

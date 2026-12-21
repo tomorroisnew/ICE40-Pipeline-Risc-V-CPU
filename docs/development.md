@@ -6,14 +6,14 @@
 make test MODULE=PrfIssueQueue            # simulate one module, then show the waves
 make test MODULE=PrfIssueQueue WAVES=0    # without the waves
 make synth MODULE=PrfIssueQueue           # build it for the iCE40, print its size
-make pnr MODULE=top                       # place and route a top level from src/fpga
+make pnr MODULE=Soc                       # place and route the top level in src/fpga
 ```
 
-`MODULE=CorePrf` tests the whole CPU: random programs, with every commit compared to a simple model. It takes under a
+`MODULE=CorePrfV2` (or `CorePrfV1`) tests the whole CPU: random programs, with every commit compared to a simple model. It takes under a
 minute. For a longer run, do this afterwards:
 
 ```bash
-vvp build/CorePrf_sim.out +programs=20
+vvp build/CorePrfV2_sim.out +programs=20
 ```
 
 ## Coding rules
@@ -21,7 +21,7 @@ vvp build/CorePrf_sim.out +programs=20
 - One module per file, with the same name. Modules of a back end start with its prefix (`Prf`).
 - State in `always_ff @(posedge clk)`, with a synchronous, active-high `rst`.
 - In `always_comb`, give every output a default value first. Otherwise you get a latch.
-- `FrontEnd`, `PrfBackEnd` and `CorePrf` contain only connections.
+- Front ends, back ends and cores (`FrontEndV2`, `PrfBackEnd`, `CorePrfV2`) contain only connections.
 - Every module gets a self-checking testbench, `tb/core/tb_<Module>.sv`, that prints `PASS` or `FAIL`.
 
 ## Yosys
@@ -44,7 +44,8 @@ The iCE40 UP5K has 5,280 logic cells and 30 block RAMs.
 
 | Module | LUTs | Block RAMs |
 |---|---:|---:|
-| `FrontEnd` | 892 | 0 |
+| `FrontEndV1` | 892 | 0 |
+| `FrontEndV2` | 897 | 0 |
 | `PrfDispatcher` | 857 | 6 |
 | `PrfIssueQueue` | 152 | 0 |
 | `PrfReorderBuffer` | 107 | 2 |
@@ -56,9 +57,11 @@ The iCE40 UP5K has 5,280 logic cells and 30 block RAMs.
 | `PrfBRU` | 260 | 0 |
 | `PrfLSU` | 366 | 5 |
 | `PrfWriteBack` (3 units connected) | 89 | 0 |
-| **`CorePrf`** | **2,990** | **22** |
+| **`CorePrfV1`** | **2,959** | **22** |
+| **`CorePrfV2`** | **2,991** | **22** |
 
-Placed on the chip, the CPU with a simple memory takes about 3,600 logic cells (68%) and runs at about 16 MHz.
+Placed on the chip (`make pnr MODULE=Soc`, `CorePrfV2` fed from a shift register), the CPU takes 3,671 logic
+cells (69%) and runs at about 16 MHz.
 The slowest path is in dispatch, from the RAT read to the issue queue.
 
 ## Test programs

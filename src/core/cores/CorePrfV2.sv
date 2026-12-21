@@ -1,10 +1,14 @@
-// The CPU: the front end joined to the one-width-prf back end. Only connections.
-module CorePrf (
+// The CPU, version 2: FrontEndV2 (fetch waits for each answer, one or more
+// cycles) joined to the one-width-prf back end. Only connections.
+module CorePrfV2 (
     input logic clk, rst,
 
-    // Instruction memory: 64-bit blocks, the data comes one cycle later
+    // Instruction memory: 64-bit blocks. It takes instructionAddress when
+    // fetch_request is 1, and answers with fetch_done one or more cycles later
     output logic [31:0] instructionAddress,
+    output logic fetch_request,
     input logic [63:0] fetchedInstruction,
+    input logic fetch_done,
 
     // Data memory. While fetch_blocked = 1 the memory must serve this request
     // instead of instructionAddress
@@ -24,11 +28,13 @@ module CorePrf (
     logic redirect_valid;
     logic [31:0] redirect_pc;
 
-    FrontEnd front_end (
+    FrontEndV2 front_end (
         .clk(clk),
         .rst(rst),
         .instructionAddress(instructionAddress),
+        .fetch_request(fetch_request),
         .fetchedInstruction(fetchedInstruction),
+        .fetch_done(fetch_done),
         .fetch_blocked(fetch_blocked),
         .redirect_valid(redirect_valid),
         .redirect_pc(redirect_pc),

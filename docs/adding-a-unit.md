@@ -105,7 +105,7 @@ Signals only this unit has, like a memory port, become ports of `PrfBackEnd`.
 
 - **Alone** (`tb/core/tb_PrfMDU.sv`): every operation, `taken` = 0 for a few cycles, a `flush` while it is
   working and while it waits, and inputs that change after the first cycle.
-- **In the CPU:** add its instructions to the random programs and the model in `tb_CorePrf`.
+- **In the CPU:** add its instructions to the random programs and the model in `tb_CorePrfV1` and `tb_CorePrfV2`.
 
 ## 6. Update the docs
 

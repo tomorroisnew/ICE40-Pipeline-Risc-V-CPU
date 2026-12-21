@@ -1,30 +1,29 @@
 # Memory
 
-The CPU has both ports. The memory behind them doesn't exist yet, only a simple one in `tb_CorePrf`.
+The CPU has both ports. The memory behind them doesn't exist yet, only a simple one in `tb_CorePrfV2`.
 
 The plan: a cache on each port, and both caches on one **32-bit Wishbone bus**. Every memory and I/O device is
 then a plain 32-bit Wishbone slave, so adding or swapping one doesn't touch the CPU.
 
-The caches are L1 caches, part of the core: `CorePrf` will contain them, and its memory ports become two Wishbone
+The caches are L1 caches, part of the core: `CorePrfV2` will contain them, and its memory ports become two Wishbone
 master ports. The arbiter, the decoder and the devices are outside the core.
 
 ![Memory system: FrontEnd reads 64 bits from the ICache, the LSU 32 bits from the DCache. Both caches go into the interconnect, where the arbiter picks one and the decoder picks the device. The decoder drives the Wishbone bus to SPRAM, TOHOST, CONSOLE and, later, the flash.](memory-system.svg)
 
 ## Ports
 
-Both answer one cycle after the address, like the FPGA's RAMs.
+Both wait for their answer, so a memory may take one cycle or many.
 
 | Port | Signals |
 |---|---|
-| Fetch, 64-bit | `instructionAddress` → `fetchedInstruction` |
+| Fetch, 64-bit | `instructionAddress`, `fetch_request` → `fetchedInstruction`, `fetch_done` |
 | Data: reads 64 bits, writes up to 32 | `mem_address`, `write_enable`, `maskwren` [3:0] (which bytes to write), `data_write` → `data_read`, `read_done`, `write_done` |
 
 **Today they share one memory**, so it serves one of them per cycle. While `fetch_blocked` is 1, it takes the data
-port's address, otherwise fetch's. `write_done` is 1 in the cycle of the write, `read_done` in the cycle after a
-read's address, together with `data_read`.
+port's address, otherwise fetch's when `fetch_request` is 1. `fetch_done` and `read_done` come in the cycle after
+the address, together with the data; `write_done` in the cycle of the write.
 
-With the caches each port gets its own, and `fetch_blocked` goes away. Fetch gains a signal that makes it wait on
-a miss; the data port already has `read_done` and `write_done`.
+With the caches each port gets its own, and `fetch_blocked` goes away.
 
 ## Caches (planned)
 
@@ -62,7 +61,7 @@ and once slow memory, such as the flash, sits on the bus.
 - **Data in two 32-bit halves**, one for even words and one for odd words. A fetch reads both at the same
   index; a refill writes one word per beat into one half. Each half has one write, as block RAM needs.
 - **Fetch addresses are 8-byte aligned**, so both instructions of a fetch are always in the same line.
-- **On a miss, fetch waits** and asks for the same address again, as it does for `fetch_blocked` now.
+- **On a miss, fetch waits:** it sends no new request until `fetch_done`.
 - **A redirect during a refill** lets the refill finish, but its block isn't handed to fetch.
 - **`fence.i` clears every valid bit.** Code written by stores (a boot loader) reaches memory, but the ICache
   may still hold the old code.
@@ -85,7 +84,7 @@ and once slow memory, such as the flash, sits on the bus.
 
 | | Block RAMs |
 |---|---:|
-| `CorePrf` now | 22 |
+| `CorePrfV2` now | 22 |
 | ICache | 5 |
 | DCache | 3 |
 | **Total** | **30 of 30** |

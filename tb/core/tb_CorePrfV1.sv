@@ -23,7 +23,7 @@
 //
 // The PC and prediction aren't kept in the ROB, so the testbench notes them at
 // dispatch.
-module tb_CorePrf;
+module tb_CorePrfV1;
     import cpu_pkg::*;
 
     localparam int MEM_WORDS = 4096;
@@ -64,7 +64,7 @@ module tb_CorePrf;
         end
     end
 
-    CorePrf dut (.*);
+    CorePrfV1 dut (.*);
 
     int errors = 0, checks = 0, total = 0, length = 0;
     int programs = 5;                      // random programs of each kind
@@ -457,7 +457,7 @@ module tb_CorePrf;
 
     initial begin
         $dumpfile("dump.vcd");
-        $dumpvars(0, tb_CorePrf);
+        $dumpvars(0, tb_CorePrfV1);
         void'($value$plusargs("programs=%d", programs));
 
         // ------------------------------------------------------------
