@@ -19,7 +19,7 @@ It runs programs with loops, function calls, loads and stores. Next: the memory.
 - [x] **ALU**
 - [x] **Branches:** BRU, loops and function calls
 - [x] **Loads and stores:** LSU, the simplest one: correct but [slow](docs/execution-units.md#its-slow)
-- [ ] **Memory:** one memory for fetch and the LSU, memory mapper. *Goal: compiled C programs, `rv32ui` tests*
+- [ ] **Memory:** [ICache (64-bit) and DCache (32-bit) on a 32-bit Wishbone bus](docs/memory.md), address decoder. *Goal: compiled C programs, `rv32ui` tests*
 - [ ] **System:** CSR unit, traps, MDU (multiply, divide). *Goal: `rv32um` tests*
 - [ ] **FPGA:** fit the UP5K, SPRAM memory, boot loader, pins
 
@@ -75,17 +75,19 @@ This runs random programs on the whole CPU and checks every result. Any other mo
 ## Project layout
 
 ```
-src/core/               the CPU
-├── CorePrf.sv          the whole CPU: front end + back end
-├── FrontEnd.sv         front end, wrapped
-├── PrfBackEnd.sv       back end, wrapped
-├── cpu_pkg.sv          shared types
-├── frontend/           modules inside FrontEnd
+src/core/                the CPU
+├── cpu_pkg.sv           shared types
+├── cores/
+│   └── CorePrf.sv       the whole CPU: front end + back end (+ L1 caches)
+├── frontend/
+│   ├── FrontEnd.sv      front end, wrapped
+│   └── ...              modules inside FrontEnd
 └── backend/
-    ├── one-width-prf/  modules inside PrfBackEnd (and execution-units/)
-    └── shared/         modules any back end can use
-src/fpga/               top levels for the board
-tb/core/                testbenches, tb_<Module>.sv
-docs/                   how it works
-scripts/                tool installers
+    ├── PrfBackEnd.sv    back end, wrapped
+    ├── one-width-prf/   modules inside PrfBackEnd (and execution-units/)
+    └── shared/          modules any back end can use
+src/fpga/                top levels for the board
+tb/core/                 testbenches, tb_<Module>.sv
+docs/                    how it works
+scripts/                 tool installers
 ```

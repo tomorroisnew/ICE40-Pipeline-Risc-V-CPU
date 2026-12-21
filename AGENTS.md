@@ -21,10 +21,16 @@ make targets) and [docs/README.md](docs/README.md) (design docs, module status).
 
 ## Layout
 
-- `src/core/`: only the wrappers (`CorePrf`, `FrontEnd`, `PrfBackEnd`, which
-  contain connections and no logic) and `cpu_pkg.sv`.
-- `src/core/frontend/`: modules inside `FrontEnd`.
-- `src/core/backend/<back end>/`: back-end modules, prefixed with the back end
+- Wrappers (`CorePrf`, `FrontEnd`, `PrfBackEnd`) contain connections and no
+  logic. `FrontEnd` and `PrfBackEnd` sit at the top of the folder they assemble.
+- `src/core/`: only `cpu_pkg.sv` and folders.
+- `src/core/cores/`: assembled cores, one per mix of parts. `CorePrf` is
+  `FrontEnd` + `PrfBackEnd` (+ `ICache` + `DCache`, planned): the L1 caches are
+  part of the core.
+- `src/core/frontend/`: `FrontEnd` and the modules inside it.
+- `src/core/cache/` (planned): `ICache`, `DCache`.
+- `src/core/backend/`: assembled back ends (`PrfBackEnd`).
+  `src/core/backend/<back end>/`: back-end modules, prefixed with the back end
   (`PrfRegFile`, `PrfDispatcher`); units are in its `execution-units/`.
   `src/core/backend/shared/`: modules any back end uses (`Decoder`, `ALU`).
 - `src/fpga/`: top levels for the board. `top.sv` is an old utilization harness.

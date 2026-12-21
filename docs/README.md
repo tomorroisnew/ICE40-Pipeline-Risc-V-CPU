@@ -37,12 +37,13 @@ everything younger is thrown away and fetch restarts at the right address.
 | [Pipeline](pipeline.md) | What happens in each cycle, with examples |
 | [Execution units](execution-units.md) | What a unit must do; the ALU, BRU and LSU; plans for the CSR unit and MDU |
 | [Adding a unit](adding-a-unit.md) | Step by step, with code to start from |
-| [Memory](memory.md) | Memory ports, address map, plans for the FPGA |
+| [Memory](memory.md) | Memory ports, the caches and the Wishbone bus, address map, plans for the FPGA |
 | [Development](development.md) | Coding rules, testing, sizes |
 
 ## Top level interfaces
 
-The three modules directly in `src/core/` are all only connections.
+The three wrappers are all only connections: `CorePrf` in `src/core/cores/`, `FrontEnd` in `frontend/`,
+`PrfBackEnd` in `backend/`.
 
 **`CorePrf`**: the whole CPU.
 

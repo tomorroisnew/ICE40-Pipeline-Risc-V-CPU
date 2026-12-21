@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 530" width="720" height="530">
+<title>Memory system: caches on a Wishbone bus</title>
+<style>
+text{font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#000}
+.n{font-size:14px;font-weight:600}
+.s{font-size:12px;fill:#555}
+.box{fill:#fff;stroke:#000;stroke-width:1.2}
+.i{fill:#dbe9f6}
+.d{fill:#fde4cf}
+.x{fill:#fff4c2}
+.m{fill:#dff0d8}
+.later{fill:#fff;stroke:#000;stroke-width:1.2;stroke-dasharray:5 4}
+.w{fill:none;stroke:#000;stroke-width:1.5}
+</style>
+<rect width="720" height="530" fill="#fff"/>
+
+<!-- core -->
+<rect class="box i" x="150" y="30" width="140" height="50" rx="4"/>
+<text class="n" x="220" y="52" text-anchor="middle">FrontEnd</text>
+<text class="s" x="220" y="69" text-anchor="middle">fetch</text>
+<rect class="box d" x="430" y="30" width="140" height="50" rx="4"/>
+<text class="n" x="500" y="52" text-anchor="middle">PrfBackEnd</text>
+<text class="s" x="500" y="69" text-anchor="middle">LSU</text>
+
+<path class="w" d="M220 80 V130"/>
+<text class="s" x="230" y="110">64-bit</text>
+<path class="w" d="M500 80 V130"/>
+<text class="s" x="510" y="110">32-bit</text>
+
+<!-- caches: the two Wishbone masters -->
+<rect class="box i" x="150" y="130" width="140" height="50" rx="4"/>
+<text class="n" x="220" y="152" text-anchor="middle">ICache</text>
+<text class="s" x="220" y="169" text-anchor="middle">2 KB</text>
+<rect class="box d" x="430" y="130" width="140" height="50" rx="4"/>
+<text class="n" x="500" y="152" text-anchor="middle">DCache</text>
+<text class="s" x="500" y="169" text-anchor="middle">1 KB</text>
+
+<path class="w" d="M220 180 V250 H295"/>
+<path class="w" d="M500 180 V250 H425"/>
+
+<!-- interconnect -->
+<rect x="280" y="210" width="160" height="150" rx="6" fill="none" stroke="#888" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text class="s" x="450" y="355">interconnect</text>
+<rect class="box x" x="295" y="225" width="130" height="50" rx="4"/>
+<text class="n" x="360" y="247" text-anchor="middle">Arbiter</text>
+<text class="s" x="360" y="264" text-anchor="middle">picks a cache</text>
+<path class="w" d="M360 275 V295"/>
+<rect class="box x" x="295" y="295" width="130" height="50" rx="4"/>
+<text class="n" x="360" y="317" text-anchor="middle">Decoder</text>
+<text class="s" x="360" y="334" text-anchor="middle">picks a device</text>
+
+<!-- bus -->
+<path class="w" d="M360 345 V400"/>
+<path d="M70 400 H650" stroke="#000" stroke-width="4"/>
+<text class="s" x="650" y="388" text-anchor="end">Wishbone bus, 32-bit</text>
+
+<!-- devices -->
+<path class="w" d="M120 400 V450"/>
+<path class="w" d="M280 400 V450"/>
+<path class="w" d="M440 400 V450"/>
+<path class="w" d="M600 400 V450" stroke-dasharray="4 4"/>
+
+<rect class="box m" x="65" y="450" width="110" height="50" rx="4"/>
+<text class="n" x="120" y="472" text-anchor="middle">SPRAM</text>
+<text class="s" x="120" y="489" text-anchor="middle">64 KB</text>
+<rect class="box m" x="225" y="450" width="110" height="50" rx="4"/>
+<text class="n" x="280" y="472" text-anchor="middle">TOHOST</text>
+<text class="s" x="280" y="489" text-anchor="middle">test result</text>
+<rect class="box m" x="385" y="450" width="110" height="50" rx="4"/>
+<text class="n" x="440" y="472" text-anchor="middle">CONSOLE</text>
+<text class="s" x="440" y="489" text-anchor="middle">text out</text>
+<rect class="later" x="545" y="450" width="110" height="50" rx="4"/>
+<text class="n" x="600" y="472" text-anchor="middle" style="fill:#555">Flash</text>
+<text class="s" x="600" y="489" text-anchor="middle">later</text>
+</svg>

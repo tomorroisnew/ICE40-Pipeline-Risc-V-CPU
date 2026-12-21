@@ -91,7 +91,7 @@ The calculation here (`rdata0 + 32 * rdata1`) only shows where yours goes.
 
 ## 4. Connect it
 
-In [`PrfBackEnd.sv`](../src/core/PrfBackEnd.sv), delete the unit's two placeholder lines (`unit_ready` and
+In [`PrfBackEnd.sv`](../src/core/backend/PrfBackEnd.sv), delete the unit's two placeholder lines (`unit_ready` and
 `results`) and add it. The connections are the ALU's, except for:
 
 ```systemverilog
