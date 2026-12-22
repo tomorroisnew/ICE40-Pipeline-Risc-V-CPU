@@ -41,12 +41,12 @@ module tb_ICacheHit;
     int errors = 0, test_errors = 0;
 
     // Each line holds a different tag, so a wrong tag compare is caught
-    function automatic logic [4:0] stored_tag(input logic [7:0] line);
-        return line[4:0] ^ 5'b10110;
+    function automatic logic [14:0] stored_tag(input logic [7:0] line);
+        return {~line[4:0], 5'b01101, line[4:0] ^ 5'b10110};
     endfunction
 
-    function automatic logic [31:0] addr_of(input logic [4:0] tag, input logic [7:0] line);
-        return {16'h0, tag, line, 3'b000};
+    function automatic logic [31:0] addr_of(input logic [14:0] tag, input logic [7:0] line);
+        return {6'h0, tag, line, 3'b000};
     endfunction
 
     // The address that hits in line `line`
@@ -54,8 +54,8 @@ module tb_ICacheHit;
         return addr_of(stored_tag(line), line);
     endfunction
 
-    function automatic logic [63:0] data_of(input logic [4:0] tag, input logic [7:0] line);
-        return {8'h11, 3'b0, tag, line, 8'hA5, 8'h22, 3'b0, tag, line, 8'h5A};
+    function automatic logic [63:0] data_of(input logic [14:0] tag, input logic [7:0] line);
+        return {1'b0, tag, line, 8'hA5, 1'b1, tag, line, 8'h5A};
     endfunction
 
     task automatic fail(input string msg);
@@ -168,7 +168,7 @@ module tb_ICacheHit;
 
         // 5. Miss: the line is valid but holds another tag
         start("5. Miss on a valid line with another tag: no answer");
-        a = addr_of(stored_tag(8'd9) ^ 5'b00001, 8'd9);
+        a = addr_of(stored_tag(8'd9) ^ 15'b1, 8'd9);
         cycle(a, 1, done, data);
         for (int i = 0; i < MISS_WAIT; i++) begin
             cycle(a, 0, done, data);

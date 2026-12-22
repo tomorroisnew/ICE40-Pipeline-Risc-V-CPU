@@ -1,10 +1,9 @@
 # Memory
 
-The CPU has a cache for instructions and one for data, each with its own Wishbone port. The memory behind them doesn't
-exist yet, only a simple one in `tb_CorePrfV2`.
+The CPU has a cache for instructions and one for data. An arbiter joins them on one **32-bit Wishbone bus**, and behind
+it is the [memory system](#memory-system) with the RAM. `Soc` connects all of it.
 
-The plan: both caches on one **32-bit Wishbone bus**. Every memory and I/O device is
-then a plain 32-bit Wishbone slave, so adding or swapping one doesn't touch the CPU.
+Every memory and I/O device is a plain 32-bit Wishbone slave, so adding or swapping one doesn't touch the CPU.
 
 The caches are L1 caches, part of the core. `CorePrfV2` contains both. The arbiter, the decoder and the
 devices are outside the core.
@@ -17,7 +16,7 @@ Of `CorePrfV2`, both 32-bit Wishbone masters. Both wait for their answer, so a m
 
 | Port | Signals |
 |---|---|
-| Instructions | `ibus_*`: the [signals below](#wishbone-bus-planned), without `DAT_O` and `ERR_I` |
+| Instructions | `ibus_*`: the [signals below](#wishbone-bus), without `DAT_O` and `ERR_I` |
 | Data | `dbus_*`: the same, with `DAT_O` |
 
 The [arbiter](#arbiter) joins them, so they can share one memory with one port. `Soc` and `tb_CorePrfV2` connect
@@ -25,8 +24,7 @@ them that way.
 
 ## Caches
 
-Both are built and part of `CorePrfV2`. One thing is missing: the DCache can't send device addresses around the
-cache yet.
+Both are built and part of `CorePrfV2`.
 
 The bus is 32 bits wide, but fetch reads two instructions, 64 bits, every cycle. The **ICache** keeps fetch at
 that speed: it is 64 bits wide towards fetch and fills its lines one 32-bit word at a time. The **DCache** is
@@ -48,7 +46,7 @@ that speed: it is 64 bits wide towards fetch and fills its lines one 32-bit word
 | Size | 2 KB | 1 KB |
 | Lines | 64 × 32 bytes | 64 × 16 bytes |
 | Offset, index | `[4:0]`, `[10:5]` | `[3:0]`, `[9:4]` |
-| Tag | the address bits above, up to 15 | the same |
+| Tag | the address bits above, up to 25: `[25:11]` | `[25:10]` |
 | Towards the core | 64 bits | 32 bits |
 | Refill | 8 words, 11 cycles | 4 words, 7 cycles |
 | Writes | none | write-through, no write-allocate |
@@ -61,7 +59,7 @@ load that misses waits for the whole line, and every store takes one cycle more 
 ### ICache
 
 It is one array of 256 rows, and a line is 4 rows. A row holds the tag and
-two instructions (`[68:64]` tag, `[63:32]` odd word, `[31:0]` even word), so one read answers a fetch. The tag is
+two instructions (`[78:64]` tag, `[63:32]` odd word, `[31:0]` even word), so one read answers a fetch. The tag is
 the same in all 4 rows of a line; that costs no extra block RAM.
 
 | State | What it does | Next |
@@ -78,7 +76,8 @@ the same in all 4 rows of a line; that costs no extra block RAM.
 - **On a miss, fetch waits:** it sends no new request until `read_done`. The cache saves the address, because the
   fetcher's moves on.
 - **A redirect during a refill** changes nothing here: the cache still answers, and the fetcher drops the block.
-- **Only for addresses below 64 KB:** bits 16 and up are ignored.
+- **It ignores address bits 26 and up**, so fetch can never read a [device](mmio.md#address-map), not even after a wrong
+  prediction.
 - **Missing: `fence.i`**, which must clear every valid bit. Code written by stores (a boot loader) reaches memory,
   but the ICache may still hold the old code. **Missing: `ERR_I`.** A failed read would wait forever.
 
@@ -88,13 +87,13 @@ the same in all 4 rows of a line; that costs no extra block RAM.
 | `read_request` | in | Take `read_address` at this clock edge. Not while a request waits, except with `read_done` |
 | `fetched_data` [63:0] | out | The block, with `read_done`. The lower address is in `[31:0]` |
 | `read_done` | out | The answer: 1 cycle after the request on a hit, 12 on a miss when the bus answers in one cycle |
-| `CYC_O`, `STB_O`, `WE_O`, `ADR_O`, `SEL_O` | out | [Wishbone](#wishbone-bus-planned) master, only reads. `ADR_O` is a byte address |
+| `CYC_O`, `STB_O`, `WE_O`, `ADR_O`, `SEL_O` | out | [Wishbone](#wishbone-bus) master, only reads. `ADR_O` is a byte address |
 | `DAT_I`, `ACK_I`, `STALL_I` | in | The bus's answers |
 
 ### DCache
 
-Loads work as in the ICache, with one 32-bit word per row. Stores have their own state, `WRITE`: one bus write,
-which ends with its `ACK`.
+Loads work as in the ICache, with one 32-bit word per row. Two more states send a single request and end with its
+`ACK`: `WRITE` for every store, `READ` for a load from a [device](mmio.md).
 
 - **Write-through, no write-allocate.** Every store goes on the bus, and the LSU waits for its `ACK`. A store
   that hits also updates the line; one that misses leaves the cache alone. Memory is always up to date, so a
@@ -103,22 +102,24 @@ which ends with its `ACK`.
   those bytes in the cache.
 - **Store data isn't saved.** The LSU keeps `data_write` and `maskwren` the same until `write_done`. The address
   is saved, because the request lasts one cycle.
-- **I/O goes around it (planned).** Addresses from `0x1000_0000` are never cached: each load or store is one bus access.
-  The core decides this from the address alone. Until then, a device load reads RAM instead, and a device store can
-  change a cached word.
-- **I/O loads must not be speculative**, because reading a device can change it. The LSU only sends the oldest
-  instruction, so this holds today. A faster LSU must keep I/O loads waiting until they are the oldest.
+- **Devices go around it.** Address bit 26 says so (`uncached`, see the [address map](mmio.md#address-map)). Such an
+  address skips the lookup, so it never hits and a store never changes a cached word. A load sends one read with the
+  full address, and `DAT_I` goes straight to the LSU. The cache looks at the bit itself: the address decoder comes after
+  it, too late to skip the lookup.
+- **The tag stops at bit 25** because its 16 bits and the 32 data bits fill three block RAMs exactly.
+- **A load from a device must not be speculative**, because reading a device can change it. The LSU only sends the
+  oldest instruction, so this holds today. A faster LSU must keep these loads waiting until they are the oldest.
 - **The LSU still picks a half of 64 bits**, so `CorePrfV2` gives it the word twice.
 
 | Port | Dir | Meaning |
 |---|---|---|
-| `mem_address` [31:0], `mem_request` | in | A load or store, for one cycle. The next one only after its answer |
+| `mem_address` [31:0], `mem_request` | in | A load or store, for one cycle. The next one only after its answer; after a store or a device load, one cycle later or more |
 | `write_enable` | in | With `mem_request`. 1: store, 0: load |
 | `data_write` [31:0], `maskwren` [3:0] | in | What to store and which bytes. Must stay the same until `write_done` |
 | `fetched_data` [31:0] | out | The loaded word, with `read_done` |
-| `read_done` | out | The load's answer: 1 cycle after the request on a hit, 8 on a miss when the bus answers in one cycle |
+| `read_done` | out | The load's answer: 1 cycle after the request on a hit, 8 on a miss and 2 from a device when the bus answers in one cycle |
 | `write_done` | out | The store is in memory: 2 cycles after the request when the bus answers in one cycle |
-| `CYC_O`, `STB_O`, `WE_O`, `ADR_O`, `SEL_O`, `DAT_O` | out | [Wishbone](#wishbone-bus-planned) master. `ADR_O` is a byte address |
+| `CYC_O`, `STB_O`, `WE_O`, `ADR_O`, `SEL_O`, `DAT_O` | out | [Wishbone](#wishbone-bus) master. `ADR_O` is a byte address |
 | `DAT_I`, `ACK_I`, `STALL_I` | in | The bus's answers |
 
 ### Block RAMs
@@ -132,7 +133,7 @@ which ends with its `ACK`.
 
 None are left, so a boot ROM can't be block RAM.
 
-## Wishbone bus (planned)
+## Wishbone bus
 
 Wishbone B4, **pipelined mode**, 32-bit data. Each cache is a master.
 
@@ -140,9 +141,9 @@ Wishbone B4, **pipelined mode**, 32-bit data. Each cache is a master.
   least two cycles per word. In pipelined mode a master sends an address every cycle while `STALL` is 0, and the
   `ACK`s follow in order: the SPRAM delivers one word per cycle.
 - **The [arbiter](#arbiter)** joins the two caches into one master.
-- **The address decoder** picks the slave from the address, and answers `ERR` itself when no slave has it. An
-  `ERR` becomes an access fault trap.
+- **The [address decoder](#address-decoder)** picks the slave from the address.
 - **A slave needs only the signals below**, so a new memory or device is one small module.
+  [Devices](mmio.md) has the address map and how to add one.
 
 Signals, as the master sees them:
 
@@ -180,27 +181,62 @@ the cache that has the bus, and holds the other one back with `STALL`. The memor
 | `CYC_O`, `STB_O`, `WE_O`, `ADR_O`, `SEL_O`, `DAT_O` | out | To the memory: the requests of the cache that has the bus |
 | `DAT_I`, `ACK_I`, `STALL_I` | in | The memory's answers |
 
-### Using someone else's core
+### Memory system
 
-A finished Wishbone core (a UART, for example) may differ from this bus:
+`MemorySystem` is everything behind the arbiter: the [address decoder](#address-decoder), the [RAM](#ram) and later the
+[devices](mmio.md). It contains only connections. The CPU sees one Wishbone slave.
 
-| Difference | What to do |
-|---|---|
-| An extra output (`RTY_O`, tags) | Leave it open, if the core never needs it answered |
-| An extra input (`CTI_I`, `BTE_I`, `LOCK_I`) | Tie it to 0. An open input has no defined value |
-| `ERR_O` or `RTY_O` can come instead of `ACK_O` | Count it as an answer, or the CPU waits forever. `ERR_O` goes to `ERR_I` once the caches have it |
-| Classic mode: no `STALL` | Make it: `stall = cyc && !ack` holds each request until its `ACK` |
-| Word addresses | Connect `ADR[31:2]` |
-| 8-bit data | Connect the lowest byte, one register per word |
+- **Every request signal except `STB` goes to all devices.** The decoder makes a separate `STB` for each.
+- **Only the RAM exists.** The UART and the VGA answer 0 at once until they are built. The flash gives no answer yet, so
+  a load or store there makes the CPU wait forever.
 
-## Address map
-
-| Address | What | Cached |
+| Port | Dir | Meaning |
 |---|---|---|
-| `0x0000_0000` – `0x0000_FFFF` | RAM: code, data and stack together, as GCC produces them. Reset starts at 0 | yes |
-| `0x1000_0000` | `TOHOST`: writing 1 ends a test as passed, any other odd value as failed | no |
-| `0x1000_0004` | `CONSOLE`: prints the byte written to it | no |
-| anything else | Error: `ERR` on the bus, causes a trap | no |
+| `clk`, `rst` | in | `rst` is for the devices: the RAM has no reset |
+| `CYC_I`, `STB_I`, `WE_I`, `ADR_I` [31:0], `SEL_I` [3:0], `DAT_I` [31:0] | in | The arbiter's [request](#wishbone-bus) |
+| `DAT_O` [31:0], `ACK_O`, `STALL_O` | out | The answer. From the RAM: one cycle later, and `STALL_O` is 0 |
+
+### Address decoder
+
+`MemoryDecoder` gives `STB` to one device, picked by address bits `[26:23]` (see the [address map](mmio.md#address-map)).
+The other request signals go to every device: one without `STB` ignores them.
+
+- **The numbers are in `cpu_pkg`** (`UART_BASE`, ...), so moving a device changes one line there.
+- **An empty place goes to the RAM**, because every request needs an `ACK`. Even a correct program can fetch from such an
+  address after a wrong prediction, and without an answer the ICache would wait forever. Later it becomes `ERR`, which
+  causes an access fault trap.
+- **The answer comes from the addressed device**, whatever `STB` is: an `ACK` is at least one cycle later than its
+  request, and by then `STB` is often 0.
+- **So a master must keep the address on the same device until its last `ACK`.** Both caches do: a refill stays inside
+  one line, and everything else is a single request.
+
+| Port | Dir | Meaning |
+|---|---|---|
+| `ADR_I` [26:0], `STB_I` | in | The arbiter's request |
+| `DAT_O` [31:0], `ACK_O`, `STALL_O` | out | The answer to the arbiter |
+| `ram_STB`, `flash_STB`, `uart_STB`, `vga_STB` | out | The request is for this device |
+| `ram_DAT_I` [31:0], `ram_ACK_I`, `ram_STALL_I`, and the same for the others | in | The device's answer. Tie `ACK` and `STALL` to 0 for a device that doesn't exist yet |
+
+### RAM
+
+`Spram` is the 64 KB RAM, a Wishbone slave made of two SPRAM blocks side by side: 16,384 rows of 32 bits.
+
+- **It takes a request every cycle and answers in the next one**, so `STALL_O` is always 0 and there is no state
+  machine. One flip-flop, `ACK_O`, remembers that there was a request.
+- **One port:** a cycle reads or writes, never both. Yosys only makes SPRAM if the code says so too (`else`).
+- **`SEL_I` picks the bytes of a write.** A read always returns the whole word; the LSU takes what it needs.
+- **It only sees the low 16 address bits.** The [address map](mmio.md#address-map) gives it more room, so it repeats every
+  64 KB there. A program must stay below `0x0001_0000`: the DCache sees a repeated address as a different word, so it can
+  return old data for it.
+- **No reset, and it starts with unknown contents**, as SPRAM does.
+
+| Port | Dir | Meaning |
+|---|---|---|
+| `CLK_I` | in | The clock |
+| `CYC_I`, `STB_I`, `WE_I`, `SEL_I` [3:0], `DAT_I` [31:0] | in | The [request](#wishbone-bus) |
+| `ADR_I` [15:0] | in | Byte address. Bits `[15:2]` pick the row |
+| `DAT_O` [31:0], `ACK_O` | out | The answer, one cycle after the request |
+| `STALL_O` | out | Always 0 |
 
 ## On the FPGA
 

@@ -58,5 +58,12 @@ package cpu_pkg;
 
     // Bits of a prf_exec_result_t, because Yosys has no $bits of a type
     localparam int RESULT_BITS = 1 + ROB_BITS + 1 + 6 + 32;
+
+    // Memory map: address bits [26:23] pick the device, written as uncached_number.
+    // Each device gets 8 MB
+    localparam logic [3:0] RAM_BASE   = 4'b0_000; // starts at 0x0000_0000
+    localparam logic [3:0] FLASH_BASE = 4'b0_001; // starts at 0x0080_0000
+    localparam logic [3:0] UART_BASE  = 4'b1_000; // starts at 0x0400_0000
+    localparam logic [3:0] VGA_BASE   = 4'b1_001; // starts at 0x0480_0000
 endpackage
 

@@ -1,6 +1,6 @@
 typedef struct packed {
 //   logic valid,
-  logic [5:0] tag;
+  logic [15:0] tag;
   logic [31:0] cached_data;
   
 } dcache_entry; 
@@ -38,20 +38,20 @@ module DCache (
     // Brams arrive one cycle later, so use these flipflops to store, at least
     logic fetched_valid;
     dcache_entry fetched_entry;
-    logic [5:0] fetched_tag;
+    logic [15:0] fetched_tag;
     logic fetched_pending;
 
 
-//      31            16 15        10 9           4 3      2 1      0
+//      31            26 25        10 9           4 3      2 1      0
 //      ┌────────────────┬────────────┬─────────────┬────────┬────────┐
 //      │   not stored   │    TAG     │    LINE     │  WORD  │  BYTE  │
-//      │   0: cached    │   6 bits   │   6 bits    │ 2 bits │ 2 bits │
-//      │ else: pass     │            │  64 lines   │ 4 per  │ (mask) │
-//      │       through  │            │             │  line  │        │
+//      │  bit 26 = 1:   │  16 bits   │   6 bits    │ 2 bits │ 2 bits │
+//      │  a device,     │            │  64 lines   │ 4 per  │ (mask) │
+//      │  pass through  │            │             │  line  │        │
 //      └────────────────┴────────────┴─────────────┴────────┴────────┘
 //                                    └── ROW [9:2]: 256 rows ─┘
     logic [7:0] index;
-    logic [5:0] tag;
+    logic [15:0] tag;
     // cache_entry cache_memory [256];
     (* no_rw_check *) logic [$bits(fetched_entry)-1:0] cache_memory [256]; // Yosys hacks
     logic [63:0] valid_line; // 64 lines
@@ -65,7 +65,11 @@ module DCache (
     assign lookup_address = cache_fill_done ? saved_address : mem_address;
 
     assign index = lookup_address[9:2];
-    assign tag   = lookup_address[15:10];
+    assign tag   = lookup_address[25:10];
+
+    // Bit 26 = 1: a device. Its value can change by itself, so go around the cache
+    logic uncached;
+    assign uncached = lookup_address[26];
 
     always_ff @( posedge clk ) begin
         if (rst) begin
@@ -78,7 +82,7 @@ module DCache (
             fetched_valid <= 0;
             fetched_pending <= (mem_request && !write_enable) || cache_fill_done; // Only loads wait for an answer
             
-            if (lookup_request && valid_line[index[7:2]]) begin // hit!!!
+            if (lookup_request && !uncached && valid_line[index[7:2]]) begin // hit!!!
                 fetched_valid <= valid_line[index[7:2]];
                 if (valid_line[index[7:2]]) begin
                     fetched_entry <= cache_memory[index];
@@ -91,16 +95,19 @@ module DCache (
         end 
     end
 
-    // The multiplexer
-    assign read_done = fetched_pending && fetched_valid && fetched_entry.tag == fetched_tag;
-    assign fetched_data = fetched_entry.cached_data;
+    typedef enum logic [2:0] {IDLE, REFILL, DONE, WRITE, READ} state_e; // READ: a load from a device
+    state_e state, next_state;
+
+    // The multiplexer. A device's answer goes straight to the LSU
+    logic hit;
+    assign hit = fetched_pending && fetched_valid && fetched_entry.tag == fetched_tag;
+    assign read_done = hit || (state == READ && ACK_I);
+    assign fetched_data = (state == READ) ? DAT_I : fetched_entry.cached_data;
     
     // Miss logic, check if last cycle is a read_request, but not passed
     logic miss;
-    assign miss = fetched_pending && !read_done;
+    assign miss = fetched_pending && !hit;
 
-    typedef enum logic [1:0] {IDLE, REFILL, DONE, WRITE} state_e;
-    state_e state, next_state;
     logic [1:0] received; // Fetche 8 words
     logic [2:0] sent;
 
@@ -113,10 +120,12 @@ module DCache (
         next_state = state;                       // default: stay here
         case (state)
             IDLE:     if (mem_request && write_enable) next_state = WRITE;
+                      else if (mem_request && uncached) next_state = READ;
                       else if (miss) next_state = REFILL;
             REFILL: if (ACK_I && received == 3)   next_state = DONE;
             DONE:                next_state = IDLE;
             WRITE:  if (ACK_I)   next_state = IDLE;   // memory has it
+            READ:   if (ACK_I)   next_state = IDLE;   // the device answered
             default:             next_state = IDLE;
         endcase
 
@@ -139,7 +148,7 @@ module DCache (
                 if (STB_O && !STALL_I) sent <= sent + 1;
             end 
 
-            WRITE: if (STB_O && !STALL_I) sent <= sent + 1;
+            WRITE, READ: if (STB_O && !STALL_I) sent <= sent + 1;
 
             // DONE: begin
             //     cache_fill_done <= 1;
@@ -147,10 +156,10 @@ module DCache (
         endcase
     end
 
-    // A refill reads 4 words, a store writes 1
-    assign ADR_O = (state == WRITE) ? saved_address : {16'b0, saved_address[15:4], sent[1:0], 2'b00};
-    assign CYC_O = (state == REFILL) || (state == WRITE);
-    assign STB_O = (state == REFILL && sent != 4) || (state == WRITE && sent == 0);
+    // A refill reads 4 words. A store (WRITE) or a load from a device (READ) is 1 request
+    assign ADR_O = (state == REFILL) ? {6'b0, saved_address[25:4], sent[1:0], 2'b00} : saved_address;
+    assign CYC_O = (state == REFILL) || (state == WRITE) || (state == READ);
+    assign STB_O = (state == REFILL) ? (sent != 4) : (CYC_O && sent == 0);
     assign SEL_O = (state == WRITE) ? maskwren : 4'b1111;
     assign WE_O  = (state == WRITE);
 
@@ -168,7 +177,7 @@ module DCache (
 
     always_ff @( posedge clk ) begin
         if (state == REFILL && ACK_I) begin
-            cache_memory[refill_row] <= {saved_address[15:10], DAT_I};
+            cache_memory[refill_row] <= {saved_address[25:10], DAT_I};
         end
 
         if (write_hit) begin // Update our copy too, only the bytes being stored

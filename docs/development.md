@@ -38,34 +38,43 @@ It accepts less than the simulator, and some of these fail **silently**. Check t
   thousands of flip-flops. `(* no_rw_check *)` saves logic when the same address is never read and written
   on the same edge.
 
-## Sizes
+## Sizes and speed
 
 The iCE40 UP5K has 5,280 logic cells and 30 block RAMs.
 
-| Module | LUTs | Block RAMs |
-|---|---:|---:|
-| `FrontEndV1` | 892 | 0 |
-| `FrontEndV2` | 897 | 0 |
-| `PrfDispatcher` | 857 | 6 |
-| `PrfIssueQueue` | 152 | 0 |
-| `PrfReorderBuffer` | 107 | 2 |
-| `PrfRegFile` | 3 | 4 |
-| `PrfPayloadRam` | 1 | 5 |
-| `PrfExecuteRegister` | 14 | 0 |
-| `PrfALU_optimized` | 558 | 0 |
-| `PrfALU` (not used) | 774 | 0 |
-| `PrfBRU` | 260 | 0 |
-| `PrfLSU` | 366 | 5 |
-| `PrfWriteBack` (3 units connected) | 89 | 0 |
-| `ICache` | 238 | 5 |
-| `DCache` | 316 | 3 |
-| `Arbiter` | 45 | 0 |
-| **`CorePrfV1`** | **2,959** | **22** |
-| **`CorePrfV2`** (with both caches) | **3,502** | **30** |
+| Module | LUTs | Block RAMs | MHz alone |
+|---|---:|---:|---:|
+| `FrontEndV1` | 892 | 0 | |
+| `FrontEndV2` | 897 | 0 | 23 |
+| `PrfDispatcher` | 857 | 6 | 19 |
+| `PrfIssueQueue` | 152 | 0 | 29 |
+| `PrfReorderBuffer` | 107 | 2 | 59 |
+| `PrfRegFile` | 3 | 4 | 93 |
+| `PrfPayloadRam` | 1 | 5 | 128 |
+| `PrfExecuteRegister` | 14 | 0 | 68 |
+| `PrfALU_optimized` | 558 | 0 | 23 |
+| `PrfALU` (not used) | 774 | 0 | |
+| `PrfBRU` | 260 | 0 | 21 |
+| `PrfLSU` | 366 | 5 | 38 |
+| `PrfWriteBack` (3 units connected) | 89 | 0 | 68 |
+| `ICache` | 268 | 5 | 39 |
+| `DCache` | 364 | 3 | 40 |
+| `Arbiter` | 45 | 0 | 107 |
+| `MemoryDecoder` | 110 | 0 | 85 |
+| `Spram` | 8 | 0 (2 SPRAM) | 74 |
+| `MemorySystem` (only the RAM so far) | 48 | 0 (2 SPRAM) | 56 |
+| **`CorePrfV1`** | **2,959** | **22** | |
+| **`CorePrfV2`** (with both caches) | **3,591** | **30** | 15 |
 
-Placed on the chip (`make pnr MODULE=Soc`, `CorePrfV2` and the `Arbiter` fed from a shift register), the CPU takes 4,148
-logic cells (79%) and all 30 block RAMs, and runs at 15 to 16 MHz.
-The slowest path is in dispatch, from the RAT read to the issue queue.
+Placed on the chip (`make pnr MODULE=Soc`), the CPU with its arbiter and RAM takes 4,230 logic cells (80%), all 30 block
+RAMs and 2 of the 4 SPRAMs, and runs at about 16 MHz.
+
+**MHz alone** is one module placed between registers, its best case. Together they are slower, because a signal passes
+through several modules in one cycle. Two paths limit the clock, and they are about equally slow:
+
+- **RAT read to issue queue**, in dispatch. The RAT is read on the falling edge, so this path has only half a cycle.
+- **DCache to issue queue:** DCache, arbiter, decoder and back, LSU, write-back, ALU, issue queue. The memory's `ACK`
+  decides in the same cycle which instruction issues next.
 
 ## Test programs
 

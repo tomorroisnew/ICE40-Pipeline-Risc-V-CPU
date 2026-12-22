@@ -140,7 +140,7 @@ Addresses that aren't a multiple of the access size aren't supported until traps
 ### It's slow
 
 This is the simplest LSU that works, and it's bad for speed: back to back, a load takes
-[5 cycles and a store 4](pipeline.md#loads-and-stores). A load waits for *every* older instruction, even ones
+[5 cycles and a store 4](pipeline.md#loads-and-stores), or 6 with the DCache. A load waits for *every* older instruction, even ones
 it has nothing to do with, and everything that needs its value waits too. Out of order execution hardly helps
 here.
 

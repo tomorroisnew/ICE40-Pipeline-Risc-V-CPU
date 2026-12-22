@@ -21,7 +21,8 @@ make targets) and [docs/README.md](docs/README.md) (design docs, module status).
 
 ## Layout
 
-- Wrappers (`CorePrfV1`, `CorePrfV2`, `FrontEndV1`, `FrontEndV2`, `PrfBackEnd`)
+- Wrappers (`CorePrfV1`, `CorePrfV2`, `FrontEndV1`, `FrontEndV2`, `PrfBackEnd`,
+  `MemorySystem`)
   contain connections and no logic. Front ends and back ends sit at the top of
   the folder they assemble.
 - **Versions:** a module whose ports change gets a new version
@@ -36,16 +37,18 @@ make targets) and [docs/README.md](docs/README.md) (design docs, module status).
 - `src/core/frontend/`: `FrontEndV1`, `FrontEndV2` and the modules inside them.
 - `src/core/cache/`: `ICache`, `DCache`, and the `Arbiter` that joins their buses.
   The arbiter is not inside `CorePrfV2`; `Soc` connects the two.
+- `src/core/memory/`: `MemorySystem`, a wrapper around `MemoryDecoder`, which picks the
+  device, and `Spram`, the 64 KB RAM. Devices go inside it too.
 - `src/core/backend/`: assembled back ends (`PrfBackEnd`).
   `src/core/backend/<back end>/`: back-end modules, prefixed with the back end
   (`PrfRegFile`, `PrfDispatcher`); units are in its `execution-units/`.
   `src/core/backend/shared/`: modules any back end uses (`Decoder`, `ALU`).
-- `src/fpga/`: the board's top level, `Soc`: later the core, the memory system
-  and the peripherals. For now it only measures `CorePrfV2` and the `Arbiter`: the inputs come
-  from a shift register and the outputs are XOR-ed into the LED.
+- `src/fpga/`: the board's top level, `Soc`: `CorePrfV2`, the `Arbiter`, `MemorySystem`
+  and the pins. Only connections. The LED keeps Yosys from removing the whole design.
 - `tb/core/tb_<Module>.sv`: one testbench per module, self-checking where
   possible (print `PASS`/`FAIL`).
-- `docs/`: one page per topic; start at `docs/README.md`. The back end is
+- `docs/`: one page per topic; start at `docs/README.md`. Every MMIO device gets a
+  section in `docs/mmio.md`, and its address in the map there. The back end is
   `one-width-prf` (1-wide, 40-entry physical register file, 8-entry ROB).
 
 ## Build and check

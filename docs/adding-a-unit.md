@@ -110,7 +110,7 @@ Signals only this unit has, like a memory port, become ports of `PrfBackEnd`.
 ## 6. Update the docs
 
 Its section in [execution units](execution-units.md), the checklist in the [README](../README.md#status),
-and its size in [development](development.md#sizes).
+and its size in [development](development.md#sizes-and-speed).
 
 ## If it goes wrong
 

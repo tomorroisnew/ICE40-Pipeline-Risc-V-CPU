@@ -8,7 +8,8 @@
 //   - The memory: answers each request `latency` cycles later, in order, and
 //     raises STALL_I at random when `stall_percent` is not 0.
 //
-// What it expects: 2 KB, direct-mapped, 32-byte lines, tag = address [15:11].
+// What it expects: 2 KB, direct-mapped, 32-byte lines, tag = address [25:11].
+//   - Address bits 26 and up are ignored: fetch can never reach a device (bit 26).
 //   - A hit answers in the cycle after the request and leaves the bus alone.
 //   - A miss reads the 8 words of the line in order, in one bus cycle, and
 //     then answers once.
@@ -54,7 +55,7 @@ module tb_ICache;
 
     // Every word of the memory is different, so a wrong or swapped word shows
     function automatic logic [31:0] word_at(input logic [31:0] addr);
-        return {addr[15:0] ^ 16'hA5C3, addr[15:0]};
+        return {addr[15:0] ^ addr[31:16] ^ 16'hA5C3, addr[15:0]};
     endfunction
 
     int latency = 1;         // cycles from a request to its ACK, at least 1
@@ -132,7 +133,7 @@ module tb_ICache;
     // ---- Fetcher -----------------------------------------------------------
 
     // What the cache must hold: the tag of each of the 64 lines
-    logic [4:0] model_tag [64];
+    logic [14:0] model_tag [64];
     logic       model_valid [64];
 
     task automatic reset_cache;
@@ -147,18 +148,18 @@ module tb_ICache;
     // next fetch asks in that same cycle, as the real fetcher does.
     task automatic fetch(input logic [31:0] addr);
         automatic logic [5:0]  line = addr[10:5];
-        automatic logic        hit  = model_valid[line] && model_tag[line] == addr[15:11];
+        automatic logic        hit  = model_valid[line] && model_tag[line] == addr[25:11];
         automatic int          bus_before = bus_cycles;
         automatic int          waited = 1;
-        automatic logic [63:0] want = {word_at(addr + 4), word_at(addr)};
+        automatic logic [63:0] want = {word_at({6'b0, addr[25:0]} + 4), word_at({6'b0, addr[25:0]})};
 
-        line_start   = {addr[31:5], 5'b0};
+        line_start   = {6'b0, addr[25:5], 5'b0};
         read_address = addr;
         read_request = 1;
         @(posedge clk);
         #1;
         read_request = 0;
-        read_address = {16'h0, 13'($urandom), 3'b000};
+        read_address = {29'($urandom), 3'b000};
         #3;
         while (read_done !== 1'b1 && waited < TIMEOUT) begin
             @(posedge clk);
@@ -179,7 +180,7 @@ module tb_ICache;
                            addr, hit ? "hit" : "miss", bus_cycles - bus_before, hit ? 0 : 1));
 
         model_valid[line] = 1;
-        model_tag[line]   = addr[15:11];
+        model_tag[line]   = addr[25:11];
     endtask
 
     // No request: no answer and no bus cycle
@@ -213,9 +214,10 @@ module tb_ICache;
         automatic logic [31:0] addr = 0;
         repeat (count) begin
             if ($urandom_range(3) == 0)
-                addr = {16'h0, 3'b0, 2'($urandom), 8'($urandom), 3'b000};
+                // Half of the time also one of the upper address bits, cached or ignored
+                addr = {16'($urandom_range(1)) << $urandom_range(15), 3'b0, 2'($urandom), 8'($urandom), 3'b000};
             else
-                addr = {16'h0, addr[15:3] + 13'd1, 3'b000};
+                addr = {addr[31:16], addr[15:3] + 13'd1, 3'b000};
             fetch(addr);
             if ($urandom_range(3) == 0) idle($urandom_range(3, 1));
         end

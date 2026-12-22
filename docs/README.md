@@ -39,7 +39,8 @@ everything younger is thrown away and fetch restarts at the right address.
 | [Pipeline](pipeline.md) | What happens in each cycle, with examples |
 | [Execution units](execution-units.md) | What a unit must do; the ALU, BRU and LSU; plans for the CSR unit and MDU |
 | [Adding a unit](adding-a-unit.md) | Step by step, with code to start from |
-| [Memory](memory.md) | Memory ports, the caches and the Wishbone bus, address map, plans for the FPGA |
+| [Memory](memory.md) | Memory ports, the caches, the Wishbone bus, the RAM, plans for the FPGA |
+| [Devices](mmio.md) | Memory-mapped I/O: address map, rules for a device, and each device |
 | [Development](development.md) | Coding rules, testing, sizes |
 
 ## Top level interfaces
@@ -48,7 +49,7 @@ The wrappers are all only connections: `CorePrfV1` and `CorePrfV2` in `src/core/
 `FrontEndV2` in `frontend/`, `PrfBackEnd` in `backend/`.
 
 **`CorePrfV2`**: the whole CPU, with the [ICache](memory.md#icache) and the [DCache](memory.md#dcache) inside. Each cache has its
-own [Wishbone](memory.md#wishbone-bus-planned) port; the [arbiter](memory.md#arbiter) outside joins them.
+own [Wishbone](memory.md#wishbone-bus) port; the [arbiter](memory.md#arbiter) outside joins them.
 
 | Signal | Dir | Meaning |
 |---|---|---|

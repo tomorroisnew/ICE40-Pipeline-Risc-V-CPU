@@ -1,6 +1,6 @@
 typedef struct packed {
 //   logic valid,
-  logic [4:0] tag;
+  logic [14:0] tag;
   logic [63:0] cached_data;
   
 } icache_entry; 
@@ -31,18 +31,18 @@ module ICache (
     // Brams arrive one cycle later, so use these flipflops to store, at least
     logic fetched_valid;
     icache_entry fetched_entry;
-    logic [4:0] fetched_tag;
+    logic [14:0] fetched_tag;
     logic fetched_pending;
 
 
-//      31            16 15        11 10                  3   2    1  0
+//      31            26 25        11 10                  3   2    1  0
 //      ┌────────────────┬────────────┬─────────────────────┬────┬──────┐
 //      │   not stored   │    TAG     │        INDEX        │ HI │  00  │
-//      │  must be 0     │   5 bits   │       8 bits        │ LO │      │
-//      │  (cacheable)   │            │     256 lines       │    │      │
+//      │                │  15 bits   │       8 bits        │ LO │      │
+//      │                │            │     256 lines       │    │      │
 //      └────────────────┴────────────┴─────────────────────┴────┴──────┘
     logic [7:0] index;
-    logic [4:0] tag;
+    logic [14:0] tag;
     // cache_entry cache_memory [256];
     (* no_rw_check *) logic [$bits(fetched_entry)-1:0] cache_memory [256]; // Yosys hacks
     logic [63:0] valid_line; // 64 lines
@@ -56,7 +56,7 @@ module ICache (
     assign lookup_address = cache_fill_done ? saved_address : read_address;
 
     assign index = lookup_address[10:3];
-    assign tag   = lookup_address[15:11];
+    assign tag   = lookup_address[25:11];
 
     always_ff @( posedge clk ) begin
         if (rst) begin
@@ -134,7 +134,7 @@ module ICache (
         endcase
     end
 
-    assign ADR_O = {16'b0, saved_address[15:5], sent[2:0], 2'b00};
+    assign ADR_O = {6'b0, saved_address[25:5], sent[2:0], 2'b00};
     assign CYC_O = (state == REFILL);
     assign SEL_O = 4'b1111;
     assign STB_O = (state == REFILL) && (sent != 8);
@@ -146,7 +146,7 @@ module ICache (
 
     always_ff @( posedge clk ) begin
         if (state == REFILL && ACK_I) begin
-            cache_memory[refill_row][68:64] <= saved_address[15:11];
+            cache_memory[refill_row][78:64] <= saved_address[25:11];
             if (received[0]) cache_memory[refill_row][63:32] <= DAT_I;
             else             cache_memory[refill_row][31:0]  <= DAT_I;
         end

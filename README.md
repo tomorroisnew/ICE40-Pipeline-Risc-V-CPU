@@ -12,8 +12,8 @@ simulation first and sized for the Lattice iCE40 UP5K FPGA (iCEBreaker board).
 
 ## Status
 
-It runs programs with loops, function calls, loads and stores, through an instruction and a data cache. Next: the
-bus and the memory behind them.
+It runs programs with loops, function calls, loads and stores, through an instruction and a data cache, from a
+64 KB RAM on a Wishbone bus. Next: the devices on that bus.
 
 - [x] **Front end:** fetcher, branch predictor, instruction buffer
 - [x] **Back end:** dispatcher, issue queue, register file, payload RAM, execute register, write-back, reorder buffer
@@ -21,10 +21,12 @@ bus and the memory behind them.
 - [x] **Branches:** BRU, loops and function calls
 - [x] **Loads and stores:** LSU, the simplest one: correct but [slow](docs/execution-units.md#its-slow)
 - [x] **[ICache](docs/memory.md#icache):** 2 KB, fills its lines over a 32-bit Wishbone bus
-- [x] **[DCache](docs/memory.md#dcache):** 1 KB, write-through; device addresses can't go around it yet
+- [x] **[DCache](docs/memory.md#dcache):** 1 KB, write-through; device addresses go around it
 - [x] **[Arbiter](docs/memory.md#arbiter):** joins the two caches' buses into one
-- [ ] **Memory:** the rest of the [Wishbone bus](docs/memory.md#wishbone-bus-planned): address decoder, memory and devices. *Goal: compiled C programs, `rv32ui` tests*
-- [ ] **Rename stage:** `PrfDispatcherV2` reads the RAT on the rising edge, one cycle before dispatch, so the slowest path gets a whole clock cycle instead of half. *Goal: a faster clock than 15.9 MHz*
+- [x] **[RAM](docs/memory.md#ram):** 64 KB of SPRAM on the bus
+- [x] **[Memory system](docs/memory.md#memory-system):** address decoder and RAM behind the arbiter; compiled C programs run on it in simulation
+- [ ] **Devices:** UART first, then flash and VGA ([address map](docs/mmio.md#address-map)). *Goal: a program that prints, `rv32ui` tests*
+- [ ] **Rename stage:** `PrfDispatcherV2` reads the RAT on the rising edge, one cycle before dispatch, so one of the [two slowest paths](docs/development.md#sizes-and-speed) gets a whole clock cycle instead of half. *Goal: a faster clock than 15.9 MHz*
 - [ ] **System:** CSR unit, traps, MDU (multiply, divide). *Goal: `rv32um` tests*
 - [ ] **FPGA:** fit the UP5K, SPRAM memory, boot loader, pins
 
@@ -89,6 +91,10 @@ src/core/                the CPU
 │   ├── ICache.sv        instruction cache
 │   ├── DCache.sv        data cache
 │   └── Arbiter.sv       joins their two buses into one
+├── memory/
+│   ├── MemorySystem.sv  the RAM and devices behind one bus, wrapped
+│   ├── MemoryDecoder.sv picks the device from the address
+│   └── Spram.sv         64 KB RAM
 ├── frontend/
 │   ├── FrontEndV1.sv    front end, wrapped (V2: waits for each fetch answer)
 │   └── ...              modules inside them
