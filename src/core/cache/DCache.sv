@@ -17,7 +17,7 @@ module DCache (
     input logic write_enable,
     input logic [3:0] maskwren,
 
-    // To Instruction Fetcher
+    // To LSU
     output logic [31:0] fetched_data,
     output logic read_done,             // fetchedInstruction is the answer to the request
     output logic write_done,            // the store is in memory

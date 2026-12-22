@@ -22,7 +22,8 @@ bus and the memory behind them.
 - [x] **Loads and stores:** LSU, the simplest one: correct but [slow](docs/execution-units.md#its-slow)
 - [x] **[ICache](docs/memory.md#icache):** 2 KB, fills its lines over a 32-bit Wishbone bus
 - [x] **[DCache](docs/memory.md#dcache):** 1 KB, write-through; device addresses can't go around it yet
-- [ ] **Memory:** the [Wishbone bus](docs/memory.md#wishbone-bus-planned): arbiter, address decoder, memory and devices. *Goal: compiled C programs, `rv32ui` tests*
+- [x] **[Arbiter](docs/memory.md#arbiter):** joins the two caches' buses into one
+- [ ] **Memory:** the rest of the [Wishbone bus](docs/memory.md#wishbone-bus-planned): address decoder, memory and devices. *Goal: compiled C programs, `rv32ui` tests*
 - [ ] **Rename stage:** `PrfDispatcherV2` reads the RAT on the rising edge, one cycle before dispatch, so the slowest path gets a whole clock cycle instead of half. *Goal: a faster clock than 15.9 MHz*
 - [ ] **System:** CSR unit, traps, MDU (multiply, divide). *Goal: `rv32um` tests*
 - [ ] **FPGA:** fit the UP5K, SPRAM memory, boot loader, pins
@@ -86,7 +87,8 @@ src/core/                the CPU
 │   └── CorePrfV2.sv     the same with an instruction and a data cache
 ├── cache/
 │   ├── ICache.sv        instruction cache
-│   └── DCache.sv        data cache
+│   ├── DCache.sv        data cache
+│   └── Arbiter.sv       joins their two buses into one
 ├── frontend/
 │   ├── FrontEndV1.sv    front end, wrapped (V2: waits for each fetch answer)
 │   └── ...              modules inside them

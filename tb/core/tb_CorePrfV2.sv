@@ -2,10 +2,9 @@
 // PrfBackEnd).
 // It tests PrfBackEnd too.
 //
-// Runs programs of ALU instructions, branches, jumps, loads and stores. The testbench is
-// the arbiter and the memory behind it: one port, shared by both caches. The DCache goes
-// first, a cache keeps the bus while its CYC_O is 1, and STALL_I holds the other one
-// back. Every answer takes bus_latency cycles. At every commit it executes the
+// Runs programs of ALU instructions, branches, jumps, loads and stores. Both caches
+// share one memory with one port through the real Arbiter; the testbench is the memory.
+// Every answer takes bus_latency cycles. At every commit it executes the
 // same instruction in a simple reference model, one at a time and in program order,
 // and compares the PC, the destination register and its value, or the stored word. It
 // flushes exactly when the front end guessed wrong, and then restarts at the model's
@@ -48,37 +47,32 @@ module tb_CorePrfV2;
     logic [31:0] dbus_ADR_O, dbus_DAT_O, dbus_DAT_I;
     logic [3:0] dbus_SEL_O;
 
-    // The arbiter: who has the bus this cycle
-    typedef enum {NOBODY, INSTR, DATA_BUS} owner_e;
-    owner_e owner, last_owner = NOBODY;
-    always_comb begin
-        if      (last_owner == DATA_BUS && dbus_CYC_O) owner = DATA_BUS;   // keeps it
-        else if (last_owner == INSTR && ibus_CYC_O)    owner = INSTR;
-        else if (dbus_CYC_O)                           owner = DATA_BUS;   // goes first
-        else if (ibus_CYC_O)                           owner = INSTR;
-        else                                           owner = NOBODY;
-    end
+    // The arbiter joins them into one
+    logic CYC, STB, WE, ack = 0, extra_stall = 0;
+    logic [31:0] ADR, DAT_W, ack_data;
+    logic [3:0] SEL;
+    Arbiter arbiter (
+        .clk(clk), .rst(rst),
+        .ibus_CYC_I(ibus_CYC_O), .ibus_STB_I(ibus_STB_O), .ibus_ADR_I(ibus_ADR_O),
+        .ibus_DAT_O(ibus_DAT_I), .ibus_ACK_O(ibus_ACK_I), .ibus_STALL_O(ibus_STALL_I),
+        .dbus_CYC_I(dbus_CYC_O), .dbus_STB_I(dbus_STB_O), .dbus_WE_I(dbus_WE_O),
+        .dbus_ADR_I(dbus_ADR_O), .dbus_SEL_I(dbus_SEL_O), .dbus_DAT_I(dbus_DAT_O),
+        .dbus_DAT_O(dbus_DAT_I), .dbus_ACK_O(dbus_ACK_I), .dbus_STALL_O(dbus_STALL_I),
+        .DAT_I(ack ? ack_data : 32'hDEAD_BEEF),       // counts only with ACK
+        .ACK_I(ack), .STALL_I(extra_stall),
+        .DAT_O(DAT_W), .ADR_O(ADR), .CYC_O(CYC), .STB_O(STB), .SEL_O(SEL), .WE_O(WE)
+    );
 
     // The memory behind it: a pipelined Wishbone slave with one port
     int writes;                            // since reset
     logic [11:0] last_written;             // word
     int bus_latency = 1;                   // cycles from a request to its ACK
     int bus_stalls = 0;                    // extra stalls, in percent
-    logic extra_stall = 0;
     int now = 0, refills = 0;              // ICache refills since reset
     int data_refills = 0;                  // and the DCache's
     logic ibus_before = 0, dbus_before = 0;
     logic [31:0] bus_data [$];             // words on their way
     int          bus_due [$];              // and when each arrives
-
-    logic ack = 0;
-    logic [31:0] ack_data;
-    assign ibus_STALL_I = owner != INSTR || extra_stall;
-    assign dbus_STALL_I = owner != DATA_BUS || extra_stall;
-    assign ibus_ACK_I = ack && owner == INSTR;
-    assign dbus_ACK_I = ack && owner == DATA_BUS;
-    assign ibus_DAT_I = ibus_ACK_I ? ack_data : 32'hDEAD_BEEF;   // counts only with ACK
-    assign dbus_DAT_I = dbus_ACK_I ? ack_data : 32'hDEAD_BEEF;
 
     always @(posedge clk) begin
         now <= now + 1;
@@ -86,25 +80,20 @@ module tb_CorePrfV2;
         ack <= 0;
         ibus_before <= !rst && ibus_CYC_O;
         dbus_before <= !rst && dbus_CYC_O;
-        if (rst) last_owner <= NOBODY; else last_owner <= owner;
         if (rst) begin
             bus_data = {}; bus_due = {};
             refills <= 0; data_refills <= 0; writes <= 0;
         end else begin
             if (ibus_CYC_O && !ibus_before) refills <= refills + 1;
             if (dbus_CYC_O && !dbus_before && !dbus_WE_O) data_refills <= data_refills + 1;
-            if (ibus_CYC_O && ibus_STB_O && !ibus_STALL_I) begin
-                bus_data.push_back(mem[ibus_ADR_O[13:2]]);
+            if (CYC && STB && !extra_stall) begin
+                bus_data.push_back(WE ? $urandom : mem[ADR[13:2]]);
                 bus_due.push_back(now + bus_latency - 1);
-            end
-            if (dbus_CYC_O && dbus_STB_O && !dbus_STALL_I) begin
-                bus_data.push_back(dbus_WE_O ? $urandom : mem[dbus_ADR_O[13:2]]);
-                bus_due.push_back(now + bus_latency - 1);
-                if (dbus_WE_O) begin
+                if (WE) begin
                     for (int b = 0; b < 4; b++)
-                        if (dbus_SEL_O[b]) mem[dbus_ADR_O[13:2]][8*b +: 8] <= dbus_DAT_O[8*b +: 8];
+                        if (SEL[b]) mem[ADR[13:2]][8*b +: 8] <= DAT_W[8*b +: 8];
                     writes <= writes + 1;
-                    last_written <= dbus_ADR_O[13:2];
+                    last_written <= ADR[13:2];
                 end
             end
             if (bus_due.size() > 0 && bus_due[0] <= now) begin

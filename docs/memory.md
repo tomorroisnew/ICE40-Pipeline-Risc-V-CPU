@@ -20,7 +20,8 @@ Of `CorePrfV2`, both 32-bit Wishbone masters. Both wait for their answer, so a m
 | Instructions | `ibus_*`: the [signals below](#wishbone-bus-planned), without `DAT_O` and `ERR_I` |
 | Data | `dbus_*`: the same, with `DAT_O` |
 
-In the testbench they share one memory with one port, through a model of the planned arbiter.
+The [arbiter](#arbiter) joins them, so they can share one memory with one port. `Soc` and `tb_CorePrfV2` connect
+them that way.
 
 ## Caches
 
@@ -138,14 +139,7 @@ Wishbone B4, **pipelined mode**, 32-bit data. Each cache is a master.
 - **Pipelined, not classic.** Classic waits for each `ACK` before sending the next address, so a refill takes at
   least two cycles per word. In pipelined mode a master sends an address every cycle while `STALL` is 0, and the
   `ACK`s follow in order: the SPRAM delivers one word per cycle.
-- **The arbiter** gives the bus to one master for its whole bus cycle (`CYC` high), so a refill is never split.
-  If both ask in the same cycle, the DCache goes first: the back end is waiting for it, while fetch still has
-  instructions in its buffer.
-- **It is a slave to the caches and one master to the bus.** It starts nothing itself: it passes on the owner's
-  signals, returns `ACK` only to the owner, and holds the other cache back with `STALL`. The memory can't tell that
-  there are two caches. The ICache only reads, so its side needs no `WE`, `SEL` or `DAT_O`.
-- **The owner is kept until `CYC` drops**, not until the last `STB`: `ACK`s may still be on their way, and they
-  would go to the wrong cache.
+- **The [arbiter](#arbiter)** joins the two caches into one master.
 - **The address decoder** picks the slave from the address, and answers `ERR` itself when no slave has it. An
   `ERR` becomes an access fault trap.
 - **A slave needs only the signals below**, so a new memory or device is one small module.
@@ -164,6 +158,27 @@ Signals, as the master sees them:
 | `ACK_I` | in | One request is done. One per request, in order |
 | `STALL_I` | in | The slave can't take a request this cycle: keep `STB_O` and the address |
 | `ERR_I` | in | The request failed. Comes instead of `ACK_I` |
+
+### Arbiter
+
+`Arbiter` is a slave to the caches and one master to the bus. It starts nothing itself: it passes on the requests of
+the cache that has the bus, and holds the other one back with `STALL`. The memory can't tell that there are two.
+
+- **The DCache goes first**: the back end is waiting for it, while fetch still has instructions in its buffer.
+- **It may not interrupt a refill of the ICache.** Requests go out before their `ACK`s are back, so the words on
+  their way would go to the wrong cache. One flip-flop, `icache_had_bus`, remembers that a refill is running, and the
+  ICache keeps the bus until its `CYC` drops. Everything else is combinational, so the arbiter adds no cycle.
+- **The DCache needs no flip-flop**: it always goes first, so nothing can interrupt it.
+- **Read data goes to both caches.** Only the one that gets the `ACK` uses it.
+
+| Port | Dir | Meaning |
+|---|---|---|
+| `ibus_CYC_I`, `ibus_STB_I`, `ibus_ADR_I` | in | The ICache's requests. It only reads, so there is no `WE`, `SEL` or data |
+| `ibus_DAT_O`, `ibus_ACK_O`, `ibus_STALL_O` | out | Its answers |
+| `dbus_CYC_I`, `dbus_STB_I`, `dbus_WE_I`, `dbus_ADR_I`, `dbus_SEL_I`, `dbus_DAT_I` | in | The DCache's requests |
+| `dbus_DAT_O`, `dbus_ACK_O`, `dbus_STALL_O` | out | Its answers |
+| `CYC_O`, `STB_O`, `WE_O`, `ADR_O`, `SEL_O`, `DAT_O` | out | To the memory: the requests of the cache that has the bus |
+| `DAT_I`, `ACK_I`, `STALL_I` | in | The memory's answers |
 
 ### Using someone else's core
 

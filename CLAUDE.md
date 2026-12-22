@@ -34,14 +34,15 @@ make targets) and [docs/README.md](docs/README.md) (design docs, module status).
   answer (`fetch_request`, `fetch_done`) from the `ICache`, and the LSU for the
   `DCache`. Both caches are inside it: the L1 caches are part of the core.
 - `src/core/frontend/`: `FrontEndV1`, `FrontEndV2` and the modules inside them.
-- `src/core/cache/`: `ICache`, `DCache`.
+- `src/core/cache/`: `ICache`, `DCache`, and the `Arbiter` that joins their buses.
+  The arbiter is not inside `CorePrfV2`; `Soc` connects the two.
 - `src/core/backend/`: assembled back ends (`PrfBackEnd`).
   `src/core/backend/<back end>/`: back-end modules, prefixed with the back end
   (`PrfRegFile`, `PrfDispatcher`); units are in its `execution-units/`.
   `src/core/backend/shared/`: modules any back end uses (`Decoder`, `ALU`).
 - `src/fpga/`: the board's top level, `Soc`: later the core, the memory system
-  and the peripherals. For now it only measures `CorePrfV2`: its inputs come
-  from a shift register and its outputs are XOR-ed into the LED.
+  and the peripherals. For now it only measures `CorePrfV2` and the `Arbiter`: the inputs come
+  from a shift register and the outputs are XOR-ed into the LED.
 - `tb/core/tb_<Module>.sv`: one testbench per module, self-checking where
   possible (print `PASS`/`FAIL`).
 - `docs/`: one page per topic; start at `docs/README.md`. The back end is

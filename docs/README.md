@@ -48,7 +48,7 @@ The wrappers are all only connections: `CorePrfV1` and `CorePrfV2` in `src/core/
 `FrontEndV2` in `frontend/`, `PrfBackEnd` in `backend/`.
 
 **`CorePrfV2`**: the whole CPU, with the [ICache](memory.md#icache) and the [DCache](memory.md#dcache) inside. Each cache has its
-own [Wishbone](memory.md#wishbone-bus-planned) port; an arbiter outside joins them.
+own [Wishbone](memory.md#wishbone-bus-planned) port; the [arbiter](memory.md#arbiter) outside joins them.
 
 | Signal | Dir | Meaning |
 |---|---|---|
