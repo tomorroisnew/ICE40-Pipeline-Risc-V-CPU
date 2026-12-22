@@ -12,14 +12,18 @@ simulation first and sized for the Lattice iCE40 UP5K FPGA (iCEBreaker board).
 
 ## Status
 
-It runs programs with loops, function calls, loads and stores. Next: the memory.
+It runs programs with loops, function calls, loads and stores, through an instruction and a data cache. Next: the
+bus and the memory behind them.
 
 - [x] **Front end:** fetcher, branch predictor, instruction buffer
 - [x] **Back end:** dispatcher, issue queue, register file, payload RAM, execute register, write-back, reorder buffer
 - [x] **ALU**
 - [x] **Branches:** BRU, loops and function calls
 - [x] **Loads and stores:** LSU, the simplest one: correct but [slow](docs/execution-units.md#its-slow)
-- [ ] **Memory:** [ICache (64-bit) and DCache (32-bit) on a 32-bit Wishbone bus](docs/memory.md), address decoder. *Goal: compiled C programs, `rv32ui` tests*
+- [x] **[ICache](docs/memory.md#icache):** 2 KB, fills its lines over a 32-bit Wishbone bus
+- [x] **[DCache](docs/memory.md#dcache):** 1 KB, write-through; device addresses can't go around it yet
+- [ ] **Memory:** the [Wishbone bus](docs/memory.md#wishbone-bus-planned): arbiter, address decoder, memory and devices. *Goal: compiled C programs, `rv32ui` tests*
+- [ ] **Rename stage:** `PrfDispatcherV2` reads the RAT on the rising edge, one cycle before dispatch, so the slowest path gets a whole clock cycle instead of half. *Goal: a faster clock than 15.9 MHz*
 - [ ] **System:** CSR unit, traps, MDU (multiply, divide). *Goal: `rv32um` tests*
 - [ ] **FPGA:** fit the UP5K, SPRAM memory, boot loader, pins
 
@@ -79,7 +83,10 @@ src/core/                the CPU
 ├── cpu_pkg.sv           shared types
 ├── cores/
 │   ├── CorePrfV1.sv     the whole CPU: front end + back end, fixed fetch timing
-│   └── CorePrfV2.sv     the same, fetch waits for each answer (+ L1 caches)
+│   └── CorePrfV2.sv     the same with an instruction and a data cache
+├── cache/
+│   ├── ICache.sv        instruction cache
+│   └── DCache.sv        data cache
 ├── frontend/
 │   ├── FrontEndV1.sv    front end, wrapped (V2: waits for each fetch answer)
 │   └── ...              modules inside them

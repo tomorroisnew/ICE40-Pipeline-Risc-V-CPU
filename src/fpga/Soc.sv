@@ -14,46 +14,50 @@ module Soc (
     output wire led
 );
 
-    // --- Stimulus: the memory's answers. Fetch: 64b block + fetch_done.
-    // Data: 64b block + read_done + write_done
-    localparam STIM_W = 64 + 1 + 64 + 1 + 1;
+    // --- Stimulus: the memory's answers. Each bus: 32b word + ACK + STALL
+    localparam STIM_W = 2 * (32 + 1 + 1);
     logic [STIM_W-1:0] stim;
     always_ff @(posedge clk) stim <= {stim[STIM_W-2:0], din};
 
-    wire [63:0] fetchedInstruction = stim[63:0];
-    wire        fetch_done         = stim[64];
-    wire [63:0] data_read          = stim[128:65];
-    wire        read_done          = stim[129];
-    wire        write_done         = stim[130];
+    wire [31:0] ibus_DAT_I   = stim[31:0];
+    wire        ibus_ACK_I   = stim[32];
+    wire        ibus_STALL_I = stim[33];
+    wire [31:0] dbus_DAT_I   = stim[65:34];
+    wire        dbus_ACK_I   = stim[66];
+    wire        dbus_STALL_I = stim[67];
 
     // --- The core's requests
-    wire [31:0] instructionAddress;
-    wire        fetch_request;
-    wire        fetch_blocked;
-    wire [31:0] mem_address;
-    wire [31:0] data_write;
-    wire        write_enable;
-    wire [3:0]  maskwren;
+    wire        ibus_CYC_O, ibus_STB_O, ibus_WE_O;
+    wire [31:0] ibus_ADR_O;
+    wire [3:0]  ibus_SEL_O;
+    wire        dbus_CYC_O, dbus_STB_O, dbus_WE_O;
+    wire [31:0] dbus_ADR_O, dbus_DAT_O;
+    wire [3:0]  dbus_SEL_O;
 
     CorePrfV2 core (
         .clk(clk),
         .rst(reset),
-        .instructionAddress(instructionAddress),
-        .fetch_request(fetch_request),
-        .fetchedInstruction(fetchedInstruction),
-        .fetch_done(fetch_done),
-        .fetch_blocked(fetch_blocked),
-        .mem_address(mem_address),
-        .data_write(data_write),
-        .write_enable(write_enable),
-        .maskwren(maskwren),
-        .data_read(data_read),
-        .read_done(read_done),
-        .write_done(write_done)
+        .ibus_CYC_O(ibus_CYC_O),
+        .ibus_STB_O(ibus_STB_O),
+        .ibus_WE_O(ibus_WE_O),
+        .ibus_ADR_O(ibus_ADR_O),
+        .ibus_SEL_O(ibus_SEL_O),
+        .ibus_DAT_I(ibus_DAT_I),
+        .ibus_ACK_I(ibus_ACK_I),
+        .ibus_STALL_I(ibus_STALL_I),
+        .dbus_CYC_O(dbus_CYC_O),
+        .dbus_STB_O(dbus_STB_O),
+        .dbus_WE_O(dbus_WE_O),
+        .dbus_ADR_O(dbus_ADR_O),
+        .dbus_SEL_O(dbus_SEL_O),
+        .dbus_DAT_O(dbus_DAT_O),
+        .dbus_DAT_I(dbus_DAT_I),
+        .dbus_ACK_I(dbus_ACK_I),
+        .dbus_STALL_I(dbus_STALL_I)
     );
 
     // --- Keep every output alive
-    assign led = ^{instructionAddress, fetch_request, fetch_blocked,
-                   mem_address, data_write, write_enable, maskwren};
+    assign led = ^{ibus_CYC_O, ibus_STB_O, ibus_WE_O, ibus_ADR_O, ibus_SEL_O,
+                   dbus_CYC_O, dbus_STB_O, dbus_WE_O, dbus_ADR_O, dbus_SEL_O, dbus_DAT_O};
 
 endmodule

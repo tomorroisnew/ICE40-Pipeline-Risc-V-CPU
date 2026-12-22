@@ -31,10 +31,10 @@ make targets) and [docs/README.md](docs/README.md) (design docs, module status).
 - `src/core/cores/`: assembled cores, one per mix of parts.
   `CorePrfV1` = `FrontEndV1` + `PrfBackEnd`: fetch answers always come one
   cycle later. `CorePrfV2` = `FrontEndV2` + `PrfBackEnd`: fetch waits for each
-  answer (`fetch_request`, `fetch_done`). The L1 caches (`ICache` + `DCache`,
-  planned) go into V2: they are part of the core.
+  answer (`fetch_request`, `fetch_done`) from the `ICache`, and the LSU for the
+  `DCache`. Both caches are inside it: the L1 caches are part of the core.
 - `src/core/frontend/`: `FrontEndV1`, `FrontEndV2` and the modules inside them.
-- `src/core/cache/` (planned): `ICache`, `DCache`.
+- `src/core/cache/`: `ICache`, `DCache`.
 - `src/core/backend/`: assembled back ends (`PrfBackEnd`).
   `src/core/backend/<back end>/`: back-end modules, prefixed with the back end
   (`PrfRegFile`, `PrfDispatcher`); units are in its `execution-units/`.
@@ -58,8 +58,9 @@ make synth MODULE=X          # Yosys synth_ice40, prints cell counts
   Makefile). `tb_PrfPipeline`
   tests several modules together and has no module of its own:
   `make test MODULE=PrfPipeline` works, `make synth MODULE=PrfPipeline` doesn't.
-- `tb_PrfIssueQueueBasic` is a small first test of `PrfIssueQueue`; it has no
-  module of its own either.
+- `tb_PrfIssueQueueBasic` is a small first test of `PrfIssueQueue`, and
+  `tb_ICacheHit` tests only the lookup of the ICache; they have no module of
+  their own either.
 - After synthesis, check the cell counts: block RAMs (`SB_RAM40_4K*`), LUTs,
   flip-flops. A memory that should be block RAM but shows up as thousands of
   flip-flops (warning `Replacing memory ... with list of registers`) has a

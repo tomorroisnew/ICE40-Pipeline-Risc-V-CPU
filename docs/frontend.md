@@ -21,7 +21,10 @@ flowchart LR
 
 ## Giving the memory to the back end
 
-Fetch and the back end share one memory. While `fetch_blocked` is 1, the memory belongs to the back
+This is for a core without caches (`CorePrfV1`). In `CorePrfV2` fetch has the ICache to itself, so its front end's
+`fetch_blocked` is always 0.
+
+Without caches, fetch and the back end share one memory. While `fetch_blocked` is 1, the memory belongs to the back
 end, for as many cycles as it needs.
 
 - **Fetch waits** as if the buffer were full: the front end gives the fetcher `stall || fetch_blocked`. It keeps

@@ -1,15 +1,18 @@
-// Self-checking testbench for the whole CPU (CorePrf: FrontEnd + PrfBackEnd).
+// Self-checking testbench for the whole CPU (CorePrfV2: FrontEndV2 + ICache + DCache +
+// PrfBackEnd).
 // It tests PrfBackEnd too.
 //
-// Runs programs of ALU instructions, branches, jumps, loads and stores. Fetch and
-// the LSU share one memory with a one-cycle latency. At every commit it executes the
+// Runs programs of ALU instructions, branches, jumps, loads and stores. The testbench is
+// the arbiter and the memory behind it: one port, shared by both caches. The DCache goes
+// first, a cache keeps the bus while its CYC_O is 1, and STALL_I holds the other one
+// back. Every answer takes bus_latency cycles. At every commit it executes the
 // same instruction in a simple reference model, one at a time and in program order,
 // and compares the PC, the destination register and its value, or the stored word. It
 // flushes exactly when the front end guessed wrong, and then restarts at the model's
 // next PC. After each program it compares all 32 registers and the whole memory.
 //
 // 1. A small hand-written program, printed as a commit trace.
-// 2. Independent instructions: one commits every cycle.
+// 2. Independent instructions: one commits every cycle, once they are in the ICache.
 // 3. A dependent chain: one commits every 3 cycles.
 // 4. Random programs: all 21 ALU instructions, mostly x0-x7 so they depend on
 //    each other often. Each starts with a reset in the middle of the last one.
@@ -18,8 +21,9 @@
 // 7. A hand-written program with every load and store, and what each one costs.
 // 8. Random programs as in 6, with loads and stores of all sizes to a few words, so
 //    they often use the same address. Addresses come from registers too.
+// 9. The same with a slow bus that also stalls at random.
 //
-// For a longer run, after make test: vvp build/CorePrf_sim.out +programs=20
+// For a longer run, after make test: vvp build/CorePrfV2_sim.out +programs=20
 //
 // The PC and prediction aren't kept in the ROB, so the testbench notes them at
 // dispatch.
@@ -35,34 +39,79 @@ module tb_CorePrfV2;
     always #5 clk = ~clk;
 
     logic [31:0] mem [MEM_WORDS];
-    logic [31:0] instructionAddress;
-    logic [63:0] fetchedInstruction;
 
-    // The shared memory. While fetch_blocked = 1 it serves the LSU, and what it
-    // returns goes to both. A write returns garbage
-    logic fetch_blocked, write_enable, read_done, write_done;
-    logic fetch_request, fetch_done;       // fetch asks only while the memory is its own
-    logic [31:0] mem_address, data_write;
-    logic [3:0] maskwren;
-    logic [63:0] data_read;
+    // The two buses
+    logic ibus_CYC_O, ibus_STB_O, ibus_WE_O, ibus_ACK_I, ibus_STALL_I;
+    logic [31:0] ibus_ADR_O, ibus_DAT_I;
+    logic [3:0] ibus_SEL_O;
+    logic dbus_CYC_O, dbus_STB_O, dbus_WE_O, dbus_ACK_I, dbus_STALL_I;
+    logic [31:0] dbus_ADR_O, dbus_DAT_O, dbus_DAT_I;
+    logic [3:0] dbus_SEL_O;
+
+    // The arbiter: who has the bus this cycle
+    typedef enum {NOBODY, INSTR, DATA_BUS} owner_e;
+    owner_e owner, last_owner = NOBODY;
+    always_comb begin
+        if      (last_owner == DATA_BUS && dbus_CYC_O) owner = DATA_BUS;   // keeps it
+        else if (last_owner == INSTR && ibus_CYC_O)    owner = INSTR;
+        else if (dbus_CYC_O)                           owner = DATA_BUS;   // goes first
+        else if (ibus_CYC_O)                           owner = INSTR;
+        else                                           owner = NOBODY;
+    end
+
+    // The memory behind it: a pipelined Wishbone slave with one port
     int writes;                            // since reset
     logic [11:0] last_written;             // word
+    int bus_latency = 1;                   // cycles from a request to its ACK
+    int bus_stalls = 0;                    // extra stalls, in percent
+    logic extra_stall = 0;
+    int now = 0, refills = 0;              // ICache refills since reset
+    int data_refills = 0;                  // and the DCache's
+    logic ibus_before = 0, dbus_before = 0;
+    logic [31:0] bus_data [$];             // words on their way
+    int          bus_due [$];              // and when each arrives
 
-    assign write_done = fetch_blocked && write_enable;
-    assign data_read = fetchedInstruction;
+    logic ack = 0;
+    logic [31:0] ack_data;
+    assign ibus_STALL_I = owner != INSTR || extra_stall;
+    assign dbus_STALL_I = owner != DATA_BUS || extra_stall;
+    assign ibus_ACK_I = ack && owner == INSTR;
+    assign dbus_ACK_I = ack && owner == DATA_BUS;
+    assign ibus_DAT_I = ibus_ACK_I ? ack_data : 32'hDEAD_BEEF;   // counts only with ACK
+    assign dbus_DAT_I = dbus_ACK_I ? ack_data : 32'hDEAD_BEEF;
+
     always @(posedge clk) begin
-        logic [10:0] block;
-        block = fetch_blocked ? mem_address[13:3] : instructionAddress[13:3];
-        read_done <= !rst && fetch_blocked && !write_enable;
-        fetch_done <= !rst && fetch_request;
-        fetchedInstruction <= {mem[{block, 1'b1}], mem[{block, 1'b0}]};
-        if (rst) writes <= 0;
-        else if (write_done) begin
-            fetchedInstruction <= {$urandom, $urandom};
-            for (int b = 0; b < 4; b++)
-                if (maskwren[b]) mem[mem_address[13:2]][8*b +: 8] <= data_write[8*b +: 8];
-            writes <= writes + 1;
-            last_written <= mem_address[13:2];
+        now <= now + 1;
+        extra_stall <= $urandom_range(99) < bus_stalls;
+        ack <= 0;
+        ibus_before <= !rst && ibus_CYC_O;
+        dbus_before <= !rst && dbus_CYC_O;
+        if (rst) last_owner <= NOBODY; else last_owner <= owner;
+        if (rst) begin
+            bus_data = {}; bus_due = {};
+            refills <= 0; data_refills <= 0; writes <= 0;
+        end else begin
+            if (ibus_CYC_O && !ibus_before) refills <= refills + 1;
+            if (dbus_CYC_O && !dbus_before && !dbus_WE_O) data_refills <= data_refills + 1;
+            if (ibus_CYC_O && ibus_STB_O && !ibus_STALL_I) begin
+                bus_data.push_back(mem[ibus_ADR_O[13:2]]);
+                bus_due.push_back(now + bus_latency - 1);
+            end
+            if (dbus_CYC_O && dbus_STB_O && !dbus_STALL_I) begin
+                bus_data.push_back(dbus_WE_O ? $urandom : mem[dbus_ADR_O[13:2]]);
+                bus_due.push_back(now + bus_latency - 1);
+                if (dbus_WE_O) begin
+                    for (int b = 0; b < 4; b++)
+                        if (dbus_SEL_O[b]) mem[dbus_ADR_O[13:2]][8*b +: 8] <= dbus_DAT_O[8*b +: 8];
+                    writes <= writes + 1;
+                    last_written <= dbus_ADR_O[13:2];
+                end
+            end
+            if (bus_due.size() > 0 && bus_due[0] <= now) begin
+                ack <= 1;
+                ack_data <= bus_data.pop_front();
+                void'(bus_due.pop_front());
+            end
         end
     end
 
@@ -330,6 +379,7 @@ module tb_CorePrfV2;
     logic        preds [$];                // and whether it was predicted taken
     int wrong_guesses = 0, right_taken = 0, loads = 0, stores = 0;
     int first_commit, last_commit;         // cycles, the first after reset is 1
+    int skip = 0;                          // first_commit is the one after this many
 
     task automatic run(input string name, input int n, input logic trace);
         logic [31:0] pc, ins, expected, got, model_pc, next;
@@ -352,13 +402,13 @@ module tb_CorePrfV2;
             checks++;
             if (dut.back_end.commit !== 1'b1 && dut.back_end.flush !== 1'b0)
                 fail($sformatf("%s: flush = %b without a commit", name, dut.back_end.flush));
-            if (fetch_blocked === 1'bx || write_enable === 1'bx) fail($sformatf("%s: the memory request is unknown", name));
+            if ($isunknown({ibus_CYC_O, ibus_STB_O, dbus_CYC_O, dbus_STB_O, dbus_WE_O})) fail($sformatf("%s: a bus request is unknown", name));
             if (dut.pop0 === 1'bx) fail($sformatf("%s: pop0 is unknown", name));
 
             idle++;
             if (dut.back_end.commit) begin
                 idle = 0;
-                if (done == 0) first_commit = cycle;
+                if (done == skip) first_commit = cycle;
                 last_commit = cycle;
                 checks++;
                 if (pcs.size() == 0) fail($sformatf("%s: a commit with an empty ROB", name));
@@ -428,8 +478,8 @@ module tb_CorePrfV2;
             end
             @(posedge clk); #1;
 
-            if (idle == 100) begin
-                fail($sformatf("%s: nothing committed for 100 cycles", name));
+            if (idle == 500) begin
+                fail($sformatf("%s: nothing committed for 500 cycles", name));
                 return;
             end
         end
@@ -477,27 +527,39 @@ module tb_CorePrfV2;
         checks += 5;
         if (regs[3] != 12 || regs[4] != 7 || regs[5] != 32'h1234_5678 || regs[6] != 32'h0000_101C)
             fail("small program: wrong final values");
-        if (first_commit != 7)
-            fail($sformatf("the first instruction commits in cycle %0d, expected 7", first_commit));
+        // 7 when it hits; filling the first line costs 11 more
+        if (first_commit != 18)
+            fail($sformatf("the first instruction commits in cycle %0d, expected 18", first_commit));
 
         // ------------------------------------------------------------
+        // Each of these programs runs twice: the first time fills the ICache, the second
+        // time it hits and is measured. A jal at the end jumps back.
+        skip = 201;
         clear_memory();
         // The immediate's low 5 bits are 0. They sit where rs2 would be, and the
         // dispatcher looks rs2 up for every instruction, so other values can make an
         // addi wait for a register it doesn't use.
         for (int i = 0; i < 200; i++) mem[i] = addi(1 + i % 31, 0, 32 * (i % 60));
-        run("independent", 200, 0);
-        $display("-- 200 independent instructions: %0d cycles from first to last commit", last_commit - first_commit);
+        mem[200] = jal(0, -200);
+        run("independent", 401, 0);
+        $display("-- 200 independent instructions, in the ICache: %0d cycles from first to last commit", last_commit - first_commit);
         checks++;
         // An instruction is in the ROB for 5 cycles, so a smaller one can't keep up
         if (ROB_SIZE >= 8 && last_commit - first_commit != 199) fail("independent instructions: expected one per cycle (199)");
 
         clear_memory();
         for (int i = 0; i < 200; i++) mem[i] = addi(1, 1, 1);
-        run("dependent chain", 200, 0);
-        $display("-- 200 dependent instructions: %0d cycles from first to last commit", last_commit - first_commit);
+        mem[200] = jal(0, -200);
+        run("dependent chain", 401, 0);
+        $display("-- 200 dependent instructions, in the ICache: %0d cycles from first to last commit", last_commit - first_commit);
         checks++;
         if (last_commit - first_commit != 3 * 199) fail("dependent chain: expected one per 3 cycles (597)");
+        skip = 0;
+
+        clear_memory();
+        for (int i = 0; i < 200; i++) mem[i] = addi(1 + i % 31, 0, 32 * (i % 60));
+        run("cold", 200, 0);
+        $display("-- 200 independent instructions, not in the ICache: %0d cycles, %0d refills", last_commit - first_commit, refills);
 
         // ------------------------------------------------------------
         $dumpoff;                          // Random programs would make a huge file
@@ -531,8 +593,11 @@ module tb_CorePrfV2;
         // A wrong guess: jal isn't predicted. Each one waits for the last to commit
         clear_memory();
         for (int i = 0; i < 200; i += 2) mem[i] = jal(0, 2);
-        run("jumps", 100, 0);
-        $display("-- 100 jumps: %0d cycles from first to last commit", last_commit - first_commit);
+        mem[200] = jal(0, -200);
+        skip = 101;
+        run("jumps", 201, 0);
+        skip = 0;
+        $display("-- 100 jumps, in the ICache: %0d cycles from first to last commit", last_commit - first_commit);
         checks++;
         if (last_commit - first_commit != 7 * 99) fail("jumps: expected one per 7 cycles (693)");
 
@@ -601,6 +666,18 @@ module tb_CorePrfV2;
         $display("   loads %0d, stores %0d, wrong guesses %0d", loads, stores, wrong_guesses);
         checks++;
         if (errors == 0 && (loads < 100 * programs || stores < 100 * programs)) fail("random memory: too few loads or stores");
+
+        // ------------------------------------------------------------
+        length = 0;
+        for (int p = 0; p < programs; p++) begin
+            bus_latency = 1 + 2 * p;
+            bus_stalls = 30;
+            random_jump_program();
+            run($sformatf("slow bus %0d", p), LENGTH, 0);
+            length += last_commit;
+        end
+        $display("-- %0d of them with a slow bus: %0d instructions in %0d cycles",
+                 programs, programs * LENGTH, length);
 
         $display("checks %0d, errors %0d, instructions committed %0d", checks, errors, total);
         if (errors == 0) $display("PASS");

@@ -57,11 +57,13 @@ The iCE40 UP5K has 5,280 logic cells and 30 block RAMs.
 | `PrfBRU` | 260 | 0 |
 | `PrfLSU` | 366 | 5 |
 | `PrfWriteBack` (3 units connected) | 89 | 0 |
+| `ICache` | 238 | 5 |
+| `DCache` | 316 | 3 |
 | **`CorePrfV1`** | **2,959** | **22** |
-| **`CorePrfV2`** | **2,991** | **22** |
+| **`CorePrfV2`** (with both caches) | **3,502** | **30** |
 
-Placed on the chip (`make pnr MODULE=Soc`, `CorePrfV2` fed from a shift register), the CPU takes 3,671 logic
-cells (69%) and runs at about 16 MHz.
+Placed on the chip (`make pnr MODULE=Soc`, `CorePrfV2` fed from a shift register), the CPU takes 4,157 logic
+cells (79%) and all 30 block RAMs, and runs at about 15 MHz.
 The slowest path is in dispatch, from the RAT read to the issue queue.
 
 ## Test programs

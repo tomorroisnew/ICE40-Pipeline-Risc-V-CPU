@@ -59,6 +59,9 @@ The [LSU](execution-units.md#lsu) starts one only when it is the oldest. Counted
 
 The next one becomes the oldest only after that, so they never overlap. Fetch loses the memory in cycle 2.
 
+That is `CorePrfV1`. In `CorePrfV2` the [DCache](memory.md#dcache) answers: a load that hits takes the same 5 cycles, a
+load that misses 12, and a store 6, because it waits for the bus's `ACK`.
+
 ## When two units finish together
 
 The ALU has a result in cycle 5, but so does the LSU, which goes first:

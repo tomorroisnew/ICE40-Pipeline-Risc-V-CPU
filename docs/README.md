@@ -8,10 +8,12 @@ It has two halves:
 
 ```mermaid
 flowchart LR
-    M[(Memory)] -- 2 instructions --> FE[FrontEnd<br/>fetches and predicts]
+    M[(Memory)] -- "1 instruction" --> IC[ICache]
+    IC -- 2 instructions --> FE[FrontEnd<br/>fetches and predicts]
     FE -- "oldest instruction" --> BE[PrfBackEnd<br/>runs them]
     BE -- "pop, redirect" --> FE
-    BE <-- "loads, stores" --> M
+    BE <-- "loads, stores" --> DC[DCache]
+    DC <-- "1 word" --> M
 ```
 
 ## The life of an instruction
@@ -45,19 +47,19 @@ everything younger is thrown away and fetch restarts at the right address.
 The wrappers are all only connections: `CorePrfV1` and `CorePrfV2` in `src/core/cores/`, `FrontEndV1` and
 `FrontEndV2` in `frontend/`, `PrfBackEnd` in `backend/`.
 
-**`CorePrfV2`**: the whole CPU. `CorePrfV1` is the same without `fetch_request` and `fetch_done`: its memory must
-answer every `instructionAddress` one cycle later.
+**`CorePrfV2`**: the whole CPU, with the [ICache](memory.md#icache) and the [DCache](memory.md#dcache) inside. Each cache has its
+own [Wishbone](memory.md#wishbone-bus-planned) port; an arbiter outside joins them.
 
 | Signal | Dir | Meaning |
 |---|---|---|
 | `clk`, `rst` | in | Clock, and synchronous active-high reset. Fetch starts at address 0 |
-| `instructionAddress` [31:0] | out | 8-byte block to read |
-| `fetch_request` | out | The memory takes `instructionAddress` at this clock edge |
-| `fetchedInstruction` [63:0] | in | That block, with `fetch_done`. The lower address is in `[31:0]` |
-| `fetch_done` | in | The answer, one or more cycles after the request. One request waits at a time |
-| `fetch_blocked` | out | The LSU uses the memory this cycle, so the memory must ignore `instructionAddress` |
-| `mem_address`, `write_enable`, `data_write`, `maskwren` | out | The LSU's request |
-| `data_read`, `read_done`, `write_done` | in | The answer. See [memory](memory.md#ports) |
+| `ibus_CYC_O`, `ibus_STB_O`, `ibus_WE_O`, `ibus_ADR_O`, `ibus_SEL_O` | out | The ICache reads a line |
+| `ibus_DAT_I`, `ibus_ACK_I`, `ibus_STALL_I` | in | The answers |
+| `dbus_CYC_O`, `dbus_STB_O`, `dbus_WE_O`, `dbus_ADR_O`, `dbus_SEL_O`, `dbus_DAT_O` | out | The DCache reads a line or writes a store |
+| `dbus_DAT_I`, `dbus_ACK_I`, `dbus_STALL_I` | in | The answers |
+
+**`CorePrfV1`** has no cache. It reads 8-byte blocks itself: the memory must answer every `instructionAddress` one
+cycle later on `fetchedInstruction`, except while `fetch_blocked` (its `mem_request`) is 1.
 
 **Between the front end and `PrfBackEnd`**: the only signals the two halves share. Another
 back end can replace `PrfBackEnd` if it uses the same ones.
@@ -69,7 +71,7 @@ back end can replace `PrfBackEnd` if it uses the same ones.
 | `pop0`, `pop1` | back → front | Taken this cycle, gone in the next. Never more than `count`, never `pop1` without `pop0` |
 | `redirect_valid` | back → front | Throw away everything fetched and restart. Wins over everything else |
 | `redirect_pc` [31:0] | back → front | Where to restart |
-| `fetch_blocked` | back → front | The back end uses the memory this cycle, so [fetch waits](frontend.md#giving-the-memory-to-the-back-end) |
+| `fetch_blocked` | back → front | The back end uses the memory this cycle, so [fetch waits](frontend.md#giving-the-memory-to-the-back-end). Only in `CorePrfV1` |
 
 ## Shared types
 

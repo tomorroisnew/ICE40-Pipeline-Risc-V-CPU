@@ -40,6 +40,7 @@ module PrfLSU (
     input logic [cpu_pkg::ROB_BITS-1:0] rob_head,
 
     // Expose to instruction fetcher to take control of the memory
+    // Can also be used as signal to the arbiter that lsu want control
     output logic fetch_blocked,
 
     //From the memory

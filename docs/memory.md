@@ -1,31 +1,31 @@
 # Memory
 
-The CPU has both ports. The memory behind them doesn't exist yet, only a simple one in `tb_CorePrfV2`.
+The CPU has a cache for instructions and one for data, each with its own Wishbone port. The memory behind them doesn't
+exist yet, only a simple one in `tb_CorePrfV2`.
 
-The plan: a cache on each port, and both caches on one **32-bit Wishbone bus**. Every memory and I/O device is
+The plan: both caches on one **32-bit Wishbone bus**. Every memory and I/O device is
 then a plain 32-bit Wishbone slave, so adding or swapping one doesn't touch the CPU.
 
-The caches are L1 caches, part of the core: `CorePrfV2` will contain them, and its memory ports become two Wishbone
-master ports. The arbiter, the decoder and the devices are outside the core.
+The caches are L1 caches, part of the core. `CorePrfV2` contains both. The arbiter, the decoder and the
+devices are outside the core.
 
 ![Memory system: FrontEnd reads 64 bits from the ICache, the LSU 32 bits from the DCache. Both caches go into the interconnect, where the arbiter picks one and the decoder picks the device. The decoder drives the Wishbone bus to SPRAM, TOHOST, CONSOLE and, later, the flash.](memory-system.svg)
 
 ## Ports
 
-Both wait for their answer, so a memory may take one cycle or many.
+Of `CorePrfV2`, both 32-bit Wishbone masters. Both wait for their answer, so a memory may take one cycle or many.
 
 | Port | Signals |
 |---|---|
-| Fetch, 64-bit | `instructionAddress`, `fetch_request` → `fetchedInstruction`, `fetch_done` |
-| Data: reads 64 bits, writes up to 32 | `mem_address`, `write_enable`, `maskwren` [3:0] (which bytes to write), `data_write` → `data_read`, `read_done`, `write_done` |
+| Instructions | `ibus_*`: the [signals below](#wishbone-bus-planned), without `DAT_O` and `ERR_I` |
+| Data | `dbus_*`: the same, with `DAT_O` |
 
-**Today they share one memory**, so it serves one of them per cycle. While `fetch_blocked` is 1, it takes the data
-port's address, otherwise fetch's when `fetch_request` is 1. `fetch_done` and `read_done` come in the cycle after
-the address, together with the data; `write_done` in the cycle of the write.
+In the testbench they share one memory with one port, through a model of the planned arbiter.
 
-With the caches each port gets its own, and `fetch_blocked` goes away.
+## Caches
 
-## Caches (planned)
+Both are built and part of `CorePrfV2`. One thing is missing: the DCache can't send device addresses around the
+cache yet.
 
 The bus is 32 bits wide, but fetch reads two instructions, 64 bits, every cycle. The **ICache** keeps fetch at
 that speed: it is 64 bits wide towards fetch and fills its lines one 32-bit word at a time. The **DCache** is
@@ -33,7 +33,7 @@ that speed: it is 64 bits wide towards fetch and fills its lines one 32-bit word
 
 - **Fetch and the LSU only compete on a miss.** A hit is answered by the cache alone, so both can run in the
   same cycle.
-- **A hit takes one cycle**, like the memory now. The tag and the data are read together, and the tag is
+- **A hit takes one cycle.** The tag and the data are read together, and the tag is
   compared in the cycle they come out.
 - **Direct-mapped:** the index bits of the address pick the only line a block can be in. One block RAM read
   answers, and there is nothing to choose on a refill.
@@ -47,44 +47,84 @@ that speed: it is 64 bits wide towards fetch and fills its lines one 32-bit word
 | Size | 2 KB | 1 KB |
 | Lines | 64 × 32 bytes | 64 × 16 bytes |
 | Offset, index | `[4:0]`, `[10:5]` | `[3:0]`, `[9:4]` |
-| Tag | the address bits above, up to 16 | the same |
+| Tag | the address bits above, up to 15 | the same |
 | Towards the core | 64 bits | 32 bits |
-| Refill | 8 words, about 10 cycles | 4 words, about 6 cycles |
+| Refill | 8 words, 11 cycles | 4 words, 7 cycles |
 | Writes | none | write-through, no write-allocate |
-| Block RAMs | 4 data + 1 tags | 2 data + 1 tags |
+| Block RAMs | 5, tags and data together | 3, tags and data together |
 
-On the SPRAM a hit isn't faster than the memory itself. The caches pay off by giving each port its own path,
-and once slow memory, such as the flash, sits on the bus.
+On the SPRAM a hit isn't faster than the memory itself. The ICache still pays off, because a 32-bit bus can't deliver
+two instructions per cycle. The DCache only does once slow memory, such as the flash, sits on the bus: on the SPRAM a
+load that misses waits for the whole line, and every store takes one cycle more than without it.
 
 ### ICache
 
-- **Data in two 32-bit halves**, one for even words and one for odd words. A fetch reads both at the same
-  index; a refill writes one word per beat into one half. Each half has one write, as block RAM needs.
-- **Fetch addresses are 8-byte aligned**, so both instructions of a fetch are always in the same line.
-- **On a miss, fetch waits:** it sends no new request until `fetch_done`.
-- **A redirect during a refill** lets the refill finish, but its block isn't handed to fetch.
-- **`fence.i` clears every valid bit.** Code written by stores (a boot loader) reaches memory, but the ICache
-  may still hold the old code.
+It is one array of 256 rows, and a line is 4 rows. A row holds the tag and
+two instructions (`[68:64]` tag, `[63:32]` odd word, `[31:0]` even word), so one read answers a fetch. The tag is
+the same in all 4 rows of a line; that costs no extra block RAM.
+
+| State | What it does | Next |
+|---|---|---|
+| `IDLE` | Looks up what fetch asks for. A hit is answered in the next cycle | A miss: `REFILL` |
+| `REFILL` | Reads the 8 words of the line, in order | The 8th `ACK`: `DONE` |
+| `DONE` | Looks up the saved address again. Now it hits | `IDLE` |
+
+- **Two counters in `REFILL`:** `sent` makes the address and stops `STB_O` after 8 requests; `received` picks where
+  the arriving word goes. They differ, because a request goes out before the last answer is back.
+- **One valid bit per line** (`valid_line`). It is cleared when the first word arrives and set by the 8th.
+- **It never reads and writes in the same cycle**, so the array is `no_rw_check`. Answering hits during a refill
+  would break that.
+- **On a miss, fetch waits:** it sends no new request until `read_done`. The cache saves the address, because the
+  fetcher's moves on.
+- **A redirect during a refill** changes nothing here: the cache still answers, and the fetcher drops the block.
+- **Only for addresses below 64 KB:** bits 16 and up are ignored.
+- **Missing: `fence.i`**, which must clear every valid bit. Code written by stores (a boot loader) reaches memory,
+  but the ICache may still hold the old code. **Missing: `ERR_I`.** A failed read would wait forever.
+
+| Signal | Dir | Meaning |
+|---|---|---|
+| `read_address` [31:0] | in | 8-byte block to read |
+| `read_request` | in | Take `read_address` at this clock edge. Not while a request waits, except with `read_done` |
+| `fetched_data` [63:0] | out | The block, with `read_done`. The lower address is in `[31:0]` |
+| `read_done` | out | The answer: 1 cycle after the request on a hit, 12 on a miss when the bus answers in one cycle |
+| `CYC_O`, `STB_O`, `WE_O`, `ADR_O`, `SEL_O` | out | [Wishbone](#wishbone-bus-planned) master, only reads. `ADR_O` is a byte address |
+| `DAT_I`, `ACK_I`, `STALL_I` | in | The bus's answers |
 
 ### DCache
+
+Loads work as in the ICache, with one 32-bit word per row. Stores have their own state, `WRITE`: one bus write,
+which ends with its `ACK`.
 
 - **Write-through, no write-allocate.** Every store goes on the bus, and the LSU waits for its `ACK`. A store
   that hits also updates the line; one that misses leaves the cache alone. Memory is always up to date, so a
   line can be dropped at any time and nothing is ever written back.
-- **Byte stores:** the LSU's `maskwren` becomes Wishbone `SEL`. Inside the cache, either the block RAM's
-  write mask writes only those bytes, or the cache merges them into the word it read for the tag check and
-  writes the whole word. Check with `make synth` that the mask costs no extra block RAMs.
-- **I/O goes around it.** Addresses from `0x1000_0000` are never cached: each load or store is one bus access.
-  The core decides this from the address alone.
+- **Byte stores:** the LSU's `maskwren` becomes Wishbone `SEL_O`, and the block RAM's write mask changes only
+  those bytes in the cache.
+- **Store data isn't saved.** The LSU keeps `data_write` and `maskwren` the same until `write_done`. The address
+  is saved, because the request lasts one cycle.
+- **I/O goes around it (planned).** Addresses from `0x1000_0000` are never cached: each load or store is one bus access.
+  The core decides this from the address alone. Until then, a device load reads RAM instead, and a device store can
+  change a cached word.
 - **I/O loads must not be speculative**, because reading a device can change it. The LSU only sends the oldest
   instruction, so this holds today. A faster LSU must keep I/O loads waiting until they are the oldest.
-- **The LSU reads 32 bits instead of 64**, so its `data_read` shrinks. Misaligned accesses trap.
+- **The LSU still picks a half of 64 bits**, so `CorePrfV2` gives it the word twice.
+
+| Port | Dir | Meaning |
+|---|---|---|
+| `mem_address` [31:0], `mem_request` | in | A load or store, for one cycle. The next one only after its answer |
+| `write_enable` | in | With `mem_request`. 1: store, 0: load |
+| `data_write` [31:0], `maskwren` [3:0] | in | What to store and which bytes. Must stay the same until `write_done` |
+| `fetched_data` [31:0] | out | The loaded word, with `read_done` |
+| `read_done` | out | The load's answer: 1 cycle after the request on a hit, 8 on a miss when the bus answers in one cycle |
+| `write_done` | out | The store is in memory: 2 cycles after the request when the bus answers in one cycle |
+| `CYC_O`, `STB_O`, `WE_O`, `ADR_O`, `SEL_O`, `DAT_O` | out | [Wishbone](#wishbone-bus-planned) master. `ADR_O` is a byte address |
+| `DAT_I`, `ACK_I`, `STALL_I` | in | The bus's answers |
 
 ### Block RAMs
 
 | | Block RAMs |
 |---|---:|
-| `CorePrfV2` now | 22 |
+| `PrfBackEnd` | 22 |
 | ICache | 5 |
 | DCache | 3 |
 | **Total** | **30 of 30** |
@@ -101,6 +141,11 @@ Wishbone B4, **pipelined mode**, 32-bit data. Each cache is a master.
 - **The arbiter** gives the bus to one master for its whole bus cycle (`CYC` high), so a refill is never split.
   If both ask in the same cycle, the DCache goes first: the back end is waiting for it, while fetch still has
   instructions in its buffer.
+- **It is a slave to the caches and one master to the bus.** It starts nothing itself: it passes on the owner's
+  signals, returns `ACK` only to the owner, and holds the other cache back with `STALL`. The memory can't tell that
+  there are two caches. The ICache only reads, so its side needs no `WE`, `SEL` or `DAT_O`.
+- **The owner is kept until `CYC` drops**, not until the last `STB`: `ACK`s may still be on their way, and they
+  would go to the wrong cache.
 - **The address decoder** picks the slave from the address, and answers `ERR` itself when no slave has it. An
   `ERR` becomes an access fault trap.
 - **A slave needs only the signals below**, so a new memory or device is one small module.
@@ -119,6 +164,19 @@ Signals, as the master sees them:
 | `ACK_I` | in | One request is done. One per request, in order |
 | `STALL_I` | in | The slave can't take a request this cycle: keep `STB_O` and the address |
 | `ERR_I` | in | The request failed. Comes instead of `ACK_I` |
+
+### Using someone else's core
+
+A finished Wishbone core (a UART, for example) may differ from this bus:
+
+| Difference | What to do |
+|---|---|
+| An extra output (`RTY_O`, tags) | Leave it open, if the core never needs it answered |
+| An extra input (`CTI_I`, `BTE_I`, `LOCK_I`) | Tie it to 0. An open input has no defined value |
+| `ERR_O` or `RTY_O` can come instead of `ACK_O` | Count it as an answer, or the CPU waits forever. `ERR_O` goes to `ERR_I` once the caches have it |
+| Classic mode: no `STALL` | Make it: `stall = cyc && !ack` holds each request until its `ACK` |
+| Word addresses | Connect `ADR[31:2]` |
+| 8-bit data | Connect the lowest byte, one register per word |
 
 ## Address map
 
