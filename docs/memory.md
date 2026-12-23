@@ -1,14 +1,14 @@
 # Memory
 
 The CPU has a cache for instructions and one for data. An arbiter joins them on one **32-bit Wishbone bus**, and behind
-it is the [memory system](#memory-system) with the RAM. `Soc` connects all of it.
+it is the [memory system](#memory-system) with the RAM, the flash and the UART. `Soc` connects all of it.
 
 Every memory and I/O device is a plain 32-bit Wishbone slave, so adding or swapping one doesn't touch the CPU.
 
 The caches are L1 caches, part of the core. `CorePrfV2` contains both. The arbiter, the decoder and the
 devices are outside the core.
 
-![Memory system: FrontEnd reads 64 bits from the ICache, the LSU 32 bits from the DCache. Both caches go into the interconnect, where the arbiter picks one and the decoder picks the device. The decoder drives the Wishbone bus to SPRAM, TOHOST, CONSOLE and, later, the flash.](memory-system.svg)
+![Memory system: FrontEnd reads 64 bits from the ICache, the LSU 32 bits from the DCache. Both caches go into the interconnect, where the arbiter picks one and the decoder picks the device. The decoder drives the Wishbone bus to SPRAM, the UART, the flash and, later, TOHOST.](memory-system.svg)
 
 ## Ports
 
@@ -183,18 +183,22 @@ the cache that has the bus, and holds the other one back with `STALL`. The memor
 
 ### Memory system
 
-`MemorySystem` is everything behind the arbiter: the [address decoder](#address-decoder), the [RAM](#ram) and later the
-[devices](mmio.md). It contains only connections. The CPU sees one Wishbone slave.
+`MemorySystem` is everything behind the arbiter: the [address decoder](#address-decoder), the [RAM](#ram), the
+[flash](mmio.md#flash), the [UART](mmio.md#uart) and later the other [devices](mmio.md). It contains only connections. The CPU sees one Wishbone slave.
 
 - **Every request signal except `STB` goes to all devices.** The decoder makes a separate `STB` for each.
-- **Only the RAM exists.** The UART and the VGA answer 0 at once until they are built. The flash gives no answer yet, so
-  a load or store there makes the CPU wait forever.
+- **The VGA doesn't exist yet.** It answers 0 at once.
+- **`UART_CLOCKS_PER_BIT`** sets the UART's speed: 104 is 115200 bits per second at 12 MHz. Change it together with the
+  clock.
 
 | Port | Dir | Meaning |
 |---|---|---|
 | `clk`, `rst` | in | `rst` is for the devices: the RAM has no reset |
 | `CYC_I`, `STB_I`, `WE_I`, `ADR_I` [31:0], `SEL_I` [3:0], `DAT_I` [31:0] | in | The arbiter's [request](#wishbone-bus) |
-| `DAT_O` [31:0], `ACK_O`, `STALL_O` | out | The answer. From the RAM: one cycle later, and `STALL_O` is 0 |
+| `DAT_O` [31:0], `ACK_O`, `STALL_O` | out | The answer. From the RAM: one cycle later, and `STALL_O` is 0. The [flash](mmio.md#flash) is slower and stalls |
+| `spi_cs_n`, `spi_sck_on`, `spi_mosi` | out | To the [flash chip](mmio.md#flash). `spi_sck_on` asks for a clock pulse; `Soc` makes it |
+| `spi_miso` | in | From the flash chip |
+| `uart_rx`, `uart_tx` | in, out | From and to the [PC](mmio.md#uart) |
 
 ### Address decoder
 
@@ -245,6 +249,6 @@ The iCE40 UP5K has 128 KB of SPRAM in four blocks of 16K × 16 bits.
 - **Two blocks side by side make the RAM**: one 32-bit Wishbone slave of 64 KB. It answers one cycle after the
   address and never stalls.
 - **It has one port.** The arbiter shares it; the caches mean that happens only on misses.
-- **It starts empty.** A boot loader copies the program from the board's flash chip. With no block RAM left, it
-  is a small hardware state machine, or code run from the flash through the ICache.
-- **The flash** can later be a slave too. It takes tens of cycles per word, which only works behind a cache.
+- **It starts empty.** A boot loader copies the program from the board's flash chip. It runs
+  from the flash through the ICache, so it needs no block RAM. For that, reset must start in the flash instead of at 0.
+- **The flash's clock pin is an `SB_IO`** in `Soc`, because it changes on both edges of `clk`.

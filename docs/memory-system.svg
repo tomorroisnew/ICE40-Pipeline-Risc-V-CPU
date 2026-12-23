@@ -56,20 +56,20 @@ text{font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#000}
 
 <!-- devices -->
 <path class="w" d="M120 400 V450"/>
-<path class="w" d="M280 400 V450"/>
+<path class="w" d="M280 400 V450" stroke-dasharray="4 4"/>
 <path class="w" d="M440 400 V450"/>
-<path class="w" d="M600 400 V450" stroke-dasharray="4 4"/>
+<path class="w" d="M600 400 V450"/>
 
 <rect class="box m" x="65" y="450" width="110" height="50" rx="4"/>
 <text class="n" x="120" y="472" text-anchor="middle">SPRAM</text>
 <text class="s" x="120" y="489" text-anchor="middle">64 KB</text>
-<rect class="box m" x="225" y="450" width="110" height="50" rx="4"/>
-<text class="n" x="280" y="472" text-anchor="middle">TOHOST</text>
-<text class="s" x="280" y="489" text-anchor="middle">test result</text>
+<rect class="later" x="225" y="450" width="110" height="50" rx="4"/>
+<text class="n" x="280" y="472" text-anchor="middle" style="fill:#555">TOHOST</text>
+<text class="s" x="280" y="489" text-anchor="middle">later</text>
 <rect class="box m" x="385" y="450" width="110" height="50" rx="4"/>
-<text class="n" x="440" y="472" text-anchor="middle">CONSOLE</text>
-<text class="s" x="440" y="489" text-anchor="middle">text out</text>
-<rect class="later" x="545" y="450" width="110" height="50" rx="4"/>
-<text class="n" x="600" y="472" text-anchor="middle" style="fill:#555">Flash</text>
-<text class="s" x="600" y="489" text-anchor="middle">later</text>
+<text class="n" x="440" y="472" text-anchor="middle">UART</text>
+<text class="s" x="440" y="489" text-anchor="middle">text in and out</text>
+<rect class="box m" x="545" y="450" width="110" height="50" rx="4"/>
+<text class="n" x="600" y="472" text-anchor="middle">Flash</text>
+<text class="s" x="600" y="489" text-anchor="middle">8 MB, read only</text>
 </svg>

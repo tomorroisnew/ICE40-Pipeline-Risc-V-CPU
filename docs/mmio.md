@@ -4,8 +4,8 @@ A program talks to a device the way it talks to memory: with loads and stores. S
 instead of RAM. That is **memory-mapped I/O**, and it needs no new instructions.
 
 ```c
-#define CONSOLE (*(volatile unsigned *)0x04000004)
-CONSOLE = 'H';                 // a store, but it prints a letter
+#define UART_SEND (*(volatile unsigned *)0x0400000C)
+UART_SEND = 'H';               // a store, but it prints a letter
 ```
 
 `volatile` tells the compiler to really do every access, in order. Without it, it may skip one or keep the value in a
@@ -45,10 +45,10 @@ uncached.
 | Address | What | Cached | Built |
 |---|---|---|---|
 | `0x0000_0000` | [RAM](memory.md#ram), 64 KB: code, data and stack together, as GCC produces them. Reset starts at 0 | yes | yes |
-| `0x0080_0000` | Flash, the first 8 MB. Nothing answers yet, so an access stops the CPU forever | yes | no |
-| `0x0400_0000` | `TOHOST`: writing 1 ends a test as passed, any other odd value as failed | no | no |
-| `0x0400_0004` | `CONSOLE`: prints the byte written to it | no | no |
+| `0x0080_0000` | [Flash](#flash), the first 8 MB. Read only | yes | yes |
+| `0x0400_0000` | [UART](#uart): text to and from a PC | no | yes |
 | `0x0480_0000` | VGA | no | no |
+| `0x0500_0000` | `TOHOST`, for simulation: writing 1 ends a test as passed, any other odd value as failed | no | no |
 | an empty place | The RAM answers. Later: `ERR` on the bus, which causes a trap | | |
 
 ## Rules for a device
@@ -79,5 +79,84 @@ A finished Wishbone core (a UART, for example) may differ from this bus:
 
 ## The devices
 
-None are built yet. Until then the UART's and the VGA's addresses take every write and read as 0. Each device gets a section
-here: what it does, its registers and its ports.
+Each device gets a section here: what it does, its registers and its ports. The VGA isn't built yet: its
+addresses take every write and read as 0.
+
+### Flash
+
+The board's flash chip looks like slow, read-only memory: a load or a fetch from `0x0080_0000 + n` returns byte `n` of the
+chip. The controller, `spixpress`, turns each bus read into the chip's read command: 8 bits of command (`03h`), 24 bits of
+address, then 32 bits of data come back, one bit per clock cycle. It was
+written by Dan Gisselquist of [ZipCPU](https://github.com/ZipCPU/qspiflash) and is used unchanged, under the LGPL v3
+([credits](../README.md#credits)).
+
+- **It only makes sense behind the caches.** One word takes 67 cycles. The next word in a row takes 32, because the chip
+  keeps sending without a new command: 163 cycles for a DCache line, 291 for an ICache line.
+- **It stalls while it reads**, so it holds one request at a time.
+- **Stores do nothing** in the chip, but get their `ACK`. A line already in the DCache does change, until it is replaced.
+- **Bytes are swapped in `MemorySystem`.** The controller puts the first byte on top, RISC-V wants it at the bottom.
+- **`spi_sck_on` isn't the clock.** It asks for one pulse in the next cycle, and the `SB_IO` pin in `Soc` makes it: low in
+  the first half of the cycle, high in the second.
+- **It doesn't wake the chip up.** The FPGA can put the chip to sleep after loading its bitstream; `icepack -s` turns that
+  off. Without it every read returns garbage.
+- **The bitstream is at the start of the chip.** Programs go 1 MB in, at `0x0090_0000`.
+
+| Port | Dir | Meaning |
+|---|---|---|
+| `i_clk`, `i_reset` | in | Clock and reset |
+| `i_wb_cyc`, `i_wb_stb`, `i_wb_we`, `i_wb_data` [31:0] | in | The [request](memory.md#wishbone-bus) |
+| `i_wb_addr` [21:0] | in | Word address in the chip |
+| `i_cfg_stb` | in | Sends other commands, such as erase. Not used: 0, with `OPT_CFG` = 0 |
+| `o_wb_data` [31:0], `o_wb_ack`, `o_wb_stall` | out | The answer. The first byte is in `[31:24]` |
+| `o_spi_cs_n`, `o_spi_mosi` | out | To the chip: selected when 0, and the command bits |
+| `o_spi_sck` | out | 1: one clock pulse in the next cycle |
+| `i_spi_miso` | in | The data bits from the chip |
+
+### UART
+
+Text to and from a PC, over the board's USB cable. A UART sends a byte over one wire, one bit after the other: a 0 to start,
+8 bits with the lowest first, and a 1 to stop. There is no clock wire, so both sides must agree on the speed: 115200 bits per
+second, which is 104 clock cycles per bit at 12 MHz. A byte takes 1040 cycles.
+
+It is `wbuart`, written by Dan Gisselquist of [ZipCPU](https://github.com/ZipCPU/wbuart32), under the GPL v3 and with small
+changes ([credits](../README.md#credits)).
+
+| Address | Register | Read | Write |
+|---|---|---|---|
+| `0x0400_0000` | Setup | The settings | Empties both buffers. The speed can't change |
+| `0x0400_0004` | Status | Bit 0: a byte has arrived. Bit 16: there is room to send | Nothing |
+| `0x0400_0008` | Receive | Bits `[7:0]`: the oldest byte, and takes it out of the buffer. Bit 8 is 1: there was none | Not needed |
+| `0x0400_000C` | Send | Not needed | Bits `[7:0]`: sends this byte |
+
+```c
+#define UART ((volatile unsigned *)0x04000000)
+
+void print(const char *s) {
+    for (; *s; s++) {
+        while (!(UART[1] & 0x10000)) {}     // wait for room
+        UART[3] = *s;
+    }
+}
+
+int read_char(void) {
+    unsigned c;
+    do c = UART[2]; while (c & 0x100);      // wait for a byte
+    return c & 0xFF;
+}
+```
+
+- **Two small buffers**, one per direction, so the program and the wire don't have to keep the same pace. Each holds 3
+  bytes. Bigger ones would become block RAM, and none is left.
+- **Bytes can get lost silently.** One that is sent without room, or arrives while the buffer is full, is dropped.
+- **It never stalls** and answers after two cycles.
+- **Its interrupt outputs are open**, because the CPU has no interrupts yet.
+
+| Port | Dir | Meaning |
+|---|---|---|
+| `i_clk`, `i_reset` | in | Clock and reset |
+| `i_wb_cyc`, `i_wb_stb`, `i_wb_we`, `i_wb_sel` [3:0], `i_wb_data` [31:0] | in | The [request](memory.md#wishbone-bus) |
+| `i_wb_addr` [1:0] | in | Which register: address bits `[3:2]` |
+| `o_wb_data` [31:0], `o_wb_ack`, `o_wb_stall` | out | The answer |
+| `i_uart_rx`, `o_uart_tx` | in, out | The wires from and to the PC |
+| `i_cts_n`, `o_rts_n` | in, out | Flow control. Not used |
+| `o_uart_rx_int`, `o_uart_tx_int`, `o_uart_rxfifo_int`, `o_uart_txfifo_int` | out | Interrupts. Not used |

@@ -62,12 +62,14 @@ The iCE40 UP5K has 5,280 logic cells and 30 block RAMs.
 | `Arbiter` | 45 | 0 | 107 |
 | `MemoryDecoder` | 110 | 0 | 85 |
 | `Spram` | 8 | 0 (2 SPRAM) | 74 |
-| `MemorySystem` (only the RAM so far) | 48 | 0 (2 SPRAM) | 56 |
+| `spixpress` | 106 | 0 | |
+| `wbuart` (4-byte buffers, as used) | 316 | 0 | |
+| `MemorySystem` (RAM, flash and UART) | 482 | 0 (2 SPRAM) | |
 | **`CorePrfV1`** | **2,959** | **22** | |
 | **`CorePrfV2`** (with both caches) | **3,591** | **30** | 15 |
 
-Placed on the chip (`make pnr MODULE=Soc`), the CPU with its arbiter and RAM takes 4,230 logic cells (80%), all 30 block
-RAMs and 2 of the 4 SPRAMs, and runs at about 16 MHz.
+Placed on the chip (`make pnr MODULE=Soc`), the CPU with its arbiter, RAM, flash controller and UART takes 4,906 logic cells (92%),
+all 30 block RAMs and 2 of the 4 SPRAMs, and runs at about 16 MHz. The board's own clock is 12 MHz.
 
 **MHz alone** is one module placed between registers, its best case. Together they are slower, because a signal passes
 through several modules in one cycle. Two paths limit the clock, and they are about equally slow:

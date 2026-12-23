@@ -1,4 +1,5 @@
-// Self-checking testbench for MemorySystem: the RAM behind the address decoder.
+// Self-checking testbench for MemorySystem: the RAM, the flash and the UART behind the
+// address decoder.
 //
 // The testbench is the bus master (tests 1 to 3), then the whole CPU is (test 4).
 //
@@ -9,9 +10,14 @@
 // 3. A request to another device doesn't change the RAM.
 // 4. CorePrfV2 and the Arbiter run a program from this RAM: a loop, a function call,
 //    and loads and stores of all sizes.
+// 5. It starts a boot loader in the flash, which copies a program to the RAM and jumps
+//    to it. The program reads the flash too.
+// 6. It prints a text through the UART and sends back what the PC types.
 //
 // In every cycle of 1 and 2: ACK_O is 1 exactly one cycle after each request, and
-// STALL_O is 0. The flash, UART and VGA don't exist yet, so nothing checks their answers.
+// STALL_O is 0. The VGA doesn't exist yet, so nothing checks its answers.
+`include "tb/core/flash_chip.svh"
+`include "tb/core/uart_terminal.svh"
 module tb_MemorySystem;
     logic clk = 0, rst = 1;
     always #5 clk = ~clk;
@@ -24,7 +30,17 @@ module tb_MemorySystem;
     logic [31:0] ADR = 0, DAT_W = 0, cpu_ADR, cpu_DAT_W;
     logic [3:0]  SEL = 0, cpu_SEL;
 
+    logic spi_cs_n, spi_sck_on, spi_sck, spi_mosi, spi_miso;
+    SckPin sck_pin (.clk(clk), .on(spi_sck_on), .sck(spi_sck));
+    FlashChip chip (.cs_n(spi_cs_n), .sck(spi_sck), .mosi(spi_mosi), .miso(spi_miso));
+
+    // 104 clock cycles per bit, the default
+    logic to_pc, from_pc;
+    UartTerminal #(.BIT_TIME(1040.0)) pc (.rx(to_pc), .tx(from_pc));
+
     MemorySystem dut (
+        .uart_rx(from_pc), .uart_tx(to_pc),
+        .spi_cs_n(spi_cs_n), .spi_sck_on(spi_sck_on), .spi_mosi(spi_mosi), .spi_miso(spi_miso),
         .clk(clk), .rst(rst),
         .DAT_O(DAT_R), .ACK_O(ACK), .STALL_O(STALL),
         .CYC_I(cpu_on ? cpu_CYC : CYC),   .STB_I(cpu_on ? cpu_STB : STB),
@@ -110,6 +126,9 @@ module tb_MemorySystem;
         o = 13'(offset * 4);
         return {o[12], o[10:5], 5'(rs2), 5'(rs1), 3'd1, o[4:1], o[11], 7'h63};
     endfunction
+    function automatic logic [31:0] beq(input int rs1, rs2, offset);
+        return bne(rs1, rs2, offset) & ~32'h0000_1000;
+    endfunction
     function automatic logic [31:0] jal(input int rd, offset);
         logic [20:0] o;
         o = 21'(offset * 4);
@@ -122,6 +141,12 @@ module tb_MemorySystem;
         at++;
     endtask
 
+    // The same for the flash, 1 MB into the chip
+    task automatic emit_flash(input logic [31:0] ins);
+        for (int b = 0; b < 4; b++) chip.program_bytes[4 * at + b] = ins[8*b +: 8];
+        at++;
+    endtask
+
     task automatic expect_word(input int addr, input logic [31:0] want, input string what);
         checks++;
         if (dut.spram.mem[addr / 4] !== want)
@@ -129,6 +154,7 @@ module tb_MemorySystem;
     endtask
 
     int cycles;
+    string text;
     initial begin
         for (int i = 0; i < 16384; i++) begin
             model[i] = $urandom;
@@ -193,6 +219,100 @@ module tb_MemorySystem;
         expect_word('h440, 110, "function result");
         expect_word('h444, 32'h1111_6E11, "byte store");
         expect_word('h448, 32'h006E_2222, "halfword store");
+
+        $display("5. A boot loader in the flash copies a program to the RAM");
+        cpu_on = 0;
+        repeat (3) @(posedge clk);
+        #1;
+        for (int i = 0; i < 65536; i++) chip.program_bytes[i] = 8'($urandom);
+        for (int i = 0; i < 16384; i++) dut.spram.mem[i] = $urandom;
+        at = 0;
+        emit({20'h00900, 5'd10, 7'h37});    // 00  x10 = 0x0090_0000. Reset can't start in the flash yet
+        emit({12'd0, 5'd10, 3'd0, 5'd0, 7'h67});    // 04  jump there
+
+        at = 0;                             // The boot loader, at 0x0090_0000
+        emit_flash({20'h00901, 5'd11, 7'h37});      // 00  x11 = 0x0090_1000, from here
+        emit_flash({20'h00001, 5'd12, 7'h37});      // 04  x12 = 0x1000, to here
+        emit_flash(op_imm(0, 13, 12, 256));         // 08  x13 = the end: 64 words
+        emit_flash(lx(2, 14, 11, 0));               // 0C  loop: read a word
+        emit_flash(sx(2, 14, 12, 0));               // 10  write it
+        emit_flash(op_imm(0, 11, 11, 4));           // 14
+        emit_flash(op_imm(0, 12, 12, 4));           // 18
+        emit_flash(bne(12, 13, -4));                // 1C
+        emit_flash({20'h00001, 5'd12, 7'h37});      // 20
+        emit_flash({12'd0, 5'd12, 3'd0, 5'd0, 7'h67}); // 24  jump to 0x1000, in the RAM
+
+        at = 1024;                          // The program, in the flash at 0x0090_1000
+        emit_flash({20'h00880, 5'd15, 7'h37});      // 00  x15 = 0x0088_0000, some data
+        emit_flash(lx(4, 16, 15, 'h123));           // 04  one byte
+        emit_flash(lx(5, 17, 15, 'h7F2));           // 08  one halfword
+        emit_flash(sx(2, 16, 0, 'h500));            // 0C
+        emit_flash(sx(2, 17, 0, 'h504));            // 10
+        emit_flash(sx(2, 17, 15, 'h7F0));           // 14  a store to the flash does nothing
+        emit_flash(op_imm(0, 18, 0, 77));           // 18
+        emit_flash(sx(2, 18, 0, 'h508));            // 1C  done
+        emit_flash(jal(0, 0));                      // 20  stay here
+        dut.spram.mem['h508 / 4] = 0;
+        cpu_on = 1;
+        cycles = 0;
+        while (dut.spram.mem['h508 / 4] !== 32'd77 && cycles < 20000) begin
+            @(posedge clk);
+            #1 cycles++;
+        end
+        if (cycles == 20000) fail("the program didn't finish in 20000 cycles");
+        else $display("   finished after %0d cycles", cycles);
+        for (int i = 0; i < 64; i++) expect_word('h1000 + 4 * i, chip.read_word(24'h10_1000 + 4 * i), "copied");
+        expect_word('h500, 32'(chip.read_byte(24'h08_0123)), "byte from the flash");
+        expect_word('h504, chip.read_word(24'h08_07F0) >> 16, "halfword from the flash");
+        if (chip.complaint != "") fail({"the flash chip complains: ", chip.complaint});
+
+        $display("6. The CPU prints a text and sends back what the PC types");
+        cpu_on = 0;
+        repeat (3) @(posedge clk);
+        #1;
+        if (pc.received.size() != 0) fail("the PC got something before the program started");
+        text = "Hello from the CPU!\n";
+        for (int i = 0; i <= text.len(); i++)        // with a 0 at the end, as in C
+            dut.spram.mem['h600 / 4 + i / 4][8 * (i % 4) +: 8] = (i == text.len()) ? 8'd0 : text[i];
+        at = 0;
+        emit({20'h04000, 5'd1, 7'h37});     // 00  x1 = 0x0400_0000, the UART
+        emit(op_imm(0, 2, 0, 'h600));       // 04  x2 = the text
+        emit({20'h00010, 5'd5, 7'h37});     // 08  x5 = bit 16: there is room
+        emit(lx(4, 3, 2, 0));               // 0C  next: x3 = a letter
+        emit(beq(3, 0, 7));                 // 10  a 0: go to 2C
+        emit(lx(2, 4, 1, 4));               // 14  wait: x4 = the UART's status
+        emit({7'd0, 5'd5, 5'd4, 3'd7, 5'd4, 7'h33}); // 18  x4 &= x5
+        emit(beq(4, 0, -2));                // 1C  no room: wait
+        emit(sx(0, 3, 1, 12));              // 20  send it, with sb
+        emit(op_imm(0, 2, 2, 1));           // 24
+        emit(jal(0, -7));                   // 28  next letter
+        emit(op_imm(0, 6, 0, 3));           // 2C  x6 = 3 letters from the PC
+        emit(lx(2, 3, 1, 8));               // 30  echo: x3 = what arrived
+        emit(op_imm(7, 4, 3, 'h100));       // 34  bit 8: nothing
+        emit(bne(4, 0, -2));                // 38  try again
+        emit(sx(2, 3, 1, 12));              // 3C  send it back, with sw
+        emit(op_imm(0, 6, 6, -1));          // 40
+        emit(bne(6, 0, -5));                // 44
+        emit(op_imm(0, 7, 0, 77));          // 48
+        emit(sx(2, 7, 0, 'h508));           // 4C  done
+        emit(jal(0, 0));                    // 50  stay here
+        dut.spram.mem['h508 / 4] = 0;
+        cpu_on = 1;
+        cycles = 0;
+        while (pc.received.size() < text.len() && cycles < 60000) begin @(posedge clk); #1 cycles++; end
+        $display("   printed after %0d cycles", cycles);
+        pc.send("a"); pc.send("Z"); pc.send(8'hC3);
+        while (pc.received.size() < text.len() + 3 && cycles < 80000) begin @(posedge clk); #1 cycles++; end
+        expect_word('h508, 77, "the program finished");
+        checks++;
+        if (pc.received.size() != text.len() + 3) fail($sformatf("the PC got %0d bytes", pc.received.size()));
+        else begin
+            for (int i = 0; i < text.len(); i++)
+                if (pc.received[i] !== text[i]) fail($sformatf("letter %0d is %h, expected %h", i, pc.received[i], text[i]));
+            if (pc.received[text.len()] !== "a" || pc.received[text.len() + 1] !== "Z"
+                || pc.received[text.len() + 2] !== 8'hC3) fail("wrong letters came back");
+        end
+        if (pc.complaint != "") fail({"the PC complains: ", pc.complaint});
 
         $display("checks %0d, errors %0d", checks, errors);
         if (errors == 0) $display("PASS");

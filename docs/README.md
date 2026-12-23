@@ -18,6 +18,8 @@ flowchart LR
 
 ## The life of an instruction
 
+![CorePrfV1 running an array sum through fetch, rename, issue, execution, write-back and in-order retirement.](pipeline.svg)
+
 1. **Fetch:** the front end reads two instructions per cycle, guesses which branches jump,
    and puts them in a small buffer.
 2. **Dispatch:** the back end takes the oldest one, gives its result a place to live (a

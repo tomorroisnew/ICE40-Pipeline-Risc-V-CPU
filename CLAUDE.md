@@ -38,7 +38,10 @@ make targets) and [docs/README.md](docs/README.md) (design docs, module status).
 - `src/core/cache/`: `ICache`, `DCache`, and the `Arbiter` that joins their buses.
   The arbiter is not inside `CorePrfV2`; `Soc` connects the two.
 - `src/core/memory/`: `MemorySystem`, a wrapper around `MemoryDecoder`, which picks the
-  device, and `Spram`, the 64 KB RAM. Devices go inside it too.
+  device, `Spram`, the 64 KB RAM, and `spixpress`, the flash controller, and `wbuart/`, the UART.
+  Devices go inside it too. `spixpress.sv` (LGPL v3) and `wbuart/` (GPL v3) are ZipCPU's: keep their
+  headers, and note every change at the top of the file, as in `wbuart.sv`.
+  Code from someone else gets an entry under Credits in `README.md` and its license in `licenses/`.
 - `src/core/backend/`: assembled back ends (`PrfBackEnd`).
   `src/core/backend/<back end>/`: back-end modules, prefixed with the back end
   (`PrfRegFile`, `PrfDispatcher`); units are in its `execution-units/`.
@@ -46,7 +49,8 @@ make targets) and [docs/README.md](docs/README.md) (design docs, module status).
 - `src/fpga/`: the board's top level, `Soc`: `CorePrfV2`, the `Arbiter`, `MemorySystem`
   and the pins. Only connections. The LED keeps Yosys from removing the whole design.
 - `tb/core/tb_<Module>.sv`: one testbench per module, self-checking where
-  possible (print `PASS`/`FAIL`).
+  possible (print `PASS`/`FAIL`). `flash_chip.svh` (a flash chip) and
+  `uart_terminal.svh` (a PC at the other end of the UART) are models they can include.
 - `docs/`: one page per topic; start at `docs/README.md`. Every MMIO device gets a
   section in `docs/mmio.md`, and its address in the map there. The back end is
   `one-width-prf` (1-wide, 40-entry physical register file, 8-entry ROB).

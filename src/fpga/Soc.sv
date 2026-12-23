@@ -6,7 +6,17 @@
 module Soc (
     input  logic clk,
     input  logic reset,
-    output logic led
+    output logic led,
+
+    // The flash chip
+    output logic flash_cs_n,
+    output wire  flash_sck,     // A wire, because SB_IO drives it
+    output logic flash_mosi,
+    input  logic flash_miso,
+
+    // The USB chip, for text to and from a PC
+    input  logic uart_rx,
+    output logic uart_tx
 );
     // From the ICache to the arbiter, and the answer
     logic        ibus_CYC, ibus_STB, ibus_ACK, ibus_STALL;
@@ -21,6 +31,9 @@ module Soc (
     logic        bus_CYC, bus_STB, bus_WE, bus_ACK, bus_STALL;
     logic [31:0] bus_ADR, bus_DAT_W, bus_DAT_R;
     logic [3:0]  bus_SEL;
+
+    // From the flash controller to the clock pin
+    logic        spi_sck_on;
 
     CorePrfV2 core (
         .clk(clk), .rst(reset),
@@ -54,7 +67,18 @@ module Soc (
 
         .CYC_I(bus_CYC), .STB_I(bus_STB), .ADR_I(bus_ADR),
         .WE_I(bus_WE), .SEL_I(bus_SEL), .DAT_I(bus_DAT_W),
-        .DAT_O(bus_DAT_R), .ACK_O(bus_ACK), .STALL_O(bus_STALL)
+        .DAT_O(bus_DAT_R), .ACK_O(bus_ACK), .STALL_O(bus_STALL),
+
+        .spi_cs_n(flash_cs_n), .spi_sck_on(spi_sck_on), .spi_mosi(flash_mosi), .spi_miso(flash_miso),
+        .uart_rx(uart_rx), .uart_tx(uart_tx)
+    );
+
+    // The flash's clock runs as fast as clk, so its pin must change on both edges of clk.
+    // A pulse: low in the first half of the cycle, high in the second. No pulse: stays high
+    SB_IO #(.PIN_TYPE(6'b0100_01)) sck_pin (
+        .PACKAGE_PIN(flash_sck), .OUTPUT_CLK(clk),
+        .CLOCK_ENABLE(1'b1), .OUTPUT_ENABLE(1'b1),
+        .D_OUT_0(!spi_sck_on), .D_OUT_1(1'b1)
     );
 
     // Shows when the CPU uses the memory. A design without outputs does nothing,
