@@ -1,0 +1,200 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1015" width="1000" height="1015">
+<title>The whole chip: Soc, the CPU inside it, and the parts on the board</title>
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 z"/></marker></defs>
+<style>
+text{font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#000}
+.n{font-size:14px;font-weight:600}
+.t{font-size:13px;font-weight:600;fill:#555}
+.s{font-size:12px;fill:#555}
+.box{fill:#fff;stroke:#000;stroke-width:1.2}
+.i{fill:#dbe9f6}
+.d{fill:#fde4cf}
+.x{fill:#fff4c2}
+.m{fill:#dff0d8}
+.b{fill:#e8e8e8}
+.later{fill:#fff;stroke:#000;stroke-width:1.2;stroke-dasharray:5 4}
+.g{fill:none;stroke:#888;stroke-width:1.2;stroke-dasharray:5 4}
+.fpga{fill:none;stroke:#000;stroke-width:2}
+.w{fill:none;stroke:#000;stroke-width:1.5}
+.l{stroke-dasharray:4 4}
+.h{paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}
+</style>
+<rect width="1000" height="1015" fill="#fff"/>
+
+<!-- the FPGA -->
+<rect class="fpga" x="15" y="15" width="970" height="890" rx="6"/>
+<text class="t" x="27" y="34">Soc: inside the FPGA</text>
+<rect class="g" x="35" y="45" width="930" height="460" rx="6"/>
+<text class="t" x="47" y="64">CorePrfV2: the CPU</text>
+
+<!-- front end -->
+<rect class="g" x="55" y="80" width="260" height="300" rx="6"/>
+<text class="t" x="67" y="99">FrontEndV2</text>
+<rect class="box i" x="75" y="115" width="220" height="50" rx="4"/>
+<text class="n" x="185" y="136.5" text-anchor="middle">InstructionBuffer</text>
+<text class="s" x="185" y="153.5" text-anchor="middle">up to 4 instructions</text>
+<rect class="box i" x="75" y="215" width="220" height="140" rx="4"/>
+<text class="n" x="185" y="240" text-anchor="middle">InstructionFetcherV2</text>
+<text class="s" x="185" y="257" text-anchor="middle">holds the pc</text>
+<rect class="box" x="95" y="280" width="180" height="55" rx="4"/>
+<text class="n" x="185" y="303" text-anchor="middle">BranchPredictor</text>
+<text class="s h" x="185" y="320" text-anchor="middle">which way next?</text>
+<path class="w" d="M185 215 V167" marker-end="url(#a)"/>
+<text class="s h" x="195" y="195" text-anchor="start">2 instructions</text>
+
+<!-- back end -->
+<rect class="g" x="350" y="80" width="605" height="320" rx="6"/>
+<text class="t" x="362" y="99">PrfBackEnd</text>
+<path class="w" d="M295 128 H368" marker-end="url(#a)"/>
+<text class="s h" x="332" y="120" text-anchor="middle">oldest</text>
+<rect class="box d" x="370" y="115" width="110" height="50" rx="4"/>
+<text class="n" x="425" y="136.5" text-anchor="middle">Dispatcher</text>
+<text class="s" x="425" y="153.5" text-anchor="middle">renames</text>
+<rect class="box d" x="370" y="270" width="110" height="50" rx="4"/>
+<text class="n" x="425" y="291.5" text-anchor="middle">ReorderBuffer</text>
+<text class="s" x="425" y="308.5" text-anchor="middle">8, in order</text>
+<rect class="box d" x="520" y="115" width="120" height="50" rx="4"/>
+<text class="n" x="580" y="136.5" text-anchor="middle">IssueQueue</text>
+<text class="s" x="580" y="153.5" text-anchor="middle">3 waiting</text>
+<rect class="box d" x="520" y="195" width="120" height="50" rx="4"/>
+<text class="n" x="580" y="216.5" text-anchor="middle">PayloadRam</text>
+<text class="s" x="580" y="233.5" text-anchor="middle">instruction, pc</text>
+<rect class="box d" x="690" y="115" width="110" height="50" rx="4"/>
+<text class="n" x="745" y="136.5" text-anchor="middle">ExecuteReg</text>
+<text class="s" x="745" y="153.5" text-anchor="middle">one cycle</text>
+<rect class="box d" x="690" y="195" width="110" height="50" rx="4"/>
+<text class="n" x="745" y="216.5" text-anchor="middle">RegFile</text>
+<text class="s" x="745" y="233.5" text-anchor="middle">40 registers</text>
+<rect class="box d" x="840" y="115" width="85" height="50" rx="4"/>
+<text class="n" x="882.5" y="145" text-anchor="middle">ALU</text>
+<rect class="box d" x="840" y="195" width="85" height="50" rx="4"/>
+<text class="n" x="882.5" y="216.5" text-anchor="middle">BRU</text>
+<text class="s" x="882.5" y="233.5" text-anchor="middle">branches</text>
+<rect class="box d" x="840" y="270" width="85" height="50" rx="4"/>
+<text class="n" x="882.5" y="291.5" text-anchor="middle">LSU</text>
+<text class="s" x="882.5" y="308.5" text-anchor="middle">memory</text>
+<rect class="box d" x="590" y="335" width="130" height="50" rx="4"/>
+<text class="n" x="655" y="356.5" text-anchor="middle">WriteBack</text>
+<text class="s" x="655" y="373.5" text-anchor="middle">one per cycle</text>
+<path class="w" d="M480 140 H518" marker-end="url(#a)"/>
+<circle cx="500" cy="140" r="3"/>
+<path class="w" d="M500 140 V220 H518" marker-end="url(#a)"/>
+<path class="w" d="M400 165 V268" marker-end="url(#a)"/>
+<path class="w" d="M450 270 V167" marker-end="url(#a)"/>
+<text class="s h" x="393" y="225" text-anchor="end">new</text>
+<text class="s h" x="457" y="225" text-anchor="start">done</text>
+<path class="w" d="M580 165 V193" marker-end="url(#a)"/>
+<path class="w" d="M640 145 H688" marker-end="url(#a)"/>
+<circle cx="674" cy="145" r="3"/>
+<path class="w" d="M674 145 V220 H688" marker-end="url(#a)"/>
+<path class="w" d="M800 140 H838" marker-end="url(#a)"/>
+<path class="w" d="M800 220 H838" marker-end="url(#a)"/>
+<circle cx="820" cy="140" r="3"/>
+<circle cx="820" cy="220" r="3"/>
+<path class="w" d="M820 140 V295 H838" marker-end="url(#a)"/>
+<path class="w" d="M580 245 V258 H820"/>
+<circle cx="820" cy="258" r="3"/>
+<path class="w" d="M925 140 H940 V360 H722" marker-end="url(#a)"/>
+<path class="w" d="M925 220 H940"/>
+<path class="w" d="M925 295 H940"/>
+<circle cx="940" cy="220" r="3"/>
+<circle cx="940" cy="295" r="3"/>
+<text class="s h" x="790" y="353" text-anchor="middle">results</text>
+<path class="w" d="M590 360 H360 V154 H368" marker-end="url(#a)"/>
+<circle cx="425" cy="360" r="3"/>
+<path class="w" d="M425 360 V322" marker-end="url(#a)"/>
+<path class="w" d="M705 335 V247" marker-end="url(#a)"/>
+<path class="w" d="M655 335 V128 H642" marker-end="url(#a)"/>
+<text class="s h" x="505" y="353" text-anchor="middle">finished result</text>
+<path class="w" d="M370 295 H297" marker-end="url(#a)"/>
+<text class="s h" x="333" y="288" text-anchor="middle">restart</text>
+
+<!-- caches -->
+<rect class="box i" x="75" y="435" width="220" height="50" rx="4"/>
+<text class="n" x="185" y="456.5" text-anchor="middle">ICache</text>
+<text class="s" x="185" y="473.5" text-anchor="middle">2 KB</text>
+<rect class="box d" x="800" y="435" width="125" height="50" rx="4"/>
+<text class="n" x="862.5" y="456.5" text-anchor="middle">DCache</text>
+<text class="s" x="862.5" y="473.5" text-anchor="middle">1 KB</text>
+<path class="w" d="M150 355 V433" marker-end="url(#a)"/>
+<text class="s h" x="143" y="412" text-anchor="end">address</text>
+<path class="w" d="M220 435 V357" marker-end="url(#a)"/>
+<text class="s h" x="228" y="412" text-anchor="start">64 bits</text>
+<path class="w" d="M882 322 V433" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="s h" x="874" y="418" text-anchor="end">32 bits</text>
+
+<!-- one bus -->
+<rect class="box x" x="430" y="530" width="140" height="50" rx="4"/>
+<text class="n" x="500" y="551.5" text-anchor="middle">Arbiter</text>
+<text class="s" x="500" y="568.5" text-anchor="middle">picks a cache</text>
+<path class="w" d="M185 485 V555 H428" marker-end="url(#a)"/>
+<text class="s h" x="300" y="548" text-anchor="middle">Wishbone, 32 bits</text>
+<path class="w" d="M862 485 V555 H572" marker-end="url(#a)"/>
+<text class="s h" x="710" y="548" text-anchor="middle">Wishbone, 32 bits</text>
+<rect class="g" x="35" y="605" width="930" height="225" rx="6"/>
+<text class="t" x="47" y="624">MemorySystem</text>
+<path class="w" d="M500 580 V628" marker-end="url(#a)"/>
+<rect class="box x" x="430" y="630" width="140" height="50" rx="4"/>
+<text class="n" x="500" y="651.5" text-anchor="middle">MemoryDecoder</text>
+<text class="s" x="500" y="668.5" text-anchor="middle">picks a device</text>
+<path class="w" d="M500 680 V710"/>
+<path d="M100 710 H880" stroke="#000" stroke-width="4"/>
+<text class="s h" x="880" y="700" text-anchor="end">Wishbone, 32 bits</text>
+<path class="w" d="M135 710 V738" marker-end="url(#a)"/>
+<path class="w" d="M360 710 V738" marker-end="url(#a)"/>
+<path class="w" d="M610 710 V738" marker-end="url(#a)"/>
+<path class="w l" d="M860 710 V738" marker-end="url(#a)"/>
+<rect class="box m" x="55" y="740" width="160" height="72" rx="4"/>
+<text class="n" x="135" y="764" text-anchor="middle">Spram</text>
+<text class="s" x="135" y="781" text-anchor="middle">64 KB RAM</text>
+<text class="s" x="135" y="798" text-anchor="middle">0x0000_0000</text>
+<rect class="box m" x="275" y="740" width="170" height="72" rx="4"/>
+<text class="n" x="360" y="764" text-anchor="middle">spixpress</text>
+<text class="s" x="360" y="781" text-anchor="middle">flash controller</text>
+<text class="s" x="360" y="798" text-anchor="middle">0x0080_0000</text>
+<rect class="box m" x="530" y="740" width="160" height="72" rx="4"/>
+<text class="n" x="610" y="764" text-anchor="middle">wbuart</text>
+<text class="s" x="610" y="781" text-anchor="middle">UART</text>
+<text class="s" x="610" y="798" text-anchor="middle">0x0400_0000</text>
+<rect class="later" x="780" y="740" width="160" height="72" rx="4"/>
+<text class="n" x="860" y="764" text-anchor="middle">VGA</text>
+<text class="s" x="860" y="781" text-anchor="middle">later</text>
+<text class="s" x="860" y="798" text-anchor="middle">0x0480_0000</text>
+
+<!-- pins -->
+<rect class="box x" x="385" y="846" width="60" height="34" rx="4"/>
+<text class="n" x="415" y="868" text-anchor="middle">SB_IO</text>
+<path class="w" d="M320 812 V943" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="s h" x="312" y="895" text-anchor="end">cs_n, mosi, miso</text>
+<path class="w" d="M415 812 V844" marker-end="url(#a)"/>
+<path class="w" d="M415 880 V943" marker-end="url(#a)"/>
+<text class="s h" x="423" y="898" text-anchor="start">sck</text>
+<path class="w" d="M585 812 V943" marker-end="url(#a)"/>
+<text class="s h" x="577" y="895" text-anchor="end">tx</text>
+<path class="w" d="M635 945 V814" marker-end="url(#a)"/>
+<text class="s h" x="643" y="895" text-anchor="start">rx</text>
+
+<!-- the board -->
+<rect class="box b" x="35" y="945" width="110" height="55" rx="4"/>
+<text class="n" x="90" y="969" text-anchor="middle">12 MHz clock</text>
+<text class="s" x="90" y="986" text-anchor="middle">clk</text>
+<rect class="box b" x="160" y="945" width="100" height="55" rx="4"/>
+<text class="n" x="210" y="969" text-anchor="middle">BTN1</text>
+<text class="s" x="210" y="986" text-anchor="middle">reset</text>
+<path class="w" d="M90 945 V907" marker-end="url(#a)"/>
+<path class="w" d="M210 945 V907" marker-end="url(#a)"/>
+<rect class="box b" x="285" y="945" width="170" height="55" rx="4"/>
+<text class="n" x="370" y="969" text-anchor="middle">Flash chip</text>
+<text class="s" x="370" y="986" text-anchor="middle">16 MB: CPU, program</text>
+<rect class="box b" x="530" y="945" width="160" height="55" rx="4"/>
+<text class="n" x="610" y="969" text-anchor="middle">USB chip</text>
+<text class="s" x="610" y="986" text-anchor="middle">serial port</text>
+<rect class="box b" x="745" y="945" width="90" height="55" rx="4"/>
+<text class="n" x="790" y="969" text-anchor="middle">PC</text>
+<text class="s" x="790" y="986" text-anchor="middle">115200 baud</text>
+<path class="w" d="M692 972 H743" marker-start="url(#a)" marker-end="url(#a)"/>
+<rect class="box b" x="875" y="945" width="90" height="55" rx="4"/>
+<text class="n" x="920" y="969" text-anchor="middle">LED</text>
+<text class="s" x="920" y="986" text-anchor="middle">bus activity</text>
+<path class="w" d="M920 905 V943" marker-end="url(#a)"/>
+</svg>

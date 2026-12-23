@@ -188,7 +188,7 @@ the cache that has the bus, and holds the other one back with `STALL`. The memor
 
 - **Every request signal except `STB` goes to all devices.** The decoder makes a separate `STB` for each.
 - **The VGA doesn't exist yet.** It answers 0 at once.
-- **`UART_CLOCKS_PER_BIT`** sets the UART's speed: 104 is 115200 bits per second at 12 MHz. Change it together with the
+- **`INITIAL_SETUP(104)`** sets the UART's speed: 115200 bits per second at 12 MHz. Change it together with the
   clock.
 
 | Port | Dir | Meaning |

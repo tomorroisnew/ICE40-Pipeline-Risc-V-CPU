@@ -1,0 +1,18 @@
+set_io clk         35
+set_frequency clk  12
+
+# BTN2, on the part of the board that can break off: 1 while it is pressed
+set_io reset       19
+
+# The green LED: on while the pin is 0
+set_io led         37
+
+# The flash chip
+set_io flash_cs_n  16
+set_io flash_sck   15
+set_io flash_mosi  14
+set_io flash_miso  17
+
+# The USB chip, for text to and from the PC
+set_io uart_rx     6
+set_io uart_tx     9

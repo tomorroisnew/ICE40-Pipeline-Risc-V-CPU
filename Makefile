@@ -83,7 +83,6 @@ pnr:
 	$(NEXTPNR) --$(DEVICE) --package $(PACKAGE) \
 		--json $(synth_DIR)/$(MODULE).json \
 		$(PCF_ARGS) \
-		--asc $(synth_DIR)/$(MODULE).asc \
 		--report $(synth_DIR)/$(MODULE)_util.txt
 
 clean:

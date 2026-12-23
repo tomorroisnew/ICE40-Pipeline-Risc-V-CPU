@@ -1,12 +1,21 @@
 # Pipelined RISC-V CPU
 
 An out-of-order RISC-V (RV32I) CPU in SystemVerilog, built as a learning project. It is developed in
-simulation first and sized for the Lattice iCE40 UP5K FPGA (iCEBreaker board).
+simulation first and sized for the Lattice iCE40 UP5K FPGA (iCEBreaker board). Pretty slow and unoptimized
 
 - **Front end:** fetches two instructions per cycle and predicts branches.
 - **Back end:** renames registers, runs instructions out of order and commits them in order.
 
 **[How it works](docs/README.md)** is the place to start.
+
+## The whole chip
+
+`Soc` is everything inside the FPGA: the CPU, the bus, and the devices. The gray boxes are parts of the board.
+
+![Soc: CorePrfV2 with FrontEndV2, PrfBackEnd, ICache and DCache. Both caches go through the Arbiter to MemorySystem, where the MemoryDecoder picks the RAM, the flash controller, the UART or, later, the VGA. The flash controller connects to the flash chip, the UART to the USB chip and the PC.](docs/soc.svg)
+
+Back-end modules have the prefix `Prf` in the code. Not drawn: the clock and reset inside the chip, and the signals that make
+a module wait or throw away wrong instructions. The [docs](docs/README.md) have every port.
 
 ## Status
 
@@ -81,82 +90,35 @@ This runs random programs on the whole CPU and checks every result. Any other mo
 
 ### 3. Compile a program
 
-After a reset the CPU starts in the flash chip, and the RAM is empty. So a program starts with a small boot loader, which
-copies it to the RAM. Save this as `start.S`:
+The examples are in [`programs/`](programs):
 
-<details>
-<summary><b>start.S</b> (click to open)</summary>
+| File | What it does |
+|---|---|
+| [`hello.c`](programs/hello.c) | Prints one line |
+| [`primes.c`](programs/primes.c) | Prints the prime numbers below 100 |
+| [`donut.c`](programs/donut.c) | Draws a spinning 3D donut. Needs a real terminal, such as PuTTY |
+| [`echo.c`](programs/echo.c) | Sends back everything you type. Only on the board |
+| [`start.S`](programs/start.S) | The boot loader, the first part of every program: it copies the program from the flash to the RAM and calls `main` |
+| [`uart.h`](programs/uart.h) | `print`, `print_char`, `print_number` and `read_char` |
 
-```asm
-    .section .init                  # Put this first in the file
-    .globl _start
-_start:                             # Runs in the flash
-    li   t0, 0x00900000             # From: the start of this file, in the flash
-    li   t1, 0                      # To: the start of the RAM
-    lui  t2, %hi(_edata)            # Until: the end of the code and data
-    addi t2, t2, %lo(_edata)
-copy:
-    lw   t3, 0(t0)
-    sw   t3, 0(t1)
-    addi t0, t0, 4
-    addi t1, t1, 4
-    bltu t1, t2, copy
-    lui  t0, %hi(in_ram)            # Jump to the copy in the RAM
-    jalr zero, %lo(in_ram)(t0)
-
-in_ram:                             # Runs in the RAM
-    li   sp, 0x10000                # The stack starts at the end of the 64 KB and grows down
-    la   t0, __bss_start            # Variables without a value must start at 0
-    la   t1, _end
-clear:
-    bgeu t0, t1, run
-    sb   zero, 0(t0)
-    addi t0, t0, 1
-    j    clear
-run:
-    call main
-stop:
-    j    stop                       # main returned
-```
-
-The part before `in_ram` runs in the flash, but the program is made for address 0, in the RAM. So that part can't use `la`
-or `call`: those count from where the CPU is now.
-
-</details>
-
-And this as `prog.c`. It prints through the [UART](docs/mmio.md#uart):
-
-```c
-#define UART ((volatile unsigned *)0x04000000)
-
-void print(const char *s) {
-    for (; *s; s++) {
-        while (!(UART[1] & 0x10000)) {}     // Wait for room
-        UART[3] = *s;
-    }
-}
-
-int main(void) {
-    print("Hello from my CPU!\n");
-}
-```
-
-Compile them with `riscv-none-elf-gcc`, which the install script sets up:
+Compile one with `riscv-none-elf-gcc`, which the install script sets up:
 
 ```bash
-riscv-none-elf-gcc -march=rv32i -mabi=ilp32 -O2 -ffreestanding -nostartfiles "-Wl,-N,--no-warn-rwx-segments,--section-start=.init=0" -o prog.elf start.S prog.c
-riscv-none-elf-objcopy -O binary prog.elf prog.bin
+riscv-none-elf-gcc -march=rv32i -mabi=ilp32 -O2 -ffreestanding -nostartfiles "-Wl,-N,--no-warn-rwx-segments,--section-start=.init=0" -o build/hello.elf programs/start.S programs/hello.c
+riscv-none-elf-objcopy -O binary build/hello.elf build/hello.bin
 ```
 
-`prog.bin` is what goes into the flash chip. `rv32i` matters: the CPU has no multiply or divide instructions. Code, data and
-stack share 64 KB of RAM.
+`hello.bin` is what goes into the flash chip. `rv32i` matters: the CPU has no multiply or divide instructions. Code, data and
+stack share 64 KB of RAM. The `build` folder comes from step 2.
+
+**Your own program** is a `.c` file with a `main`: put its name in place of `hello`.
 
 ### 4. Simulate it
 
 No board needed:
 
 ```bash
-make simulate PROGRAM=prog.bin
+make simulate PROGRAM=build/hello.bin
 ```
 
 This runs the whole chip and shows what the program prints. It stops after 100,000 cycles, about 20 seconds; for a longer
@@ -203,30 +165,78 @@ For the [iCEBreaker](https://github.com/icebreaker-fpga/icebreaker). First, once
   **Interface 0** and install **WinUSB**. Leave Interface 1 alone: it is the serial port.
 - **Linux: access to the board.** `iceprog` needs `sudo`, or a udev rule for USB device `0403:6010`.
 
-In PowerShell, run this in every new window, or `make pnr` crashes (error -1073741511):
+Four tools turn the SystemVerilog into a running CPU. They all come with OSS CAD Suite:
+
+```mermaid
+flowchart LR
+    V[.sv files] -- yosys --> J[Soc.json] -- "nextpnr-ice40<br/>+ pins.pcf" --> A[Soc.asc] -- icepack --> B[Soc.bin] -- iceprog --> F[(Flash chip)]
+```
+
+In PowerShell, run this first in every new window, or `nextpnr-ice40` crashes without a message:
 
 ```powershell
 $env:PATH = "C:\tools\oss-cad-suite\lib;C:\tools\oss-cad-suite\bin;" + $env:PATH
 ```
 
-**Load the CPU.** Only again after changing the CPU:
+**1. `yosys`: synthesis.** Turns the code into the parts the FPGA has: LUTs, flip-flops, block RAMs. `cpu_pkg.sv` must be the
+first file, because the others use it.
+
+Bash:
 
 ```bash
-make pnr MODULE=Soc
-icepack -s synthesis/Soc.asc synthesis/Soc.bin
-iceprog synthesis/Soc.bin
+yosys -p "synth_ice40 -top Soc -json build/Soc.json" src/core/cpu_pkg.sv src/core/*/*.sv src/core/*/*/*.sv src/core/*/*/*/*.sv src/fpga/*.sv
 ```
 
-`-s` keeps the flash chip awake. Without it the CPU can't read its program.
+PowerShell, which doesn't fill in the `*` itself:
 
-**Load the program.** It goes 1 MB into the flash chip, behind the CPU:
+```powershell
+$files = @("src/core/cpu_pkg.sv") + (Get-ChildItem src -Recurse -Filter *.sv | Where-Object Name -ne "cpu_pkg.sv" | Resolve-Path -Relative)
+yosys -p "synth_ice40 -top Soc -json build/Soc.json" $files
+```
+
+**2. `nextpnr-ice40`: place and route.** Gives every part a place on the chip and connects them.
 
 ```bash
-iceprog -o 1M prog.bin
+nextpnr-ice40 --up5k --package sg48 --json build/Soc.json --pcf pins.pcf --asc build/Soc.asc
+```
+
+`--up5k --package sg48` is the board's chip. The last `Max frequency` it prints must be above 12 MHz, the board's clock.
+
+**3. `icepack`: make the bitstream,** the file the FPGA loads when it starts.
+
+```bash
+icepack -s build/Soc.asc build/Soc.bin
+```
+
+`-s` keeps the flash chip awake afterwards. Without it the CPU can't read its program.
+
+**4. `iceprog`: write it to the flash chip.** The FPGA then restarts with the new CPU.
+
+```bash
+iceprog build/Soc.bin
+```
+
+You only repeat these four after changing the CPU.
+
+**5. `iceprog` again: write the program,** after every change to it. `-o 1M` puts it 1 MB into the flash chip, behind the CPU.
+
+```bash
+iceprog -o 1M build/hello.bin
 ```
 
 **Run it.** Open the board's serial port at 115200 baud, then press **BTN1**, on the part of the board that can break off.
 Do that after every power-on and every `iceprog`: without a reset the CPU starts in the empty RAM.
+
+Other useful commands:
+
+| Command | What it does |
+|---|---|
+| `iceprog -t` | Checks the connection: reads the flash chip's ID and writes nothing |
+| `iceprog -c build/Soc.bin` | Compares the flash chip with a file, without writing. For a program, add `-o 1M` |
+| `iceprog -o 1M -R 64k old.bin` | Reads 64 KB back from the flash chip into a file |
+| `icetime -d up5k -P sg48 -p pins.pcf -t build/Soc.asc` | Shows the slowest path through the chip, and the highest clock speed |
+| `icebox_stat build/Soc.asc` | Counts the parts used |
+| `icepll -i 12 -o 24` | Calculates the settings for a PLL: here from 12 to 24 MHz |
 
 ## Project layout
 
@@ -254,6 +264,7 @@ src/core/                the CPU
     ├── one-width-prf/   modules inside PrfBackEnd (and execution-units/)
     └── shared/          modules any back end can use
 src/fpga/                the board's top level: Soc.sv
+programs/                example C programs and the boot loader
 tb/core/                 testbenches, tb_<Module>.sv
 docs/                    how it works
 scripts/                 tool installers

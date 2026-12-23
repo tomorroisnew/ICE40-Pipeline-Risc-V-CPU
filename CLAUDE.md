@@ -48,6 +48,7 @@ make targets) and [docs/README.md](docs/README.md) (design docs, module status).
   `src/core/backend/shared/`: modules any back end uses (`Decoder`, `ALU`).
 - `src/fpga/`: the board's top level, `Soc`: `CorePrfV2`, the `Arbiter`, `MemorySystem`
   and the pins. Only connections. The LED keeps Yosys from removing the whole design.
+- `programs/`: example C programs, `uart.h`, and `start.S`, the boot loader every program starts with.
 - `tb/core/tb_<Module>.sv`: one testbench per module, self-checking where
   possible (print `PASS`/`FAIL`). `flash_chip.svh` (a flash chip) and
   `uart_terminal.svh` (a PC at the other end of the UART) are models they can include.
