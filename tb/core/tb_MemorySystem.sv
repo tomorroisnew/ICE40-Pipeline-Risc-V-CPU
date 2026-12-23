@@ -147,6 +147,13 @@ module tb_MemorySystem;
         at++;
     endtask
 
+    // The CPU starts in the flash. For a program in the RAM: only a jump to address 0 there
+    task automatic start_in_ram();
+        for (int i = 0; i < 65536; i++) chip.program_bytes[i] = 8'($urandom);
+        at = 0;
+        emit_flash({12'd0, 5'd0, 3'd0, 5'd0, 7'h67});
+    endtask
+
     task automatic expect_word(input int addr, input logic [31:0] want, input string what);
         checks++;
         if (dut.spram.mem[addr / 4] !== want)
@@ -185,6 +192,7 @@ module tb_MemorySystem;
         for (int i = 0; i < 16384; i++) expect_word(4 * i, model[i], "after tests 1 to 3");
 
         $display("4. The CPU runs a program from this RAM");
+        start_in_ram();
         at = 0;
         emit(op_imm(0, 1, 0, 10));          // 00  x1 = 10
         emit(op_imm(0, 2, 0, 0));           // 04  x2 = 0
@@ -226,11 +234,7 @@ module tb_MemorySystem;
         #1;
         for (int i = 0; i < 65536; i++) chip.program_bytes[i] = 8'($urandom);
         for (int i = 0; i < 16384; i++) dut.spram.mem[i] = $urandom;
-        at = 0;
-        emit({20'h00900, 5'd10, 7'h37});    // 00  x10 = 0x0090_0000. Reset can't start in the flash yet
-        emit({12'd0, 5'd10, 3'd0, 5'd0, 7'h67});    // 04  jump there
-
-        at = 0;                             // The boot loader, at 0x0090_0000
+        at = 0;                             // The boot loader, at 0x0090_0000: the CPU starts here
         emit_flash({20'h00901, 5'd11, 7'h37});      // 00  x11 = 0x0090_1000, from here
         emit_flash({20'h00001, 5'd12, 7'h37});      // 04  x12 = 0x1000, to here
         emit_flash(op_imm(0, 13, 12, 256));         // 08  x13 = the end: 64 words
@@ -274,6 +278,7 @@ module tb_MemorySystem;
         text = "Hello from the CPU!\n";
         for (int i = 0; i <= text.len(); i++)        // with a 0 at the end, as in C
             dut.spram.mem['h600 / 4 + i / 4][8 * (i % 4) +: 8] = (i == text.len()) ? 8'd0 : text[i];
+        start_in_ram();
         at = 0;
         emit({20'h04000, 5'd1, 7'h37});     // 00  x1 = 0x0400_0000, the UART
         emit(op_imm(0, 2, 0, 'h600));       // 04  x2 = the text

@@ -137,7 +137,7 @@ module tb_FrontEndV1;
 
         repeat (3) @(posedge clk);
         #1 rst = 0;
-        expect_addr = 0;
+        expect_addr = cpu_pkg::RESET_ADDRESS;
 
         for (int cyc = 0; cyc < CYCLES; cyc++) begin
             // Checks on what the buffer shows now

@@ -7,6 +7,7 @@ make test MODULE=PrfIssueQueue            # simulate one module, then show the w
 make test MODULE=PrfIssueQueue WAVES=0    # without the waves
 make synth MODULE=PrfIssueQueue           # build it for the iCE40, print its size
 make pnr MODULE=Soc                       # place and route the top level in src/fpga
+make simulate PROGRAM=prog.bin            # run a compiled program on the whole chip
 ```
 
 `MODULE=CorePrfV2` (or `CorePrfV1`) tests the whole CPU: random programs, with every commit compared to a simple model. It takes under a

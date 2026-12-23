@@ -250,5 +250,5 @@ The iCE40 UP5K has 128 KB of SPRAM in four blocks of 16K × 16 bits.
   address and never stalls.
 - **It has one port.** The arbiter shares it; the caches mean that happens only on misses.
 - **It starts empty.** A boot loader copies the program from the board's flash chip. It runs
-  from the flash through the ICache, so it needs no block RAM. For that, reset must start in the flash instead of at 0.
+  from the flash through the ICache, so it needs no block RAM. The CPU starts there after a reset.
 - **The flash's clock pin is an `SB_IO`** in `Soc`, because it changes on both edges of `clk`.

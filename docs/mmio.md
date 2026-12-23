@@ -44,7 +44,7 @@ uncached.
 
 | Address | What | Cached | Built |
 |---|---|---|---|
-| `0x0000_0000` | [RAM](memory.md#ram), 64 KB: code, data and stack together, as GCC produces them. Reset starts at 0 | yes | yes |
+| `0x0000_0000` | [RAM](memory.md#ram), 64 KB: code, data and stack together, as GCC produces them | yes | yes |
 | `0x0080_0000` | [Flash](#flash), the first 8 MB. Read only | yes | yes |
 | `0x0400_0000` | [UART](#uart): text to and from a PC | no | yes |
 | `0x0480_0000` | VGA | no | no |

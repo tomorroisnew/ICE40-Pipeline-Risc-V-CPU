@@ -376,7 +376,7 @@ module tb_CorePrfV2;
         prf_rob_entry_t e;
         logic [31:0] a;
         int done, idle, stored;
-        pcs = {}; preds = {}; done = 0; idle = 0; stored = 0; model_pc = '0;
+        pcs = {}; preds = {}; done = 0; idle = 0; stored = 0; model_pc = cpu_pkg::RESET_ADDRESS;
 
         rst = 1;
         repeat (2) @(posedge clk);
@@ -514,7 +514,7 @@ module tb_CorePrfV2;
         mem[7] = {20'h00001, 5'd6, 7'h17};                        // auipc x6, 1
         run("small program", 8, 1);
         checks += 5;
-        if (regs[3] != 12 || regs[4] != 7 || regs[5] != 32'h1234_5678 || regs[6] != 32'h0000_101C)
+        if (regs[3] != 12 || regs[4] != 7 || regs[5] != 32'h1234_5678 || regs[6] != cpu_pkg::RESET_ADDRESS + 32'h101C)
             fail("small program: wrong final values");
         // 7 when it hits; filling the first line costs 11 more
         if (first_commit != 18)
@@ -576,7 +576,7 @@ module tb_CorePrfV2;
         mem[11] = jalr(0, 29, 0);                                 // jalr x0, x29, 0
         run("loop and call", 18, 1);
         checks++;
-        if (regs[2] != 12 || regs[3] != 13 || regs[29] != 24)
+        if (regs[2] != 12 || regs[3] != 13 || regs[29] != cpu_pkg::RESET_ADDRESS + 24)
             fail("loop and call: wrong final values");
 
         // A wrong guess: jal isn't predicted. Each one waits for the last to commit

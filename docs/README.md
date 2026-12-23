@@ -55,7 +55,7 @@ own [Wishbone](memory.md#wishbone-bus) port; the [arbiter](memory.md#arbiter) ou
 
 | Signal | Dir | Meaning |
 |---|---|---|
-| `clk`, `rst` | in | Clock, and synchronous active-high reset. Fetch starts at address 0 |
+| `clk`, `rst` | in | Clock, and synchronous active-high reset. Fetch starts at `RESET_ADDRESS` in `cpu_pkg.sv`: `0x0090_0000`, in the flash |
 | `ibus_CYC_O`, `ibus_STB_O`, `ibus_WE_O`, `ibus_ADR_O`, `ibus_SEL_O` | out | The ICache reads a line |
 | `ibus_DAT_I`, `ibus_ACK_I`, `ibus_STALL_I` | in | The answers |
 | `dbus_CYC_O`, `dbus_STB_O`, `dbus_WE_O`, `dbus_ADR_O`, `dbus_SEL_O`, `dbus_DAT_O` | out | The DCache reads a line or writes a store |

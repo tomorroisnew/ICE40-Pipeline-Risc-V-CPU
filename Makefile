@@ -63,6 +63,13 @@ else
 	@echo "To view waves: $(GTKWAVE) dump.vcd"
 endif
 
+# --- Run a compiled program: make simulate PROGRAM=prog.bin ---
+CYCLES    ?= 100000
+simulate:
+	@mkdir -p $(BUILD_DIR)
+	@$(IVERILOG) -g2012 -s run_program -o $(BUILD_DIR)/run_program.out $(SRC_FILES) $(FPGA_FILES) $(TB_DIR)/run_program.sv
+	@$(VVP) -n $(BUILD_DIR)/run_program.out "+program=$(PROGRAM)" +cycles=$(CYCLES)
+
 pnr:
 	@mkdir -p $(synth_DIR)
 	@echo "--- Synth + PnR Module: $(MODULE) ---"
@@ -76,6 +83,7 @@ pnr:
 	$(NEXTPNR) --$(DEVICE) --package $(PACKAGE) \
 		--json $(synth_DIR)/$(MODULE).json \
 		$(PCF_ARGS) \
+		--asc $(synth_DIR)/$(MODULE).asc \
 		--report $(synth_DIR)/$(MODULE)_util.txt
 
 clean:
@@ -83,4 +91,4 @@ clean:
 	rm -rf $(synth_DIR)
 	rm -rf *.vcd
 
-.PHONY: synth test pnr clean
+.PHONY: synth test simulate pnr clean

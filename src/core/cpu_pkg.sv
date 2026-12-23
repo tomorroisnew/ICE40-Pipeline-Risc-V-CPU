@@ -65,5 +65,7 @@ package cpu_pkg;
     localparam logic [3:0] FLASH_BASE = 4'b0_001; // starts at 0x0080_0000
     localparam logic [3:0] UART_BASE  = 4'b1_000; // starts at 0x0400_0000
     localparam logic [3:0] VGA_BASE   = 4'b1_001; // starts at 0x0480_0000
+
+    localparam logic [31:0] RESET_ADDRESS = 32'h0090_0000;
 endpackage
 

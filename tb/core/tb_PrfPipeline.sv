@@ -265,9 +265,9 @@ module tb_PrfPipeline;
                 ref_decode(ins, wr, u);
 
                 checks++;
-                if (entry0.address !== 32'(4 * expect_idx) || ins !== prog[expect_idx])
+                if (entry0.address !== cpu_pkg::RESET_ADDRESS + 32'(4 * expect_idx) || ins !== prog[expect_idx])
                     fail($sformatf("dispatcher sees %h at 0x%h, expected %h at 0x%h (instruction lost, repeated or out of order)",
-                                   ins, entry0.address, prog[expect_idx], 4 * expect_idx));
+                                   ins, entry0.address, prog[expect_idx], cpu_pkg::RESET_ADDRESS + 32'(4 * expect_idx)));
 
                 exp_pop = !issue_full && !rob_full && (!wr || m_free != 0);
                 exp_r1 = !m_busy[m_rat[rs1]] || (do_wb && wbpd == m_rat[rs1]);

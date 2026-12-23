@@ -62,7 +62,7 @@ module InstructionFetcherV1(
     // Update PC logic
     always_ff @( posedge clk ) begin
         if (rst) begin
-            pc <= 32'h0;
+            pc <= cpu_pkg::RESET_ADDRESS;;
         end else if (redirect_valid) begin
             pc <= redirect_pc;
         end else if (!stall) begin
