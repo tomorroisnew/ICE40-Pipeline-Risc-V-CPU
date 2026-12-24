@@ -15,6 +15,7 @@ minute. For a longer run, do this afterwards:
 
 ```bash
 vvp build/CorePrfV2_sim.out +programs=20
+vvp build/CorePrfV2_sim.out +profile     # repeatable programs, cycles, empty buffer, fetch stalls and average ROB occupancy
 ```
 
 ## Coding rules
@@ -46,7 +47,9 @@ The iCE40 UP5K has 5,280 logic cells and 30 block RAMs.
 | Module | LUTs | Block RAMs | MHz alone |
 |---|---:|---:|---:|
 | `FrontEndV1` | 892 | 0 | |
-| `FrontEndV2` | 897 | 0 | 23 |
+| `FrontEndV2` | 412 | 0 | |
+| `InstructionBuffer` (4 entries) | 689 | 0 | |
+| `InstructionBufferV2` (2 entries) | 72 | 0 | |
 | `PrfDispatcher` | 857 | 6 | 19 |
 | `PrfIssueQueue` | 152 | 0 | 29 |
 | `PrfReorderBuffer` | 107 | 2 | 59 |
@@ -67,10 +70,14 @@ The iCE40 UP5K has 5,280 logic cells and 30 block RAMs.
 | `wbuart` (4-byte buffers, as used) | 316 | 0 | |
 | `MemorySystem` (RAM, flash and UART) | 482 | 0 (2 SPRAM) | |
 | **`CorePrfV1`** | **2,959** | **22** | |
-| **`CorePrfV2`** (with both caches) | **3,591** | **30** | 15 |
+| **`CorePrfV2`** (with both caches) | **3,285** | **30** | |
 
-Placed on the chip (`make pnr MODULE=Soc`), the CPU with its arbiter, RAM, flash controller and UART takes 4,906 logic cells (92%),
-all 30 block RAMs and 2 of the 4 SPRAMs, and runs at about 16 MHz. The board's own clock is 12 MHz.
+Both buffer rows give standalone sizes with both outputs available. The one-wide back end uses only
+the oldest output of the instruction buffer, so synthesis can remove the second read port.
+
+The whole chip (`make pnr MODULE=Soc`) uses 3,790 LUTs and 4,475 of 5,280 logic cells (84.8%),
+all 30 block RAMs and 2 of the 4 SPRAMs. That leaves 805 logic cells. The estimated maximum
+clock is about 16 MHz with the iCEBreaker pins. The board runs at 12 MHz.
 
 **MHz alone** is one module placed between registers, its best case. Together they are slower, because a signal passes
 through several modules in one cycle. Two paths limit the clock, and they are about equally slow:

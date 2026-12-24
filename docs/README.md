@@ -70,7 +70,7 @@ back end can replace `PrfBackEnd` if it uses the same ones.
 | Signal | Direction | Meaning |
 |---|---|---|
 | `entry0`, `entry1` | front → back | The two oldest instructions ([`instruction_entry_t`](#shared-types)). `PrfBackEnd` uses only `entry0` |
-| `count` [2:0] | front → back | How many are waiting, 0–4. `entry0` is valid from 1, `entry1` from 2 |
+| `count` [2:0] | front → back | How many are waiting, 0–2 in V2 or 0–4 in V1. `entry0` is valid from 1, `entry1` from 2 |
 | `pop0`, `pop1` | back → front | Taken this cycle, gone in the next. Never more than `count`, never `pop1` without `pop0` |
 | `redirect_valid` | back → front | Throw away everything fetched and restart. Wins over everything else |
 | `redirect_pc` [31:0] | back → front | Where to restart |

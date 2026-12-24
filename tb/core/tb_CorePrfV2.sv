@@ -22,6 +22,7 @@
 //    they often use the same address. Addresses come from registers too.
 // 9. The same with a slow bus that also stalls at random.
 //
+// Add +profile for repeatable programs and per-program pipeline counters.
 // For a longer run, after make test: vvp build/CorePrfV2_sim.out +programs=20
 //
 // The PC and prediction aren't kept in the ROB, so the testbench notes them at
@@ -67,6 +68,8 @@ module tb_CorePrfV2;
     int writes;                            // since reset
     logic [11:0] last_written;             // word
     int bus_latency = 1;                   // cycles from a request to its ACK
+    bit profile;
+    int stall_seed = 1;
     int bus_stalls = 0;                    // extra stalls, in percent
     int now = 0, refills = 0;              // ICache refills since reset
     int data_refills = 0;                  // and the DCache's
@@ -76,7 +79,10 @@ module tb_CorePrfV2;
 
     always @(posedge clk) begin
         now <= now + 1;
-        extra_stall <= $urandom_range(99) < bus_stalls;
+        // Keep the stall pattern independent of stores in profiling runs.
+        if (profile && rst) extra_stall <= 0;
+        else if (profile) extra_stall <= ($unsigned($random(stall_seed)) % 100) < bus_stalls;
+        else extra_stall <= $urandom_range(99) < bus_stalls;
         ack <= 0;
         ibus_before <= !rst && ibus_CYC_O;
         dbus_before <= !rst && dbus_CYC_O;
@@ -370,18 +376,36 @@ module tb_CorePrfV2;
     int first_commit, last_commit;         // cycles, the first after reset is 1
     int skip = 0;                          // first_commit is the one after this many
 
+    // Bus traffic also consumes random numbers. Re-seed each program for
+    // comparisons so a change in cycle count cannot change the next program.
+    task automatic start_program(input int number);
+        int seed;
+        seed = 12345 + number;
+        if (profile) void'($urandom(seed));
+    endtask
+
     task automatic run(input string name, input int n, input logic trace);
         logic [31:0] pc, ins, expected, got, model_pc, next;
         logic pred, wrong;
         prf_rob_entry_t e;
         logic [31:0] a;
         int done, idle, stored;
+        int empty_cycles = 0, stall_cycles = 0, in_flight = 0;
         pcs = {}; preds = {}; done = 0; idle = 0; stored = 0; model_pc = cpu_pkg::RESET_ADDRESS;
 
         rst = 1;
         repeat (2) @(posedge clk);
         #1;
-        // The registers are undefined at reset: the model starts with what is there
+        // A CPU reset preserves the physical RAMs. For comparable profiles,
+        // start each program with the same power-on values in both copies.
+        if (profile) begin
+            stall_seed = 54321;
+            for (int r = 0; r < 32; r++) begin
+                dut.back_end.prf.bram0[r] = 0;
+                dut.back_end.prf.bram1[r] = 0;
+            end
+        end
+        // The model starts with the values in the register file.
         for (int r = 0; r < 32; r++) regs[r] = dut.back_end.prf.bram0[r];
         for (int i = 0; i < MEM_WORDS; i++) model_mem[i] = mem[i];
         rst = 0;
@@ -394,6 +418,11 @@ module tb_CorePrfV2;
             if ($isunknown({ibus_CYC_O, ibus_STB_O, dbus_CYC_O, dbus_STB_O, dbus_WE_O})) fail($sformatf("%s: a bus request is unknown", name));
             if (dut.pop0 === 1'bx) fail($sformatf("%s: pop0 is unknown", name));
 
+            if (profile) begin
+                if (dut.count == 0) empty_cycles++;
+                if (dut.front_end.stall) stall_cycles++;
+                in_flight += pcs.size();   // ROB occupancy before commit and dispatch
+            end
             idle++;
             if (dut.back_end.commit) begin
                 idle = 0;
@@ -489,6 +518,9 @@ module tb_CorePrfV2;
             if (mem[i] !== model_mem[i] && !(writes == stored + 1 && i == last_written))
                 fail($sformatf("%s: at the end memory at %h = %h, expected %h", name, i * 4, mem[i], model_mem[i]));
         end
+        if (profile)
+            $display("PROFILE %s: commits=%0d cycles=%0d empty=%0d stall=%0d avg_rob=%0.3f",
+                     name, done, last_commit, empty_cycles, stall_cycles, real'(in_flight) / last_commit);
         total += done;
     endtask
 
@@ -497,6 +529,7 @@ module tb_CorePrfV2;
     endtask
 
     initial begin
+        profile = $test$plusargs("profile");
         $dumpfile("dump.vcd");
         $dumpvars(0, tb_CorePrfV2);
         void'($value$plusargs("programs=%d", programs));
@@ -553,6 +586,7 @@ module tb_CorePrfV2;
         // ------------------------------------------------------------
         $dumpoff;                          // Random programs would make a huge file
         for (int p = 0; p < programs; p++) begin
+            start_program(p);
             clear_memory();
             for (int i = 0; i < LENGTH + 100; i++) mem[i] = random_instruction();
             run($sformatf("random program %0d", p), LENGTH, 0);
@@ -594,6 +628,7 @@ module tb_CorePrfV2;
         $dumpoff;
         length = 0; wrong_guesses = 0; right_taken = 0;
         for (int p = 0; p < programs; p++) begin
+            start_program(programs + p);
             random_jump_program();
             run($sformatf("random jumps %0d", p), LENGTH, 0);
             length += last_commit;
@@ -646,6 +681,7 @@ module tb_CorePrfV2;
         use_memory = 1;
         length = 0; loads = 0; stores = 0; wrong_guesses = 0;
         for (int p = 0; p < programs; p++) begin
+            start_program(2 * programs + p);
             random_jump_program();
             run($sformatf("random memory %0d", p), LENGTH, 0);
             length += last_commit;
@@ -659,6 +695,7 @@ module tb_CorePrfV2;
         // ------------------------------------------------------------
         length = 0;
         for (int p = 0; p < programs; p++) begin
+            start_program(3 * programs + p);
             bus_latency = 1 + 2 * p;
             bus_stalls = 30;
             random_jump_program();

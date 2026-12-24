@@ -48,7 +48,7 @@ module FrontEndV2 (
         .instructionB_valid(instructionB_valid)
     );
 
-    InstructionBuffer buffer (
+    InstructionBufferV2 buffer (
         .clk(clk),
         .rst(rst),
         .flush(redirect_valid),

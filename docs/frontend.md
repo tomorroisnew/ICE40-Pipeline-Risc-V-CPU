@@ -7,7 +7,7 @@ order. It knows nothing about the back end.
 flowchart LR
     M[(Memory)] -- 64 bits --> F
     subgraph FrontEnd
-        F[InstructionFetcher] -- 2 instructions --> B[InstructionBuffer<br/>4 entries]
+        F[InstructionFetcher] -- 2 instructions --> B[Instruction buffer<br/>V1 holds 4, V2 holds 2]
         P[BranchPredictor] --- F
         B -- stall --> F
     end
@@ -85,16 +85,23 @@ never repeats the rule, so the predictor can be replaced without changing anythi
 
 ## InstructionBuffer
 
-A 4-entry queue, so fetch can continue while the back end is busy, and the other way round.
+`FrontEndV2` uses `InstructionBufferV2`, two registers holding one fetch pair. Dispatch takes
+the older instruction first. The younger one moves to the first slot. When dispatch takes
+that last instruction, the next pair can replace both slots on the same edge. The fetcher
+holds an early answer until then.
+
+This keeps up with one dispatch per cycle on cache hits. A miss can leave dispatch waiting
+sooner because fewer instructions are queued. `FrontEndV1` uses the original four-entry
+`InstructionBuffer`, which can accept another pair with two instructions still queued.
 
 | Signal | Dir | Meaning |
 |---|---|---|
 | `instructionA`, `instructionB` | in | From the fetcher, A older than B |
-| `instructionA_valid`, `instructionB_valid` | in | Which are real |
+| `instructionA_valid`, `instructionB_valid` | in | B requires A. Both stay low during a stall |
 | `stall` | out | Fewer than two free places after this cycle's pops |
-| `entry0`, `entry1`, `count` [2:0] | out | The two oldest entries, and how many are waiting |
-| `pop0`, `pop1` | in | The back end took them this cycle |
-| `flush` | in | Empty the queue (connected to `redirect_valid`) |
+| `entry0`, `entry1`, `count` [2:0] | out | Oldest first. Count is 0–2 in V2 and 0–4 in V1 |
+| `pop0`, `pop1` | in | Take valid entries in order. `pop1` requires `pop0` |
+| `clk`, `rst`, `flush` | in | Reset or redirect empties the queue on the rising edge, discarding any incoming pair |
 
 `stall` must not depend on the fetcher's `_valid` signals: those depend on `stall`, so that
 would be a loop.

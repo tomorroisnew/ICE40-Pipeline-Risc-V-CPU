@@ -22,7 +22,7 @@ a module wait or throw away wrong instructions. The [docs](docs/README.md) have 
 It runs programs with loops, function calls, loads and stores, through an instruction and a data cache, from a
 64 KB RAM on a Wishbone bus. It reads the board's flash chip and prints text through a UART.
 
-- [x] **Front end:** fetcher, branch predictor, instruction buffer
+- [x] **Front end:** fetcher, branch predictor, [two-entry instruction buffer](docs/frontend.md#instructionbuffer) in the cached core
 - [x] **Back end:** dispatcher, issue queue, register file, payload RAM, execute register, write-back, reorder buffer
 - [x] **ALU**
 - [x] **Branches:** BRU, loops and function calls

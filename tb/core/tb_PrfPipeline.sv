@@ -254,7 +254,7 @@ module tb_PrfPipeline;
 
             // Checks
             if (front.stall) n_fetch_stall++;
-            if (count > 4) fail($sformatf("buffer count = %0d", count));
+            if ($isunknown(count) || count > 2) fail($sformatf("buffer count = %0d", count));
 
             exp_pop = 0;
             if (count == 0) begin

@@ -1,5 +1,5 @@
 // Self-checking testbench for FrontEndV2: InstructionFetcher (with the
-// BranchPredictor) and InstructionBuffer behind the boundary signals of
+// BranchPredictor) and InstructionBufferV2 behind the boundary signals of
 // docs/README.md.
 //
 // Memory: 256 random words with a one-cycle read latency. About 1 in 8 is a
@@ -146,7 +146,7 @@ module tb_FrontEndV2;
 
         for (int cyc = 0; cyc < CYCLES; cyc++) begin
             // Checks on what the buffer shows now
-            if (count > 4) fail($sformatf("count = %0d", count));
+            if ($isunknown(count) || count > 2) fail($sformatf("count = %0d", count));
             // The front end must refill quickly, also after a redirect. Cycles
             // without the memory don't count
             if (count == 0) begin
