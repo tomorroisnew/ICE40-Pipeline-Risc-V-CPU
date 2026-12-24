@@ -185,7 +185,7 @@ module PrfBackEnd (
         .redirect_pc(redirect_pc)
     );
 
-    PrfLSU lsu (
+    PrfLSUV2 lsu (
         .clk(clk),
         .rst(rst),
         .flush(flush),

@@ -17,6 +17,22 @@ module SB_IO #(parameter logic [5:0] PIN_TYPE = 0) (
     assign PACKAGE_PIN = OUTPUT_CLK ? first : second;
 endmodule
 
+// The PLL, as Soc uses it. Its clock is simply clk: only the number of cycles counts here
+module SB_PLL40_PAD #(
+    parameter FEEDBACK_PATH = "", PLLOUT_SELECT = "",
+    parameter logic [6:0] DIVR = 0, DIVF = 0, DIVQ = 0, FILTER_RANGE = 0
+) (
+    input  logic PACKAGEPIN, RESETB, BYPASS,
+    output logic PLLOUTGLOBAL, LOCK
+);
+    assign PLLOUTGLOBAL = PACKAGEPIN;
+    initial begin
+        LOCK = 0;
+        repeat (20) @(posedge PACKAGEPIN);
+        LOCK = 1;
+    end
+endmodule
+
 module run_program;
     logic clk = 0, reset = 1;
     always #5 clk = ~clk;
@@ -24,7 +40,7 @@ module run_program;
     logic led, flash_cs_n, flash_mosi, flash_miso, to_pc, from_pc;
     wire  flash_sck;
     FlashChip chip (.cs_n(flash_cs_n), .sck(flash_sck), .mosi(flash_mosi), .miso(flash_miso));
-    UartTerminal #(.BIT_TIME(1040.0)) pc (.rx(to_pc), .tx(from_pc));    // 104 cycles per bit
+    UartTerminal #(.BIT_TIME(1300.0)) pc (.rx(to_pc), .tx(from_pc));    // 130 cycles per bit
     Soc soc (.uart_rx(from_pc), .uart_tx(to_pc), .*);
 
     string name;

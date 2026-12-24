@@ -35,9 +35,9 @@ It runs programs with loops, function calls, loads and stores, through an instru
 - [x] **[Flash](docs/mmio.md#flash):** the CPU reads the board's flash chip and runs code from it, in simulation
 - [x] **[UART](docs/mmio.md#uart):** text to and from a PC, in simulation
 - [ ] **Devices:** VGA ([address map](docs/mmio.md#address-map)). *Goal: `rv32ui` tests*
-- [ ] **Rename stage:** `PrfDispatcherV2` reads the RAT on the rising edge, one cycle before dispatch, so one of the [two slowest paths](docs/development.md#sizes-and-speed) gets a whole clock cycle instead of half. *Goal: a faster clock than 15.9 MHz*
+- [ ] **Rename stage:** `PrfDispatcherV2` reads the RAT on the rising edge, one cycle before dispatch, so the [slowest path](docs/development.md#sizes-and-speed) gets a whole clock cycle instead of half. *Goal: a faster clock than 15.9 MHz*
 - [ ] **System:** CSR unit, traps, MDU (multiply, divide). *Goal: `rv32um` tests*
-- [ ] **FPGA:** the design [fits the chip](docs/development.md#sizes-and-speed). Still missing: a first run on the real board
+- [x] **FPGA:** the design [fits the chip](docs/development.md#sizes-and-speed) and runs on the real board at 15 MHz, a clock made by the [PLL](docs/memory.md#clock-and-reset)
 
 Later ideas: predicting `jal`, a faster LSU (early loads, store forwarding), forwarding results straight to
 the next instruction, a smaller free list (a queue of register numbers), interrupts, floating point, and
@@ -138,8 +138,8 @@ For the [iCEBreaker](https://github.com/icebreaker-fpga/icebreaker). First, once
   set_io clk         35
   set_frequency clk  12
 
-  # BTN1, on the part of the board that can break off: 1 while it is pressed
-  set_io reset       20
+  # BTN2, on the part of the board that can break off: 1 while it is pressed
+  set_io reset       19
 
   # The green LED: on while the pin is 0
   set_io led         37
@@ -157,7 +157,7 @@ For the [iCEBreaker](https://github.com/icebreaker-fpga/icebreaker). First, once
 
   For another port, take its pin from
   [icebreaker.pcf](https://github.com/icebreaker-fpga/icebreaker-verilog-examples/blob/main/icebreaker/icebreaker.pcf).
-  With this file in place, `make pnr` only works for `Soc`.
+  With this file in place, `make pnr` only works for `Soc`. Without it, `Soc` doesn't work: the PLL needs the clock's pin.
 
   </details>
 
@@ -200,7 +200,8 @@ yosys -p "synth_ice40 -top Soc -json build/Soc.json" $files
 nextpnr-ice40 --up5k --package sg48 --json build/Soc.json --pcf pins.pcf --asc build/Soc.asc
 ```
 
-`--up5k --package sg48` is the board's chip. The last `Max frequency` it prints must be above 12 MHz, the board's clock.
+`--up5k --package sg48` is the board's chip. The last `Max frequency` it prints must say `PASS at 15.01 MHz`, the CPU's
+clock. If it says `FAIL`, add `--seed 2`, or another number: it then tries another layout.
 
 **3. `icepack`: make the bitstream,** the file the FPGA loads when it starts.
 
@@ -224,8 +225,8 @@ You only repeat these four after changing the CPU.
 iceprog -o 1M build/hello.bin
 ```
 
-**Run it.** Open the board's serial port at 115200 baud, then press **BTN1**, on the part of the board that can break off.
-Do that after every power-on and every `iceprog`: without a reset the CPU starts in the empty RAM.
+**Run it.** Open the board's serial port at 115200 baud, then press **BTN2**, on the part of the board that can break off.
+The program also starts by itself after a power-on or an `iceprog`, but often before the serial port is open.
 
 Other useful commands:
 
@@ -236,7 +237,7 @@ Other useful commands:
 | `iceprog -o 1M -R 64k old.bin` | Reads 64 KB back from the flash chip into a file |
 | `icetime -d up5k -P sg48 -p pins.pcf -t build/Soc.asc` | Shows the slowest path through the chip, and the highest clock speed |
 | `icebox_stat build/Soc.asc` | Counts the parts used |
-| `icepll -i 12 -o 24` | Calculates the settings for a PLL: here from 12 to 24 MHz |
+| `icepll -i 12 -o 30` | Calculates the settings for a PLL: here from 12 to 30 MHz, which `Soc` halves |
 
 ## Project layout
 

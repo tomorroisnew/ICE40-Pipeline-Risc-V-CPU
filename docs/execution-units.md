@@ -121,10 +121,13 @@ Works. Runs loads and stores, **one at a time and in program order**.
 - **Loads** pick their byte, half or word out of the 8-byte block and extend it with zeros or the sign.
   **Stores** copy their byte or half to every position, and `maskwren` picks the ones to write. Their `pd` is
   already `p0`.
+- **Every result waits one cycle in `held`** before it goes to write-back. That costs a cycle per load and store, but the
+  memory's answer no longer has to reach the issue queue in the same cycle, which allows a faster clock. The older
+  `PrfLSU` gives its result at once, and uses `held` only when write-back doesn't take it.
 
 Addresses that aren't a multiple of the access size aren't supported until traps exist.
 
-`PrfLSU` has the interface above, plus:
+`PrfLSUV2` has the interface above, plus:
 
 | Signal | Dir | Meaning |
 |---|---|---|
@@ -140,7 +143,7 @@ Addresses that aren't a multiple of the access size aren't supported until traps
 ### It's slow
 
 This is the simplest LSU that works, and it's bad for speed: back to back, a load takes
-[5 cycles and a store 4](pipeline.md#loads-and-stores), or 6 with the DCache. A load waits for *every* older instruction, even ones
+[6 cycles and a store 5](pipeline.md#loads-and-stores), or 7 with the DCache. A load waits for *every* older instruction, even ones
 it has nothing to do with, and everything that needs its value waits too. Out of order execution hardly helps
 here.
 

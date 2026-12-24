@@ -65,11 +65,11 @@ module MemorySystem (
     assign flash_DAT_I = {flash_raw[7:0], flash_raw[15:8], flash_raw[23:16], flash_raw[31:24]};
 
     // Text to and from a PC. Written by Dan Gisselquist: github.com/ZipCPU/wbuart32 (GPL v3).
-    // INITIAL_SETUP: clock cycles per bit, 12 MHz / 115200 bits per second. At most 1023,
+    // INITIAL_SETUP: clock cycles per bit, 15 MHz / 115200 bits per second. At most 1023,
     // because the receiver counts with 10 bits.
     // LGFLEN = 2: buffers of 4 bytes. From 16 bytes on they become block RAM, and none is left
     wbuart #(
-        .INITIAL_SETUP(31'd104), .LGFLEN(4'd2), .HARDWARE_FLOW_CONTROL_PRESENT(1'b0)
+        .INITIAL_SETUP(31'd130), .LGFLEN(4'd2), .HARDWARE_FLOW_CONTROL_PRESENT(1'b0)
     ) uart(
         .i_clk(clk), .i_reset(rst),
         .i_wb_cyc(CYC_I), .i_wb_stb(uart_STB), .i_wb_we(WE_I),

@@ -1,11 +1,11 @@
-// The board's top level: the CPU, its memory, and the pins. Only connections.
+// The board's top level: the CPU, its memory, the clock and the pins.
 //
 //   CorePrfV2 ── ibus ──┐
 //    (caches)           ├── Arbiter ── bus ── MemorySystem
 //             ── dbus ──┘                     (RAM, devices)
 module Soc (
-    input  logic clk,
-    input  logic reset,
+    input  logic clk,           // The board's 12 MHz
+    input  logic reset,         // The button
     output logic led,
 
     // The flash chip
@@ -18,6 +18,25 @@ module Soc (
     input  logic uart_rx,
     output logic uart_tx
 );
+    // The PLL makes the CPU's clock, 15 MHz, from the board's 12 MHz:
+    // 12 * (DIVF + 1) / 2^DIVQ = 30 MHz, and GENCLK_HALF halves it. A PLL can't make less
+    // than 16 MHz without that. INITIAL_SETUP in MemorySystem must match the clock
+    logic cpu_clk, locked;
+    SB_PLL40_PAD #(
+        .FEEDBACK_PATH("SIMPLE"), .PLLOUT_SELECT("GENCLK_HALF"),
+        .DIVR(4'd0), .DIVF(7'd79), .DIVQ(3'd5), .FILTER_RANGE(3'd1)
+    ) pll (
+        .PACKAGEPIN(clk), .PLLOUTGLOBAL(cpu_clk), .LOCK(locked),
+        .RESETB(1'b1), .BYPASS(1'b0)
+    );
+
+    // Reset until the PLL's clock is stable and the button is released. Two flip-flops,
+    // because neither signal follows cpu_clk. The FPGA starts them at 0
+    logic [1:0] running = 0;
+    logic rst;
+    always_ff @(posedge cpu_clk) running <= {running[0], locked && !reset};
+    assign rst = !running[1];
+
     // From the ICache to the arbiter, and the answer
     logic        ibus_CYC, ibus_STB, ibus_ACK, ibus_STALL;
     logic [31:0] ibus_ADR, ibus_DAT;
@@ -36,7 +55,7 @@ module Soc (
     logic        spi_sck_on;
 
     CorePrfV2 core (
-        .clk(clk), .rst(reset),
+        .clk(cpu_clk), .rst(rst),
 
         .ibus_CYC_O(ibus_CYC), .ibus_STB_O(ibus_STB), .ibus_ADR_O(ibus_ADR),
         .ibus_WE_O(), .ibus_SEL_O(),        // not needed: the ICache only reads whole words
@@ -48,7 +67,7 @@ module Soc (
     );
 
     Arbiter arbiter (
-        .clk(clk), .rst(reset),
+        .clk(cpu_clk), .rst(rst),
 
         .ibus_CYC_I(ibus_CYC), .ibus_STB_I(ibus_STB), .ibus_ADR_I(ibus_ADR),
         .ibus_DAT_O(ibus_DAT), .ibus_ACK_O(ibus_ACK), .ibus_STALL_O(ibus_STALL),
@@ -63,7 +82,7 @@ module Soc (
     );
 
     MemorySystem memory (
-        .clk(clk), .rst(reset),
+        .clk(cpu_clk), .rst(rst),
 
         .CYC_I(bus_CYC), .STB_I(bus_STB), .ADR_I(bus_ADR),
         .WE_I(bus_WE), .SEL_I(bus_SEL), .DAT_I(bus_DAT_W),
@@ -73,10 +92,10 @@ module Soc (
         .uart_rx(uart_rx), .uart_tx(uart_tx)
     );
 
-    // The flash's clock runs as fast as clk, so its pin must change on both edges of clk.
+    // The flash's clock runs as fast as cpu_clk, so its pin must change on both edges.
     // A pulse: low in the first half of the cycle, high in the second. No pulse: stays high
     SB_IO #(.PIN_TYPE(6'b0100_01)) sck_pin (
-        .PACKAGE_PIN(flash_sck), .OUTPUT_CLK(clk),
+        .PACKAGE_PIN(flash_sck), .OUTPUT_CLK(cpu_clk),
         .CLOCK_ENABLE(1'b1), .OUTPUT_ENABLE(1'b1),
         .D_OUT_0(!spi_sck_on), .D_OUT_1(1'b1)
     );

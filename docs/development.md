@@ -6,7 +6,7 @@
 make test MODULE=PrfIssueQueue            # simulate one module, then show the waves
 make test MODULE=PrfIssueQueue WAVES=0    # without the waves
 make synth MODULE=PrfIssueQueue           # build it for the iCE40, print its size
-make pnr MODULE=Soc                       # place and route the top level in src/fpga
+make pnr MODULE=Soc PCF=programs/icebreaker.pcf    # place and route the top level in src/fpga
 make simulate PROGRAM=prog.bin            # run a compiled program on the whole chip
 ```
 
@@ -59,7 +59,8 @@ The iCE40 UP5K has 5,280 logic cells and 30 block RAMs.
 | `PrfALU_optimized` | 558 | 0 | 23 |
 | `PrfALU` (not used) | 774 | 0 | |
 | `PrfBRU` | 260 | 0 | 21 |
-| `PrfLSU` | 366 | 5 | 38 |
+| `PrfLSUV2` | 345 | 5 | |
+| `PrfLSU` (not used) | 366 | 5 | 38 |
 | `PrfWriteBack` (3 units connected) | 89 | 0 | 68 |
 | `ICache` | 268 | 5 | 39 |
 | `DCache` | 364 | 3 | 40 |
@@ -68,23 +69,27 @@ The iCE40 UP5K has 5,280 logic cells and 30 block RAMs.
 | `Spram` | 8 | 0 (2 SPRAM) | 74 |
 | `spixpress` | 106 | 0 | |
 | `wbuart` (4-byte buffers, as used) | 316 | 0 | |
-| `MemorySystem` (RAM, flash and UART) | 482 | 0 (2 SPRAM) | |
-| **`CorePrfV1`** | **2,959** | **22** | |
-| **`CorePrfV2`** (with both caches) | **3,285** | **30** | |
+| `MemorySystem` (RAM, flash and UART) | 477 | 0 (2 SPRAM) | |
+| **`CorePrfV1`** | **2,977** | **22** | |
+| **`CorePrfV2`** (with both caches) | **3,283** | **30** | |
 
 Both buffer rows give standalone sizes with both outputs available. The one-wide back end uses only
 the oldest output of the instruction buffer, so synthesis can remove the second read port.
 
-The whole chip (`make pnr MODULE=Soc`) uses 3,790 LUTs and 4,475 of 5,280 logic cells (84.8%),
-all 30 block RAMs and 2 of the 4 SPRAMs. That leaves 805 logic cells. The estimated maximum
-clock is about 16 MHz with the iCEBreaker pins. The board runs at 12 MHz.
+The whole chip (`Soc`) uses 3,785 LUTs and 4,480 of 5,280 logic cells (84.8%), all 30 block RAMs, 2 of the 4 SPRAMs
+and the PLL. That leaves 800 logic cells. The CPU runs at [15 MHz](memory.md#clock-and-reset), and the estimated maximum is
+about 16 MHz. It changes with every layout: a few don't reach 15 MHz, and another `--seed` for `nextpnr` fixes that.
 
 **MHz alone** is one module placed between registers, its best case. Together they are slower, because a signal passes
-through several modules in one cycle. Two paths limit the clock, and they are about equally slow:
+through several modules in one cycle. The slowest paths:
 
 - **RAT read to issue queue**, in dispatch. The RAT is read on the falling edge, so this path has only half a cycle.
-- **DCache to issue queue:** DCache, arbiter, decoder and back, LSU, write-back, ALU, issue queue. The memory's `ACK`
-  decides in the same cycle which instruction issues next.
+  It limits the clock today.
+- **Payload RAM to write-back**, through the ALU. It would allow about 19 MHz.
+
+With `PrfLSU` there is a third one, about as slow as the first: DCache, arbiter, decoder and back, LSU, write-back, ALU,
+issue queue. The memory's `ACK` decides in the same cycle which instruction issues next. `PrfLSUV2` cuts it in two with
+a [register](execution-units.md#lsu).
 
 ## Test programs
 

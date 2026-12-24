@@ -52,15 +52,16 @@ The [LSU](execution-units.md#lsu) starts one only when it is the oldest. Counted
 | Cycle | Load | Store |
 |---|---|---|
 | 1 | Its row is read | Its row is read |
-| 2 | The address goes to memory | It writes memory, and is finished |
-| 3 | The data arrives, and it is finished | Write-back |
-| 4 | Write-back | Commit |
-| 5 | Commit | |
+| 2 | The address goes to memory | It writes memory |
+| 3 | The data arrives, and is saved in `held` | It is finished |
+| 4 | It is finished | Write-back |
+| 5 | Write-back | Commit |
+| 6 | Commit | |
 
 The next one becomes the oldest only after that, so they never overlap. Fetch loses the memory in cycle 2.
 
-That is `CorePrfV1`. In `CorePrfV2` the [DCache](memory.md#dcache) answers: a load that hits takes the same 5 cycles, a
-load that misses 12, and a store 6, because it waits for the bus's `ACK`.
+That is `CorePrfV1`. In `CorePrfV2` the [DCache](memory.md#dcache) answers: a load that hits takes the same 6 cycles, a
+load that misses 13, and a store 7, because it waits for the bus's `ACK`.
 
 ## When two units finish together
 
