@@ -18,13 +18,13 @@ module Soc (
     input  logic uart_rx,
     output logic uart_tx
 );
-    // The PLL makes the CPU's clock, 15 MHz, from the board's 12 MHz:
-    // 12 * (DIVF + 1) / 2^DIVQ = 30 MHz, and GENCLK_HALF halves it. A PLL can't make less
-    // than 16 MHz without that. INITIAL_SETUP in MemorySystem must match the clock
+    // The PLL makes the CPU's clock, 18 MHz, from the board's 12 MHz:
+    // 12 * (DIVF + 1) / 2^DIVQ = 36 MHz, and GENCLK_HALF halves it, so both halves of
+    // the cycle are equally long. INITIAL_SETUP in MemorySystem must match the clock
     logic cpu_clk, locked;
     SB_PLL40_PAD #(
         .FEEDBACK_PATH("SIMPLE"), .PLLOUT_SELECT("GENCLK_HALF"),
-        .DIVR(4'd0), .DIVF(7'd79), .DIVQ(3'd5), .FILTER_RANGE(3'd1)
+        .DIVR(4'd0), .DIVF(7'd47), .DIVQ(3'd4), .FILTER_RANGE(3'd1)
     ) pll (
         .PACKAGEPIN(clk), .PLLOUTGLOBAL(cpu_clk), .LOCK(locked),
         .RESETB(1'b1), .BYPASS(1'b0)

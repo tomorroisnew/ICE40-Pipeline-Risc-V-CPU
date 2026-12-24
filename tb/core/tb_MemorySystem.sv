@@ -34,9 +34,9 @@ module tb_MemorySystem;
     SckPin sck_pin (.clk(clk), .on(spi_sck_on), .sck(spi_sck));
     FlashChip chip (.cs_n(spi_cs_n), .sck(spi_sck), .mosi(spi_mosi), .miso(spi_miso));
 
-    // 130 clock cycles per bit, as in MemorySystem
+    // 156 clock cycles per bit, as in MemorySystem
     logic to_pc, from_pc;
-    UartTerminal #(.BIT_TIME(1300.0)) pc (.rx(to_pc), .tx(from_pc));
+    UartTerminal #(.BIT_TIME(1560.0)) pc (.rx(to_pc), .tx(from_pc));
 
     MemorySystem dut (
         .uart_rx(from_pc), .uart_tx(to_pc),

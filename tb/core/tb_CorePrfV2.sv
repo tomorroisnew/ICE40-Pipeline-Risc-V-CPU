@@ -411,7 +411,7 @@ module tb_CorePrfV2;
         rst = 0;
 
         for (int cycle = 1; done < n; cycle++) begin
-            @(negedge clk); #1;            // the dispatcher reads its RAT here
+            @(negedge clk); #1;
             checks++;
             if (dut.back_end.commit !== 1'b1 && dut.back_end.flush !== 1'b0)
                 fail($sformatf("%s: flush = %b without a commit", name, dut.back_end.flush));
@@ -549,9 +549,9 @@ module tb_CorePrfV2;
         checks += 5;
         if (regs[3] != 12 || regs[4] != 7 || regs[5] != 32'h1234_5678 || regs[6] != cpu_pkg::RESET_ADDRESS + 32'h101C)
             fail("small program: wrong final values");
-        // 7 when it hits; filling the first line costs 11 more
-        if (first_commit != 18)
-            fail($sformatf("the first instruction commits in cycle %0d, expected 18", first_commit));
+        // 8 when it hits; filling the first line costs 11 more
+        if (first_commit != 19)
+            fail($sformatf("the first instruction commits in cycle %0d, expected 19", first_commit));
 
         // ------------------------------------------------------------
         // Each of these programs runs twice: the first time fills the ICache, the second
@@ -622,7 +622,7 @@ module tb_CorePrfV2;
         skip = 0;
         $display("-- 100 jumps, in the ICache: %0d cycles from first to last commit", last_commit - first_commit);
         checks++;
-        if (last_commit - first_commit != 7 * 99) fail("jumps: expected one per 7 cycles (693)");
+        if (last_commit - first_commit != 8 * 99) fail("jumps: expected one per 8 cycles (792)");
 
         // ------------------------------------------------------------
         $dumpoff;

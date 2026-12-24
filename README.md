@@ -35,9 +35,9 @@ It runs programs with loops, function calls, loads and stores, through an instru
 - [x] **[Flash](docs/mmio.md#flash):** the CPU reads the board's flash chip and runs code from it, in simulation
 - [x] **[UART](docs/mmio.md#uart):** text to and from a PC, in simulation
 - [ ] **Devices:** VGA ([address map](docs/mmio.md#address-map)). *Goal: `rv32ui` tests*
-- [ ] **Rename stage:** `PrfDispatcherV2` reads the RAT on the rising edge, one cycle before dispatch, so the [slowest path](docs/development.md#sizes-and-speed) gets a whole clock cycle instead of half. *Goal: a faster clock than 15.9 MHz*
+- [x] **Rename stage:** [`PrfDispatcherV2`](docs/backend.md#prfdispatcherv2) reads the RAT one cycle before dispatch, which allows a [faster clock](docs/development.md#sizes-and-speed)
 - [ ] **System:** CSR unit, traps, MDU (multiply, divide). *Goal: `rv32um` tests*
-- [x] **FPGA:** the design [fits the chip](docs/development.md#sizes-and-speed) and runs on the real board at 15 MHz, a clock made by the [PLL](docs/memory.md#clock-and-reset)
+- [x] **FPGA:** the design [fits the chip](docs/development.md#sizes-and-speed) and runs on the real board at 18 MHz, a clock made by the [PLL](docs/memory.md#clock-and-reset)
 
 Later ideas: predicting `jal`, a faster LSU (early loads, store forwarding), forwarding results straight to
 the next instruction, a smaller free list (a queue of register numbers), interrupts, floating point, and
@@ -97,6 +97,7 @@ The examples are in [`programs/`](programs):
 | [`hello.c`](programs/hello.c) | Prints one line |
 | [`primes.c`](programs/primes.c) | Prints the prime numbers below 100 |
 | [`donut.c`](programs/donut.c) | Draws a spinning 3D donut. Needs a real terminal, such as PuTTY |
+| [`julia.c`](programs/julia.c) | Draws a moving fractal in colour and shows how fast the CPU calculates it. Needs a real terminal, and the board: it is too slow to simulate |
 | [`echo.c`](programs/echo.c) | Sends back everything you type. Only on the board |
 | [`start.S`](programs/start.S) | The boot loader, the first part of every program: it copies the program from the flash to the RAM and calls `main` |
 | [`uart.h`](programs/uart.h) | `print`, `print_char`, `print_number` and `read_char` |
@@ -200,7 +201,7 @@ yosys -p "synth_ice40 -top Soc -json build/Soc.json" $files
 nextpnr-ice40 --up5k --package sg48 --json build/Soc.json --pcf pins.pcf --asc build/Soc.asc
 ```
 
-`--up5k --package sg48` is the board's chip. The last `Max frequency` it prints must say `PASS at 15.01 MHz`, the CPU's
+`--up5k --package sg48` is the board's chip. The last `Max frequency` it prints must say `PASS at 18.00 MHz`, the CPU's
 clock. If it says `FAIL`, add `--seed 2`, or another number: it then tries another layout.
 
 **3. `icepack`: make the bitstream,** the file the FPGA loads when it starts.
@@ -237,7 +238,7 @@ Other useful commands:
 | `iceprog -o 1M -R 64k old.bin` | Reads 64 KB back from the flash chip into a file |
 | `icetime -d up5k -P sg48 -p pins.pcf -t build/Soc.asc` | Shows the slowest path through the chip, and the highest clock speed |
 | `icebox_stat build/Soc.asc` | Counts the parts used |
-| `icepll -i 12 -o 30` | Calculates the settings for a PLL: here from 12 to 30 MHz, which `Soc` halves |
+| `icepll -i 12 -o 36` | Calculates the settings for a PLL: here from 12 to 36 MHz, which `Soc` halves |
 
 ## Project layout
 

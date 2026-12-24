@@ -47,7 +47,7 @@ make targets) and [docs/README.md](docs/README.md) (design docs, module status).
   (`PrfRegFile`, `PrfDispatcher`); units are in its `execution-units/`.
   `src/core/backend/shared/`: modules any back end uses (`Decoder`, `ALU`).
 - `src/fpga/`: the board's top level, `Soc`: `CorePrfV2`, the `Arbiter`, `MemorySystem`
-  the PLL (15 MHz from the board's 12), the reset and the pins. The LED keeps Yosys from removing the whole design.
+  the PLL (18 MHz from the board's 12), the reset and the pins. The LED keeps Yosys from removing the whole design.
 - `programs/`: example C programs, `uart.h`, and `start.S`, the boot loader every program starts with.
 - `tb/core/tb_<Module>.sv`: one testbench per module, self-checking where
   possible (print `PASS`/`FAIL`). `flash_chip.svh` (a flash chip) and

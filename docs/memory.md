@@ -188,7 +188,7 @@ the cache that has the bus, and holds the other one back with `STALL`. The memor
 
 - **Every request signal except `STB` goes to all devices.** The decoder makes a separate `STB` for each.
 - **The VGA doesn't exist yet.** It answers 0 at once.
-- **`INITIAL_SETUP(130)`** sets the UART's speed: 115200 bits per second at 15 MHz. Change it together with the
+- **`INITIAL_SETUP(156)`** sets the UART's speed: 115200 bits per second at 18 MHz. Change it together with the
   [clock](#clock-and-reset).
 
 | Port | Dir | Meaning |
@@ -256,10 +256,10 @@ The iCE40 UP5K has 128 KB of SPRAM in four blocks of 16K × 16 bits.
 ### Clock and reset
 
 The board's crystal gives 12 MHz. A PLL, a circuit in the FPGA that makes one clock out of another, turns it into the
-15 MHz of everything inside `Soc`, `cpu_clk`.
+18 MHz of everything inside `Soc`, `cpu_clk`.
 
-- **It makes 30 MHz and halves it**, because it can't make less than 16 MHz directly. Halving also makes both halves of
-  the cycle equally long, which matters for the RAT: it is read on the falling edge.
+- **It makes 36 MHz and halves it**, so both halves of the cycle are equally long, which the flash's clock pin needs. A
+  clock below 16 MHz isn't possible without halving.
 - **The CPU stays in reset until the PLL's `LOCK` is 1.** Before that the clock isn't stable. So it also starts by itself
   after a power-on.
 - **Reset goes through two flip-flops**, because the button and `LOCK` can change at any moment. Without them one part of

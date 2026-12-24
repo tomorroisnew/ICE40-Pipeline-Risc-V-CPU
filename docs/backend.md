@@ -28,8 +28,7 @@ of wrong instructions are never seen.
 
 ## Rules between modules
 
-- **Everything is stored on the rising edge.** The exception is the RAT, read on the falling
-  edge so the answer is there in the same cycle.
+- **Everything is read and stored on the rising edge.**
 - **`rob_idx` is an instruction's name.** It is its place in the ROB and its row in the payload
   RAM. To compare ages, use `rob_idx - rob_head` in `ROB_BITS` bits: smaller is older.
 - **`unit_valid`, `unit_ready`, `taken` and `results` have one slot per unit**, indexed by
@@ -60,10 +59,24 @@ The tables below show the widths for a ROB of 8.
 Clocked modules also have `clk` and `rst`. Where two modules share a signal, it is listed at
 both.
 
-### PrfDispatcher
+### PrfDispatcherV2
 
 Takes the oldest instruction, renames its registers, and sends it to the issue queue, ROB and
-payload RAM. It waits when one of those is full or no physical register is free.
+payload RAM. It works in two stages, with one instruction in each:
+
+1. **Rename** decodes `entry0` and reads its rows of the RAT.
+2. **Dispatch** picks the mapping, takes a free register and sends the instruction. It waits here when the issue queue or
+   ROB is full or no physical register is free, and then the rename stage waits too.
+
+**The bypass.** An instruction writes the RAT when it leaves dispatch. The next one reads the RAT on that same clock edge,
+so it gets the old row. The dispatcher therefore remembers the last register it renamed (`last_rd`, `last_pd`) and uses
+that instead. A flush empties the dispatch stage and clears the bypass.
+
+The committed RAT needs no bypass: it is only used for registers that weren't renamed since the last flush, and such a
+register can't commit.
+
+The older `PrfDispatcher` does both stages in one cycle. It reads the RAT on the falling edge, so only half a cycle is
+left for the rest. A wrong guess costs one cycle less, but the clock is slower.
 
 A **busy table** remembers which registers don't have their value yet, so it can tell the issue
 queue whether to wait. When an instruction commits, the register its `rd` had before
@@ -72,12 +85,12 @@ queue whether to wait. When an instruction commits, the register its `rd` had be
 | Signal | Dir | Meaning |
 |---|---|---|
 | `entry0`, `count` [2:0] | in | From the front end |
-| `pop0` | out | Taken this cycle |
-| `issue_entry` | out | To the issue queue, stored when `pop0` is 1 |
+| `pop0` | out | `entry0` moves into the dispatch stage |
+| `issue_entry` | out | To the issue queue, stored when `rob_push` is 1 |
 | `issue_full` | in | The issue queue has no room |
-| `rob_entry`, `rob_push` | out | To the ROB |
+| `rob_entry`, `rob_push` | out | To the ROB. `rob_push`: the instruction leaves the dispatch stage |
 | `rob_idx` [2:0], `rob_full` | in | The ROB place this instruction gets, and whether there is one |
-| `wdata`, `we` | out | To the payload RAM: the whole `entry0` |
+| `wdata`, `we` | out | To the payload RAM: the whole instruction |
 | `wb_valid`, `wb_pd` [5:0] | in | This register is being written now |
 | `commit`, `commit_entry` | in | This instruction commits now |
 | `flush` | in | Go back to the committed copy |
@@ -100,7 +113,7 @@ and unit are ready leaves. An older one that is still waiting doesn't block a yo
 
 | Signal | Dir | Meaning |
 |---|---|---|
-| `issue_entry`, `issue_valid` | in | New instruction from the dispatcher (`issue_valid` = `pop0`) |
+| `issue_entry`, `issue_valid` | in | New instruction from the dispatcher (`issue_valid` = `rob_push`) |
 | `issue_full` | out | No free slot |
 | `wb_valid`, `wb_pd` [5:0] | in | This register is ready: wake up whoever waits for it |
 | `unit_ready` [7:0] | in | Which units can take an instruction |

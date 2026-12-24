@@ -68,7 +68,7 @@ module PrfBackEnd (
 
     assign redirect_valid = flush;
 
-    PrfDispatcher dispatcher (
+    PrfDispatcherV2 dispatcher (
         .clk(clk),
         .rst(rst),
         .entry0(entry0),
@@ -109,7 +109,7 @@ module PrfBackEnd (
         .clk(clk),
         .rst(rst),
         .issue_entry(issue_entry),
-        .issue_valid(pop0),
+        .issue_valid(rob_push),
         .issue_full(issue_full),
         .flush(flush),
         .rob_head(rob_head),

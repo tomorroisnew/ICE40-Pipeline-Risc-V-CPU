@@ -8,13 +8,13 @@
 // 5. CYC without STB: traffic to another device. The chip doesn't notice it either.
 // 6. Reset in the middle of a read.
 //
-// The chip checks every command. The clock is 16 MHz and the chip answers 6 ns late,
+// The chip checks every command. The clock is 18 MHz and the chip answers 6 ns late,
 // as slow as the datasheet allows.
 `timescale 1ns/1ps
 `include "tb/core/flash_chip.svh"
 module tb_spixpress;
     logic clk = 0, rst = 1;
-    always #31.25 clk = ~clk;
+    always #27.778 clk = ~clk;
 
     logic CYC = 0, STB = 0, WE = 0;
     logic [31:0] ADR = 0, DAT_W = 0, raw, DAT_R;
