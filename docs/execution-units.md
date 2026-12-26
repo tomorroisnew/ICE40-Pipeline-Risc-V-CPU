@@ -104,6 +104,7 @@ lasts until `taken`, the address until `flush`.
 | Signal | Dir | Meaning |
 |---|---|---|
 | `rob_head` [2:0] | in | The oldest instruction, to compare ages |
+| `redirect_valid` | out | It holds the address of a wrong guess. That branch may be younger than an `ecall`, so the [CSR unit's address goes first](#ecall-and-mret) |
 | `redirect_pc` [31:0] | out | Where to restart. Only valid in the cycle of the flush it caused |
 
 ## LSU
@@ -162,7 +163,7 @@ have to move to flip-flops.
 
 ## CSR unit
 
-Works for the registers below; 1 cycle. Traps are the next step. CSRs are the CPU's control registers. They are separate from
+Works for the registers below, `ecall` and `mret`; 1 cycle. CSRs are the CPU's control registers. They are separate from
 `x0`–`x31`, and only the CSR instructions reach them. `rd` gets the old value, and the register changes in the same cycle:
 
 | `funct3[1:0]` | Instruction | New value |
@@ -189,16 +190,37 @@ Works for the registers below; 1 cycle. Traps are the next step. CSRs are the CP
 | `0x342` | `mcause` | 31, `[3:0]` | Why it happened |
 | `0x300` | `mstatus` | 3 (`MIE`), 7 (`MPIE`) | Interrupts on or off, now and before the trap. `[12:11]` is always `11` |
 
-The other bits always read the same, so they need no flip-flops. Any other address reads 0, and writing it does nothing. The
-hardware doesn't use the values yet, so today a program can only read and write them.
+The other bits always read the same, so they need no flip-flops. Any other address reads 0, and writing it does nothing.
 
-`PrfCSR` has the interface above and no other ports.
+### ecall and mret
 
-### Traps (planned)
+`ecall` calls the OS, and `mret` goes back to the program. Each changes a few registers and jumps:
 
-A trap (illegal instruction, bad address, `ecall`, ...) works like a wrong guess: the instruction is marked, and when it is
-the oldest, everything is flushed. But it doesn't commit. Its address goes to `mepc`, the reason to `mcause`, and fetch
-restarts at `mtvec`. `mret` goes back to `mepc`. Until then, `ecall`, `ebreak` and `mret` do nothing.
+| Instruction | Registers | Jumps to |
+|---|---|---|
+| `ecall` | `mepc` = its own address, `mcause` = 11, `MPIE` = `MIE`, `MIE` = 0 | `mtvec` |
+| `mret` | `MIE` = `MPIE`, `MPIE` = 1 | `mepc` |
+
+- **The jump is a flush**, like a wrong guess. The instructions behind an `ecall` are already in the CPU, so the result has
+  `flush` = 1, and the ROB throws them away when the `ecall` commits, one cycle later. A register keeps the address until then.
+- **Its address goes before the BRU's.** A branch behind the `ecall` may have run already and saved an address, but it is thrown
+  away too. A wrong branch before the `ecall` has flushed long ago, or the `ecall` wouldn't be the oldest. `PrfBackEnd` chooses.
+- **`mepc` is the `ecall` itself**, so the OS adds 4 to it before `mret`. Otherwise the same `ecall` runs again.
+- **Set `mtvec` first.** It is 0 after a reset.
+
+`PrfCSRV2` has the interface above, plus:
+
+| Signal | Dir | Meaning |
+|---|---|---|
+| `redirect_valid` | out | This flush comes from an `ecall` or `mret` |
+| `redirect_pc` [31:0] | out | Where to restart. Only valid with `redirect_valid` |
+
+The older `PrfCSR` has neither port, and `ecall` and `mret` do nothing in it.
+
+### Other traps (planned)
+
+An illegal instruction or a bad address can use the same way: `mepc`, `mcause`, a flush, and a jump to `mtvec`. But that
+instruction must not commit. An interrupt comes between two instructions, if `MIE` is 1. `ebreak` does nothing yet.
 
 ## MDU (planned)
 

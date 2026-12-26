@@ -36,8 +36,8 @@ It runs programs with loops, function calls, loads and stores, through an instru
 - [x] **[UART](docs/mmio.md#uart):** text to and from a PC, in simulation
 - [ ] **Devices:** VGA ([address map](docs/mmio.md#address-map)). *Goal: `rv32ui` tests*
 - [x] **Rename stage:** [`PrfDispatcherV2`](docs/backend.md#prfdispatcherv2) reads the RAT one cycle before dispatch, which allows a [faster clock](docs/development.md#sizes-and-speed)
-- [x] **[CSR unit](docs/execution-units.md#csr-unit):** the CSR instructions, `mscratch`, `mtvec`, `mepc`, `mcause` and `mstatus`, in simulation
-- [ ] **System:** traps, MDU (multiply, divide). *Goal: `rv32um` tests*
+- [x] **[CSR unit](docs/execution-units.md#csr-unit):** the CSR instructions, `mscratch`, `mtvec`, `mepc`, `mcause` and `mstatus`, and system calls (`ecall`, `mret`), in simulation
+- [ ] **System:** the other traps, a timer, MDU (multiply, divide). *Goal: `rv32um` tests*
 - [x] **FPGA:** the design [fits the chip](docs/development.md#sizes-and-speed) and runs on the real board at 18 MHz, a clock made by the [PLL](docs/memory.md#clock-and-reset)
 
 Later ideas: predicting `jal`, a faster LSU (early loads, store forwarding), forwarding results straight to

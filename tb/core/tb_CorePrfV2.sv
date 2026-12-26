@@ -21,6 +21,9 @@
 // 8. Random programs as in 6, with loads and stores of all sizes to a few words, so
 //    they often use the same address. Addresses come from registers too.
 // 9. The same with a slow bus that also stalls at random.
+// 10. A hand-written system call, and what one costs.
+// 11. Random programs as in 8, with CSR instructions, ecall and mret, half of them with a
+//    slow bus. A handler behind the functions answers every ecall.
 //
 // Add +profile for repeatable programs and per-program pipeline counters.
 // For a longer run, after make test: vvp build/CorePrfV2_sim.out +programs=20
@@ -124,6 +127,46 @@ module tb_CorePrfV2;
     logic [31:0] regs [32];
     logic [31:0] model_mem [MEM_WORDS];
 
+    // The CSRs, and what an instruction with the opcode SYSTEM does to them
+    localparam logic [31:0] ECALL = 32'h0000_0073, MRET = 32'h3020_0073;
+    logic [31:0] m_scratch, m_tvec, m_epc, m_cause, m_status;
+
+    function automatic logic [31:0] csr_read(input logic [11:0] number);
+        case (number)
+            12'h340: return m_scratch;
+            12'h305: return m_tvec;
+            12'h341: return m_epc;
+            12'h342: return m_cause;
+            12'h300: return m_status;
+            default: return 0;
+        endcase
+    endfunction
+
+    task automatic system(input logic [31:0] ins, pc);
+        logic [31:0] src, value;
+        src = ins[14] ? 32'(ins[19:15]) : regs[ins[19:15]];
+        value = csr_read(ins[31:20]);
+        case (ins[13:12])
+            1: value = src;
+            2: value = value | src;
+            3: value = value & ~src;
+            default: ;
+        endcase
+        if (ins == ECALL) begin
+            m_epc = pc; m_cause = 11;
+            m_status = 32'h1800 | (m_status[3] ? 32'h80 : 32'h0);
+        end else if (ins == MRET)
+            m_status = 32'h1880 | (m_status[7] ? 32'h08 : 32'h0);
+        else if (ins[14:12] != 0) case (ins[31:20])
+            12'h340: m_scratch = value;
+            12'h305: m_tvec    = value & 32'hFFFF_FFFC;
+            12'h341: m_epc     = value & 32'hFFFF_FFFC;
+            12'h342: m_cause   = value & 32'h8000_000F;
+            12'h300: m_status  = (value & 32'h0000_0088) | 32'h1800;
+            default: ;
+        endcase
+    endtask
+
     function automatic logic is_store(input logic [31:0] ins);
         return ins[6:0] == 7'h23;
     endfunction
@@ -162,6 +205,7 @@ module tb_CorePrfV2;
         if (ins[6:0] == 7'h17) return pc + {ins[31:12], 12'b0};
         if (ins[6:0] == 7'h6F || ins[6:0] == 7'h67) return pc + 4;   // jal, jalr: the link
         if (ins[6:0] == 7'h03) return load(ins);
+        if (ins[6:0] == 7'h73) return csr_read(ins[31:20]);
         case (ins[14:12])
             0: return (ins[5] && ins[30]) ? a - b : a + b;
             1: return a << b[4:0];
@@ -181,6 +225,7 @@ module tb_CorePrfV2;
         b = regs[ins[24:20]];
         flip = 32'h8000_0000;
         if (ins[6:0] == 7'h6F || ins[6:0] == 7'h67) return 1'b1;
+        if (ins == ECALL || ins == MRET) return 1'b1;
         if (ins[6:0] != 7'h63) return 1'b0;
         case (ins[14:12])
             0: return a == b;
@@ -195,6 +240,8 @@ module tb_CorePrfV2;
     function automatic logic [31:0] next_pc(input logic [31:0] ins, pc);
         logic [31:0] sum;
         if (!jumps(ins)) return pc + 4;
+        if (ins == ECALL) return m_tvec;
+        if (ins == MRET) return m_epc;
         if (ins[6:0] == 7'h6F)
             return pc + {{12{ins[31]}}, ins[19:12], ins[20], ins[30:21], 1'b0};
         if (ins[6:0] == 7'h67) begin
@@ -258,6 +305,8 @@ module tb_CorePrfV2;
     // and x31 (start of the data), so they always end and never overwrite their code.
     int at;                                // Next free word
     logic use_memory = 0;                  // also emit loads and stores
+    logic use_system = 0;                  // also emit CSR instructions and mret
+    logic use_ecall = 0;                   // and ecall: not in the handler, which would never end
 
     task automatic emit(input logic [31:0] ins);
         mem[at] = ins;
@@ -286,6 +335,32 @@ module tb_CorePrfV2;
         return lx(funct3, rd, base, offset);
     endfunction
 
+    function automatic logic [31:0] csr(input int funct3, rd, number, rs1);
+        return {12'(number), 5'(rs1), 3'(funct3), 5'(rd), 7'h73};
+    endfunction
+
+    // An ecall, or a CSR instruction. Not for mtvec and mepc, which hold addresses
+    function automatic logic [31:0] random_system();
+        int rd, number;
+        if (use_ecall && $urandom % 3 == 0) return ECALL;
+        case ($urandom % 4)
+            0: number = 'h342;
+            1: number = 'h300;
+            default: number = 'h340;
+        endcase
+        rd = pick_reg();
+        if (rd >= 26) rd = 6;
+        return csr(($urandom % 2) * 4 + 1 + $urandom % 3, rd, number, pick_reg());
+    endfunction
+
+    // x28 = the address of a word of the program: auipc x28, %hi; addi x28, x28, %lo
+    task automatic emit_address(input int word);
+        int offset;
+        offset = (word - at) * 4;
+        emit({20'((offset + 'h800) >>> 12), 5'd28, 7'h17});
+        emit(addi(28, 28, offset));
+    endtask
+
     // n random instructions. Branches and jumps only skip forward, at most to the
     // instruction after the last one
     task automatic emit_body(input int n);
@@ -297,7 +372,8 @@ module tb_CorePrfV2;
             if (offset > 6) offset = 6;
             funct3 = $urandom % 6;
             if (funct3 > 1) funct3 += 2;   // 2 and 3 aren't branches
-            case ($urandom % 8)
+            if (use_system && $urandom % 6 == 0) emit(random_system());
+            else case ($urandom % 8)
                 0, 1: emit(branch(funct3, pick_reg(), pick_reg(), offset));
                 2:    emit(jal(($urandom % 2) * 5, offset));
                 3, 4, 5: if (use_memory) begin
@@ -334,13 +410,34 @@ module tb_CorePrfV2;
             emit(jalr(0, 29, $urandom % 2));   // bit 0 must be ignored
         end
 
+        if (use_system) begin              // The handler, behind them
+            at = 3300;
+            use_ecall = 0;
+            emit_body($urandom % 8);
+            emit(csr(2, 5, 'h341, 0));     // x5 = mepc + 4: behind the ecall
+            emit(addi(5, 5, 4));
+            emit(csr(1, 0, 'h341, 5));
+            emit_body($urandom % 8);
+            emit(MRET);
+            use_ecall = 1;
+        end
+
         at = 0;
+        if (use_system) begin
+            emit_address(3300);
+            emit(csr(1, 0, 'h305, 28));    // mtvec
+        end
         emit({20'h00004, 5'd31, 7'h37});                              // x31 = DATA
         emit(addi(31, 31, DATA - 'h4000));
         emit(addi(26, 0, 0));
         emit(addi(27, 31, 0));
         while (at < 1500) begin
-            case ($urandom % 4)
+            if (use_system && $urandom % 8 == 0) begin                // mret as a jump
+                emit_address(at + 4 + $urandom % 3);
+                emit(csr(1, 0, 'h341, 28));
+                emit(MRET);
+                emit_body(3);
+            end else case ($urandom % 4)
                 0: emit_body(1 + $urandom % 10);
                 1, 2: begin                                           // a loop
                     emit(addi(30, 0, 1 + $urandom % 6));
@@ -372,7 +469,7 @@ module tb_CorePrfV2;
     // ---------------- Run ----------------
     logic [31:0] pcs [$];                  // PC of every instruction in the ROB
     logic        preds [$];                // and whether it was predicted taken
-    int wrong_guesses = 0, right_taken = 0, loads = 0, stores = 0;
+    int wrong_guesses = 0, right_taken = 0, loads = 0, stores = 0, ecalls = 0, mrets = 0;
     int first_commit, last_commit;         // cycles, the first after reset is 1
     int skip = 0;                          // first_commit is the one after this many
 
@@ -408,6 +505,7 @@ module tb_CorePrfV2;
         // The model starts with the values in the register file.
         for (int r = 0; r < 32; r++) regs[r] = dut.back_end.prf.bram0[r];
         for (int i = 0; i < MEM_WORDS; i++) model_mem[i] = mem[i];
+        m_scratch = 0; m_tvec = 0; m_epc = 0; m_cause = 0; m_status = 32'h1800;
         rst = 0;
 
         for (int cycle = 1; done < n; cycle++) begin
@@ -455,6 +553,9 @@ module tb_CorePrfV2;
                                            ins, dut.redirect_pc, next));
                     end else if (pred) right_taken++;
                     model_pc = next;
+                    if (ins == ECALL) ecalls++;
+                    if (ins == MRET) mrets++;
+                    if (ins[6:0] == 7'h73) system(ins, pc);
                     if (ins[6:0] == 7'h03) loads++;
                     if (is_store(ins)) begin
                         stores++;
@@ -483,7 +584,7 @@ module tb_CorePrfV2;
                     if (trace) begin
                         if (e.write) $display("  cycle %2d  %h %h x%0d=%h%s", cycle, pc, ins, e.rd, got, wrong ? "  wrong guess" : "");
                         else if (is_store(ins)) $display("  cycle %2d  %h %h memory[%h]=%h", cycle, pc, ins, {a[31:2], 2'b00}, mem[a[13:2]]);
-                        else         $display("  cycle %2d  %h %h%s", cycle, pc, ins, wrong ? "  wrong guess" : "");
+                        else         $display("  cycle %2d  %h %h%s", cycle, pc, ins, !wrong ? "" : ins[6:0] == 7'h73 ? "  jumps" : "  wrong guess");
                     end
                     done++;
                 end
@@ -704,6 +805,68 @@ module tb_CorePrfV2;
         end
         $display("-- %0d of them with a slow bus: %0d instructions in %0d cycles",
                  programs, programs * LENGTH, length);
+
+        // ------------------------------------------------------------
+        $dumpon;
+        bus_latency = 1; bus_stalls = 0;
+        $display("-- a system call");
+        clear_memory();
+        at = 0;
+        emit_address(16);
+        emit(csr(1, 0, 'h305, 28));                               // csrw  mtvec, x28
+        emit(csr(6, 0, 'h300, 8));                                // csrsi mstatus, 8
+        emit(addi(10, 0, 20));                                    // addi  x10, x0, 20
+        emit(ECALL);
+        emit(jal(0, 2));                                          // Never predicted: a younger wrong guess
+        emit(NOP);
+        emit(csr(2, 13, 'h300, 0));                               // csrr  x13, mstatus
+        at = 16;                                                  // The handler
+        emit(csr(2, 11, 'h342, 0));                               // csrr  x11, mcause
+        emit(csr(2, 12, 'h300, 0));                               // csrr  x12, mstatus
+        emit(csr(2, 5, 'h341, 0));                                // csrr  x5, mepc
+        emit(addi(5, 5, 4));                                      // addi  x5, x5, 4
+        emit(csr(1, 0, 'h341, 5));                                // csrw  mepc, x5
+        emit(addi(10, 10, 1));                                    // addi  x10, x10, 1
+        emit(MRET);
+        run("system call", 15, 1);
+        checks++;
+        if (regs[10] != 21 || regs[11] != 11 || regs[12] != 32'h1880 || regs[13] != 32'h1888)
+            fail("system call: wrong final values");
+
+        // The same handler, without looking at mcause and mstatus: 5 instructions
+        clear_memory();
+        at = 0;
+        emit_address(240);
+        emit(csr(1, 0, 'h305, 28));
+        for (int i = 0; i < 200; i++) emit(ECALL);
+        at = 240;
+        emit(csr(2, 5, 'h341, 0));
+        emit(addi(5, 5, 4));
+        emit(csr(1, 0, 'h341, 5));
+        emit(addi(10, 10, 1));
+        emit(MRET);
+        skip = 3 + 6 * 100;
+        run("system calls", 3 + 6 * 200, 0);
+        skip = 0;
+        // From the first commit after 100 calls to the last mret
+        $display("-- 100 system calls with a handler of 5 instructions: %0d cycles", last_commit - first_commit);
+
+        $dumpoff;
+        use_system = 1;
+        length = 0; loads = 0; stores = 0; wrong_guesses = 0; ecalls = 0; mrets = 0;
+        for (int p = 0; p < 2 * programs; p++) begin
+            start_program(4 * programs + p);
+            bus_latency = p < programs ? 1 : 1 + 2 * (p - programs);
+            bus_stalls  = p < programs ? 0 : 30;
+            random_jump_program();
+            run($sformatf("random system %0d", p), LENGTH, 0);
+            length += last_commit;
+        end
+        $display("-- %0d random programs with CSR instructions, ecall and mret: %0d instructions in %0d cycles",
+                 2 * programs, 2 * programs * LENGTH, length);
+        $display("   ecalls %0d, mrets %0d, loads %0d, stores %0d, flushes %0d", ecalls, mrets, loads, stores, wrong_guesses);
+        checks++;
+        if (errors == 0 && (ecalls < 50 * programs || mrets < ecalls)) fail("random system: too few system calls");
 
         $display("checks %0d, errors %0d, instructions committed %0d", checks, errors, total);
         if (errors == 0) $display("PASS");

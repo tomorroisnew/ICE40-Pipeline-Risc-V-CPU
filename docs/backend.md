@@ -158,9 +158,9 @@ same cycle, so everything reaches the unit together.
 
 ### Execution units
 
-`PrfALU_optimized`, `PrfBRU`, `PrfCSR` and `PrfLSUV2` today. All units have the same interface: see
-[execution units](execution-units.md). The BRU also gives the front end `redirect_pc`, and the LSU has the data
-memory port and `fetch_blocked`.
+`PrfALU_optimized`, `PrfBRU`, `PrfCSRV2` and `PrfLSUV2` today. All units have the same interface: see
+[execution units](execution-units.md). The BRU and the CSR unit also give an address to restart at, and
+`PrfBackEnd` sends one of them to the front end as `redirect_pc`. The LSU has the data memory port and `fetch_blocked`.
 
 ### PrfWriteBack
 

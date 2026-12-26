@@ -8,6 +8,7 @@
 //    order, delays `taken`, commits in order and flushes.
 //
 // redirect_pc is only checked in the cycle of a flush: that is when fetch uses it.
+// redirect_valid must be 1 from the cycle after a wrong guess until the flush.
 // Signed compares are worked out without $signed, so the same mistake can't hide
 // in both the unit and the test.
 module tb_PrfBRU;
@@ -25,7 +26,7 @@ module tb_PrfBRU;
     logic [ROB_BITS-1:0]  rob_idx = '0, rob_head = '0;
     instruction_entry_t payload = '0;
     prf_exec_result_t   result;
-    logic        unit_ready;
+    logic        unit_ready, redirect_valid;
     logic [31:0] redirect_pc;
 
     PrfBRU dut (.*);
@@ -174,8 +175,10 @@ module tb_PrfBRU;
         tick;
         idle_inputs; taken = '0;
         tick;                              // Write-back
-        if (wrong) #2 check("redirect_pc", redirect_pc, next);
+        #2 check("redirect_valid", 32'(redirect_valid), 32'(wrong));
+        if (wrong) check("redirect_pc", redirect_pc, next);
         do_flush;                          // Commit
+        check("redirect_valid after the flush", 32'(redirect_valid), 0);
     endtask
 
     task automatic test_instructions;
@@ -327,6 +330,7 @@ module tb_PrfBRU;
         logic commit, send_next;
         logic [ROB_BITS-1:0] i, next_idx;
         int wrong_seen;
+        logic saved;
         do_reset;
         head = '0; count = 0; arriving = 0; pending = 0; wrong_seen = 0;
 
@@ -335,6 +339,7 @@ module tb_PrfBRU;
             rob_head = head;
             commit   = !rst && count > 0 && m_state[head] == DONE && now >= m_commit_at[head];
             flush    = commit && m_wrong[head];
+            saved    = wrong_seen > 0;     // Before the one that arrives now
 
             if (arriving) begin
                 i = arriving_idx;
@@ -351,6 +356,7 @@ module tb_PrfBRU;
             taken[BRU] = pending && ($urandom % 3 != 0);
 
             @(negedge clk); #2;
+            check("random: redirect_valid", 32'(redirect_valid), 32'(saved));
             if (flush) check("random: redirect_pc", redirect_pc, m_next[head]);
             else if (!rst) begin
                 check("random: result.done", 32'(result.done), 32'(pending));

@@ -1,5 +1,5 @@
 // The one-width-prf back end: dispatch, issue, execute, write-back and commit.
-// Only connections. The units so far: ALU, BRU and LSU.
+// Only connections, and the choice of redirect_pc. The units so far: ALU, BRU, LSU and CSR.
 module PrfBackEnd (
     input logic clk, rst,
 
@@ -65,6 +65,11 @@ module PrfBackEnd (
     assign results[7] = '0;
 
     assign redirect_valid = flush;
+
+    // Multiplexer of jumps. Right now, priority is csr > bru.
+    logic        csr_redirect_valid, bru_redirect_valid;
+    logic [31:0] csr_redirect_pc, bru_redirect_pc;
+    assign redirect_pc = csr_redirect_valid ? csr_redirect_pc : bru_redirect_pc;
 
     PrfDispatcherV2 dispatcher (
         .clk(clk),
@@ -180,7 +185,8 @@ module PrfBackEnd (
         .taken(taken),
         .unit_ready(unit_ready[cpu_pkg::BRU]),
         .rob_head(rob_head),
-        .redirect_pc(redirect_pc)
+        .redirect_valid(bru_redirect_valid),
+        .redirect_pc(bru_redirect_pc)
     );
 
     PrfLSUV2 lsu (
@@ -207,7 +213,7 @@ module PrfBackEnd (
         .maskwren(maskwren)
     );
 
-    PrfCSR csr (
+    PrfCSRV2 csr (
         .clk(clk),
         .rst(rst),
         .flush(flush),
@@ -219,7 +225,9 @@ module PrfBackEnd (
         .payload(payload),
         .result(results[cpu_pkg::CSR]),
         .taken(taken),
-        .unit_ready(unit_ready[cpu_pkg::CSR])
+        .unit_ready(unit_ready[cpu_pkg::CSR]),
+        .redirect_valid(csr_redirect_valid),
+        .redirect_pc(csr_redirect_pc)
     );
 
     PrfWriteBack write_back (

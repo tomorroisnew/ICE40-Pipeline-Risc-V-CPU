@@ -27,6 +27,7 @@ module PrfBRU (
 
     // Expose to instruction fetcher, 
     //or anything that needs to know the direction on a flush
+    output logic redirect_valid, // redirect_pc holds the address of a wrong prediction
     output logic [31:0] redirect_pc
 );
     logic [31:0] instruction, pc;
@@ -77,6 +78,7 @@ module PrfBRU (
 
     logic [cpu_pkg::ROB_BITS-1:0] oldest_mispredict;
     logic mispredict_valid;
+    assign redirect_valid = mispredict_valid;
     // Store the redirect pc of a wrong prediction. 
     always_ff @( posedge clk ) begin
         if (rst || flush) begin
