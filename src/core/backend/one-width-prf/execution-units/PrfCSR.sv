@@ -1,6 +1,6 @@
 module PrfCSR (
     input logic clk, rst,
-    input logic flush, // From rob: drop the held result
+    input logic flush, // From rob: not used, nothing is kept here
 
     // From PrfRegFile
     input logic [31:0] rdata0, rdata1,
@@ -24,7 +24,6 @@ module PrfCSR (
 );
 
     cpu_pkg::prf_exec_result_t computed; // This cycle's result
-    cpu_pkg::prf_exec_result_t held;     // A result that wasn't taken
     logic [31:0] alu_result;
 
     logic [2:0] funct3;
@@ -130,13 +129,9 @@ module PrfCSR (
         end
     end
 
-    // The held result goes first
-    assign result     = held.done ? held : computed;
-    assign unit_ready = !(result.done && !taken[cpu_pkg::CSR]);
-
-    always_ff @(posedge clk) begin
-        if (rst || flush)     held <= '0;
-        else if (!unit_ready) held <= result; // Not taken: keep it
-        else                  held <= '0;
-    end
+    // No held register: a CSR instruction only runs when it is the oldest. The LSU is the
+    // only unit that goes first in write-back, and it also runs only the oldest one, so
+    // they never finish together and this result is always taken
+    assign result     = computed;
+    assign unit_ready = 1'b1;
 endmodule

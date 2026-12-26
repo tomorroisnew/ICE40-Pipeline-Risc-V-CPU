@@ -50,7 +50,7 @@ The iCE40 UP5K has 5,280 logic cells and 30 block RAMs.
 | `FrontEndV2` | 412 | 0 | |
 | `InstructionBuffer` (4 entries) | 689 | 0 | |
 | `InstructionBufferV2` (2 entries) | 72 | 0 | |
-| `PrfDispatcherV2` | 886 | 6 | |
+| `PrfDispatcherV2` | 892 | 6 | |
 | `PrfDispatcher` (not used) | 857 | 6 | 19 |
 | `PrfIssueQueue` | 165 | 0 | |
 | `PrfReorderBuffer` | 107 | 2 | 59 |
@@ -62,7 +62,7 @@ The iCE40 UP5K has 5,280 logic cells and 30 block RAMs.
 | `PrfBRU` | 260 | 0 | 21 |
 | `PrfLSUV2` | 345 | 5 | |
 | `PrfLSU` (not used) | 366 | 5 | 38 |
-| `PrfCSR` | 225 | 0 | |
+| `PrfCSR` | 210 | 0 | |
 | `PrfWriteBack` (4 units connected) | 131 | 0 | |
 | `ICache` | 268 | 5 | 39 |
 | `DCache` | 364 | 3 | 40 |
@@ -72,15 +72,15 @@ The iCE40 UP5K has 5,280 logic cells and 30 block RAMs.
 | `spixpress` | 106 | 0 | |
 | `wbuart` (4-byte buffers, as used) | 316 | 0 | |
 | `MemorySystem` (RAM, flash and UART) | 480 | 0 (2 SPRAM) | |
-| **`CorePrfV1`** | **3,311** | **22** | |
-| **`CorePrfV2`** (with both caches) | **3,602** | **30** | |
+| **`CorePrfV1`** | **3,245** | **22** | |
+| **`CorePrfV2`** (with both caches) | **3,537** | **30** | |
 
 Both buffer rows give standalone sizes with both outputs available. The one-wide back end uses only
 the oldest output of the instruction buffer, so synthesis can remove the second read port.
 
-The whole chip (`Soc`) uses 4,104 LUTs and 5,022 of 5,280 logic cells (95.1%), all 30 block RAMs, 2 of the 4 SPRAMs
-and the PLL. That leaves 258 logic cells. The CPU runs at [18 MHz](memory.md#clock-and-reset). That is about the maximum: depending on
-the layout, the estimate is 18.2 to 19.0 MHz. If a layout says `FAIL`, try another one with `--seed 2` for `nextpnr`, or
+The whole chip (`Soc`) uses 4,021 LUTs and 4,897 of 5,280 logic cells (92.7%), all 30 block RAMs, 2 of the 4 SPRAMs
+and the PLL. That leaves 383 logic cells. The CPU runs at [18 MHz](memory.md#clock-and-reset). That is about the maximum: depending on
+the layout, the estimate is 18.3 to 19.1 MHz. If a layout says `FAIL`, try another one with `--seed 2` for `nextpnr`, or
 `NEXTPNR="nextpnr-ice40 --seed 2"` for `make pnr`.
 
 **MHz alone** is one module placed between registers, its best case. Together they are slower, because a signal passes

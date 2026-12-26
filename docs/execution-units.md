@@ -176,7 +176,10 @@ Works for the registers below; 1 cycle. Traps are the next step. CSRs are the CP
 - **A CSR instruction waits in the issue queue until it is the oldest**, because its write can't be undone, like a store's.
   Waiting inside the unit doesn't work: it has room for one instruction, so a younger one could take the place while the
   older one still waits for its input. Then both wait forever.
-- **A flush doesn't change the registers.** It only drops a result that wasn't taken yet.
+- **It has no `held` register**, because its result is always taken. Only the LSU goes first in write-back, and it also runs
+  only the oldest instruction, so the two never finish together. If loads ever run early, or a unit gets a higher number
+  than the LSU, `held` has to come back.
+- **A flush doesn't change the registers.**
 
 | Address | Register | Bits that exist | For |
 |---|---|---|---|
