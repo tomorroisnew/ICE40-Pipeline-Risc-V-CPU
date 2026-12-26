@@ -78,7 +78,7 @@ module tb_PrfIssueQueue;
     function automatic int m_pick();
         m_pick = -1;
         for (int i = 0; i < ROB_SIZE; i++)
-            if (m_used[i] && m_r1[i] && m_r2[i] && unit_ready[m_unit[i]] && (m_pick < 0 || m_seq[i] < m_seq[m_pick]))
+            if (m_used[i] && m_r1[i] && m_r2[i] && unit_ready[m_unit[i]] && (m_unit[i] != CSR || i == int'(rob_head)) && (m_pick < 0 || m_seq[i] < m_seq[m_pick]))
                 m_pick = i;
     endfunction
 
@@ -361,7 +361,7 @@ module tb_PrfIssueQueue;
 
         section("each unit number has its own bit");
         for (int u = 1; u <= 6; u++) begin
-            do_reset();
+            do_reset(u % ROB_SIZE);
             unit_ready = ~(8'b1 << u);
             cycle(1, entry(u % ROB_SIZE, 1, 1, 2, 1, 34, execution_units_e'(u)));
             cycle(); expect_eq("only its own unit is busy", r_issued, -1);

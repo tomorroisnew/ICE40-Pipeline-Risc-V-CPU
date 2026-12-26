@@ -188,7 +188,7 @@ the cache that has the bus, and holds the other one back with `STALL`. The memor
 
 - **Every request signal except `STB` goes to all devices.** The decoder makes a separate `STB` for each.
 - **The VGA doesn't exist yet.** It answers 0 at once.
-- **`INITIAL_SETUP(156)`** sets the UART's speed: 115200 bits per second at 18 MHz. Change it together with the
+- **`INITIAL_SETUP(18)`** sets the UART's speed: 1 Mbit per second at 18 MHz. Change it together with the
   [clock](#clock-and-reset).
 
 | Port | Dir | Meaning |

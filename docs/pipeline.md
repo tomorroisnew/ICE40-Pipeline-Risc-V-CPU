@@ -42,7 +42,7 @@ Without dependencies, one instruction commits every cycle.
 | Where | What for |
 |---|---|
 | Dispatch | The issue queue or ROB is full, or no physical register is free. Rename and the instruction buffer wait behind it |
-| Issue queue | An input isn't written yet, its unit is busy, or an older one goes first |
+| Issue queue | An input isn't written yet, its unit is busy, or an older one goes first. A CSR instruction: it isn't the oldest yet |
 | Unit | Another unit's result goes first. In the LSU: it isn't the oldest yet |
 | ROB | Older instructions haven't committed |
 

@@ -49,7 +49,9 @@ module PrfIssueQueue (
         oldest_age = 0;
         for (int i = 0; i < cpu_pkg::ISSUE_QUEUE_SIZE; i++) begin
             if (!free[i] && kwewe_ready1[i] == 1'b1 && kwewe_ready2[i] == 1'b1
-                    && unit_ready[kwewe_unit[i]] == 1'b1) begin
+                    && unit_ready[kwewe_unit[i]] == 1'b1
+                    && (kwewe_unit[i] != cpu_pkg::CSR || kwewe_rob[i] == rob_head)) // Only when it can commit instantly
+                    begin 
                 if (!ready || cpu_pkg::ROB_BITS'(kwewe_rob[i] - rob_head) < oldest_age) begin
                     oldest_age = kwewe_rob[i] - rob_head;
                     to_execute = cpu_pkg::ISSUE_QUEUE_BITS'(i);

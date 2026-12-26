@@ -39,7 +39,7 @@ everything younger is thrown away and fetch restarts at the right address.
 | [Front end](frontend.md) | Fetcher, branch predictor, instruction buffer, and their interfaces |
 | [Back end](backend.md) | How out of order works here, and the interface of every module |
 | [Pipeline](pipeline.md) | What happens in each cycle, with examples |
-| [Execution units](execution-units.md) | What a unit must do; the ALU, BRU and LSU; plans for the CSR unit and MDU |
+| [Execution units](execution-units.md) | What a unit must do; the ALU, BRU, LSU and CSR unit; plans for traps and the MDU |
 | [Adding a unit](adding-a-unit.md) | Step by step, with code to start from |
 | [Memory](memory.md) | Memory ports, the caches, the Wishbone bus, the RAM, plans for the FPGA |
 | [Devices](mmio.md) | Memory-mapped I/O: address map, rules for a device, and each device |

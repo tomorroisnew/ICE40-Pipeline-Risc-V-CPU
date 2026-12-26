@@ -115,8 +115,8 @@ written by Dan Gisselquist of [ZipCPU](https://github.com/ZipCPU/qspiflash) and 
 ### UART
 
 Text to and from a PC, over the board's USB cable. A UART sends a byte over one wire, one bit after the other: a 0 to start,
-8 bits with the lowest first, and a 1 to stop. There is no clock wire, so both sides must agree on the speed: 115200 bits per
-second, which is 156 clock cycles per bit at 18 MHz. A byte takes 1560 cycles.
+8 bits with the lowest first, and a 1 to stop. There is no clock wire, so both sides must agree on the speed: 1 Mbit per
+second, which is 18 clock cycles per bit at 18 MHz. A byte takes 180 cycles.
 
 It is `wbuart`, written by Dan Gisselquist of [ZipCPU](https://github.com/ZipCPU/wbuart32), under the GPL v3 and with small
 changes ([credits](../README.md#credits)).
@@ -147,7 +147,8 @@ int read_char(void) {
 
 - **Two small buffers**, one per direction, so the program and the wire don't have to keep the same pace. Each holds 3
   bytes. Bigger ones would become block RAM, and none is left.
-- **Bytes can get lost silently.** One that is sent without room, or arrives while the buffer is full, is dropped.
+- **Bytes can get lost silently.** One that is sent without room, or arrives while the buffer is full, is dropped. When
+  the PC sends without a pause, the buffer is full after 540 cycles.
 - **It never stalls** and answers after two cycles.
 - **Its interrupt outputs are open**, because the CPU has no interrupts yet.
 

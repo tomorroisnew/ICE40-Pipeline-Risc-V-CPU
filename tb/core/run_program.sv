@@ -40,7 +40,7 @@ module run_program;
     logic led, flash_cs_n, flash_mosi, flash_miso, to_pc, from_pc;
     wire  flash_sck;
     FlashChip chip (.cs_n(flash_cs_n), .sck(flash_sck), .mosi(flash_mosi), .miso(flash_miso));
-    UartTerminal #(.BIT_TIME(1560.0)) pc (.rx(to_pc), .tx(from_pc));    // 156 cycles per bit
+    UartTerminal #(.BIT_TIME(180.0)) pc (.rx(to_pc), .tx(from_pc));     // 18 cycles per bit
     Soc soc (.uart_rx(from_pc), .uart_tx(to_pc), .*);
 
     string name;

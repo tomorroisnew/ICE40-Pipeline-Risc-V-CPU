@@ -61,8 +61,6 @@ module PrfBackEnd (
     assign results[cpu_pkg::ALU2] = '0;
     assign unit_ready[cpu_pkg::MDU] = 1'b0;
     assign results[cpu_pkg::MDU] = '0;
-    assign unit_ready[cpu_pkg::CSR] = 1'b0;
-    assign results[cpu_pkg::CSR] = '0;
     assign unit_ready[7] = 1'b0;
     assign results[7] = '0;
 
@@ -207,6 +205,21 @@ module PrfBackEnd (
         .data_write(data_write),
         .write_enable(write_enable),
         .maskwren(maskwren)
+    );
+
+    PrfCSR csr (
+        .clk(clk),
+        .rst(rst),
+        .flush(flush),
+        .rdata0(rdata0),
+        .rdata1(rdata1),
+        .unit_valid(unit_valid),
+        .pd(execute_pd),
+        .rob_idx(execute_rob_idx),
+        .payload(payload),
+        .result(results[cpu_pkg::CSR]),
+        .taken(taken),
+        .unit_ready(unit_ready[cpu_pkg::CSR])
     );
 
     PrfWriteBack write_back (

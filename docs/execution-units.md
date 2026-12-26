@@ -160,14 +160,42 @@ Ways to make it faster:
 The first two need all store addresses at once. A block RAM shows one row at a time, so those addresses would
 have to move to flip-flops.
 
-## CSR unit (planned)
+## CSR unit
 
-Control registers and traps; 1 cycle. `rd` gets the old value.
+Works for the registers below; 1 cycle. Traps are the next step. CSRs are the CPU's control registers. They are separate from
+`x0`–`x31`, and only the CSR instructions reach them. `rd` gets the old value, and the register changes in the same cycle:
 
-- CSR instructions must wait until they are the oldest, because their write can't be undone either.
-- **Traps** (illegal instruction, bad address, `ecall`, ...) work like a wrong guess: the instruction
-  is marked, and when it is the oldest, everything is flushed. But it doesn't commit. Its address goes
-  to `mepc`, the reason to `mcause`, and fetch restarts at `mtvec`. `mret` goes back to `mepc`.
+| `funct3[1:0]` | Instruction | New value |
+|---|---|---|
+| `01` | `csrrw` | `src` |
+| `10` | `csrrs` | `old \| src`: sets bits |
+| `11` | `csrrc` | `old & ~src`: clears bits |
+
+`src` is `rs1`, or, if `funct3[2]` is 1 (`csrrwi`, ...), the 5 bits of the `rs1` field as a number.
+
+- **A CSR instruction waits in the issue queue until it is the oldest**, because its write can't be undone, like a store's.
+  Waiting inside the unit doesn't work: it has room for one instruction, so a younger one could take the place while the
+  older one still waits for its input. Then both wait forever.
+- **A flush doesn't change the registers.** It only drops a result that wasn't taken yet.
+
+| Address | Register | Bits that exist | For |
+|---|---|---|---|
+| `0x340` | `mscratch` | All | Anything the program wants to keep |
+| `0x305` | `mtvec` | `[31:2]` | Where a trap jumps to |
+| `0x341` | `mepc` | `[31:2]` | Where the trap happened |
+| `0x342` | `mcause` | 31, `[3:0]` | Why it happened |
+| `0x300` | `mstatus` | 3 (`MIE`), 7 (`MPIE`) | Interrupts on or off, now and before the trap. `[12:11]` is always `11` |
+
+The other bits always read the same, so they need no flip-flops. Any other address reads 0, and writing it does nothing. The
+hardware doesn't use the values yet, so today a program can only read and write them.
+
+`PrfCSR` has the interface above and no other ports.
+
+### Traps (planned)
+
+A trap (illegal instruction, bad address, `ecall`, ...) works like a wrong guess: the instruction is marked, and when it is
+the oldest, everything is flushed. But it doesn't commit. Its address goes to `mepc`, the reason to `mcause`, and fetch
+restarts at `mtvec`. `mret` goes back to `mepc`. Until then, `ecall`, `ebreak` and `mret` do nothing.
 
 ## MDU (planned)
 

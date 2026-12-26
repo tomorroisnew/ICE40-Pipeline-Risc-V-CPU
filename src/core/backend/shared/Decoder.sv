@@ -25,7 +25,7 @@ module Decoder (
             7'b1100111 : begin unit = cpu_pkg::BRU; write_register = 1'b1; end // jalr
             7'b0010111 : begin unit = cpu_pkg::ALU1; write_register = 1'b1; end // auipc
             7'b0110111 : begin unit = cpu_pkg::ALU1; write_register = 1'b1; end // lui
-            7'b1110011 : begin unit = cpu_pkg::CSR; write_register = 1'b0; end // csr
+            7'b1110011 : begin unit = cpu_pkg::CSR; write_register = instruction[14:12] != 3'b000; end // csr
             default: begin unit = cpu_pkg::NONE; write_register = 1'b0; end
         endcase
 

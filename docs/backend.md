@@ -3,7 +3,7 @@
 `PrfBackEnd` runs the instructions: one enters, one starts and one commits per cycle, but
 between entering and committing they can overtake each other.
 
-![Datapath of PrfBackEnd: dispatcher, issue queue, payload RAM, execute register and register file feed the ALU, BRU and LSU; write-back returns results to the dispatcher, issue queue, register file and ROB; the ROB commits and flushes.](backend-datapath.svg)
+![Datapath of PrfBackEnd: dispatcher, issue queue, payload RAM, execute register and register file feed the ALU, BRU, CSR unit and LSU; write-back returns results to the dispatcher, issue queue, register file and ROB; the ROB commits and flushes.](backend-datapath.svg)
 
 ## The main idea: renaming
 
@@ -32,7 +32,7 @@ of wrong instructions are never seen.
 - **`rob_idx` is an instruction's name.** It is its place in the ROB and its row in the payload
   RAM. To compare ages, use `rob_idx - rob_head` in `ROB_BITS` bits: smaller is older.
 - **`unit_valid`, `unit_ready`, `taken` and `results` have one slot per unit**, indexed by
-  `execution_units_e`. No shared module names a unit.
+  `execution_units_e`. No shared module names a unit, except the issue queue for its CSR rule.
 - **`flush` comes only from the ROB**, when the instruction that caused it is the oldest. So
   everything else is younger, and every module simply empties itself.
 - **`PrfBackEnd` only connects modules.** Logic goes inside them.
@@ -110,6 +110,7 @@ Combinational, inside the dispatcher.
 
 A few slots (`ISSUE_QUEUE_SIZE`) where instructions wait for their inputs. Each cycle, the **oldest** one whose inputs
 and unit are ready leaves. An older one that is still waiting doesn't block a younger one.
+A [CSR instruction](execution-units.md#csr-unit) leaves only when it is the oldest of all, at `rob_head`.
 
 | Signal | Dir | Meaning |
 |---|---|---|
@@ -117,7 +118,7 @@ and unit are ready leaves. An older one that is still waiting doesn't block a yo
 | `issue_full` | out | No free slot |
 | `wb_valid`, `wb_pd` [5:0] | in | This register is ready: wake up whoever waits for it |
 | `unit_ready` [7:0] | in | Which units can take an instruction |
-| `rob_head` [2:0] | in | The oldest instruction, to compare ages |
+| `rob_head` [2:0] | in | The oldest instruction, to compare ages, and the only one that may be a CSR instruction |
 | `flush` | in | Empty all slots |
 | `execute_ready`, `execute_payload` | out | An instruction leaves now, and which (`prf_issue_entry_t`) |
 
@@ -157,7 +158,7 @@ same cycle, so everything reaches the unit together.
 
 ### Execution units
 
-`PrfALU_optimized`, `PrfBRU` and `PrfLSUV2` today. All units have the same interface: see
+`PrfALU_optimized`, `PrfBRU`, `PrfCSR` and `PrfLSUV2` today. All units have the same interface: see
 [execution units](execution-units.md). The BRU also gives the front end `redirect_pc`, and the LSU has the data
 memory port and `fetch_blocked`.
 
@@ -208,8 +209,7 @@ the falling edge, so they see a write from the start of the same cycle.
 
 ## What doesn't work yet
 
-- **Only ALU instructions, branches and jumps run.** Anything else stops the CPU when it becomes the oldest, because no
-  unit finishes it.
-- **Instructions the decoder doesn't know** need a way to enter the ROB already finished.
+- **An instruction the decoder doesn't know stops the CPU**, `fence` too, because no unit finishes it. It needs a way to
+  enter the ROB already finished.
 - **Some instructions wait for a register they don't use:** `addi` has no `rs2`, but those bits are
   looked up anyway. The decoder needs `uses_rs1` and `uses_rs2` outputs.

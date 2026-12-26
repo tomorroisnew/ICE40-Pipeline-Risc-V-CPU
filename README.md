@@ -36,7 +36,8 @@ It runs programs with loops, function calls, loads and stores, through an instru
 - [x] **[UART](docs/mmio.md#uart):** text to and from a PC, in simulation
 - [ ] **Devices:** VGA ([address map](docs/mmio.md#address-map)). *Goal: `rv32ui` tests*
 - [x] **Rename stage:** [`PrfDispatcherV2`](docs/backend.md#prfdispatcherv2) reads the RAT one cycle before dispatch, which allows a [faster clock](docs/development.md#sizes-and-speed)
-- [ ] **System:** CSR unit, traps, MDU (multiply, divide). *Goal: `rv32um` tests*
+- [x] **[CSR unit](docs/execution-units.md#csr-unit):** the CSR instructions, `mscratch`, `mtvec`, `mepc`, `mcause` and `mstatus`, in simulation
+- [ ] **System:** traps, MDU (multiply, divide). *Goal: `rv32um` tests*
 - [x] **FPGA:** the design [fits the chip](docs/development.md#sizes-and-speed) and runs on the real board at 18 MHz, a clock made by the [PLL](docs/memory.md#clock-and-reset)
 
 Later ideas: predicting `jal`, a faster LSU (early loads, store forwarding), forwarding results straight to
@@ -109,7 +110,7 @@ riscv-none-elf-gcc -march=rv32i -mabi=ilp32 -O2 -ffreestanding -nostartfiles "-W
 riscv-none-elf-objcopy -O binary build/hello.elf build/hello.bin
 ```
 
-`hello.bin` is what goes into the flash chip. `rv32i` matters: the CPU has no multiply or divide instructions. Code, data and
+`hello.bin` is what goes into the flash chip. `rv32i` matters: the CPU has no multiply or divide instructions. A program that uses CSRs needs `rv32i_zicsr`. Code, data and
 stack share 64 KB of RAM. The `build` folder comes from step 2.
 
 **Your own program** is a `.c` file with a `main`: put its name in place of `hello`.
@@ -226,7 +227,7 @@ You only repeat these four after changing the CPU.
 iceprog -o 1M build/hello.bin
 ```
 
-**Run it.** Open the board's serial port at 115200 baud, then press **BTN2**, on the part of the board that can break off.
+**Run it.** Open the board's serial port at 1000000 baud, then press **BTN2**, on the part of the board that can break off.
 The program also starts by itself after a power-on or an `iceprog`, but often before the serial port is open.
 
 Other useful commands:

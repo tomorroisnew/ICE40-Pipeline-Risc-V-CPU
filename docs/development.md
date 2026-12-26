@@ -52,7 +52,7 @@ The iCE40 UP5K has 5,280 logic cells and 30 block RAMs.
 | `InstructionBufferV2` (2 entries) | 72 | 0 | |
 | `PrfDispatcherV2` | 886 | 6 | |
 | `PrfDispatcher` (not used) | 857 | 6 | 19 |
-| `PrfIssueQueue` | 152 | 0 | 29 |
+| `PrfIssueQueue` | 165 | 0 | |
 | `PrfReorderBuffer` | 107 | 2 | 59 |
 | `PrfRegFile` | 3 | 4 | 93 |
 | `PrfPayloadRam` | 1 | 5 | 128 |
@@ -62,7 +62,8 @@ The iCE40 UP5K has 5,280 logic cells and 30 block RAMs.
 | `PrfBRU` | 260 | 0 | 21 |
 | `PrfLSUV2` | 345 | 5 | |
 | `PrfLSU` (not used) | 366 | 5 | 38 |
-| `PrfWriteBack` (3 units connected) | 89 | 0 | 68 |
+| `PrfCSR` | 225 | 0 | |
+| `PrfWriteBack` (4 units connected) | 131 | 0 | |
 | `ICache` | 268 | 5 | 39 |
 | `DCache` | 364 | 3 | 40 |
 | `Arbiter` | 45 | 0 | 107 |
@@ -70,16 +71,16 @@ The iCE40 UP5K has 5,280 logic cells and 30 block RAMs.
 | `Spram` | 8 | 0 (2 SPRAM) | 74 |
 | `spixpress` | 106 | 0 | |
 | `wbuart` (4-byte buffers, as used) | 316 | 0 | |
-| `MemorySystem` (RAM, flash and UART) | 477 | 0 (2 SPRAM) | |
-| **`CorePrfV1`** | **3,034** | **22** | |
-| **`CorePrfV2`** (with both caches) | **3,301** | **30** | |
+| `MemorySystem` (RAM, flash and UART) | 480 | 0 (2 SPRAM) | |
+| **`CorePrfV1`** | **3,311** | **22** | |
+| **`CorePrfV2`** (with both caches) | **3,602** | **30** | |
 
 Both buffer rows give standalone sizes with both outputs available. The one-wide back end uses only
 the oldest output of the instruction buffer, so synthesis can remove the second read port.
 
-The whole chip (`Soc`) uses 3,803 LUTs and 4,575 of 5,280 logic cells (86.6%), all 30 block RAMs, 2 of the 4 SPRAMs
-and the PLL. That leaves 705 logic cells. The CPU runs at [18 MHz](memory.md#clock-and-reset). That is about the maximum: depending on
-the layout, the estimate is 17.9 to 19.3 MHz. If a layout says `FAIL`, try another one with `--seed 2` for `nextpnr`, or
+The whole chip (`Soc`) uses 4,104 LUTs and 5,022 of 5,280 logic cells (95.1%), all 30 block RAMs, 2 of the 4 SPRAMs
+and the PLL. That leaves 258 logic cells. The CPU runs at [18 MHz](memory.md#clock-and-reset). That is about the maximum: depending on
+the layout, the estimate is 18.2 to 19.0 MHz. If a layout says `FAIL`, try another one with `--seed 2` for `nextpnr`, or
 `NEXTPNR="nextpnr-ice40 --seed 2"` for `make pnr`.
 
 **MHz alone** is one module placed between registers, its best case. Together they are slower, because a signal passes
@@ -105,4 +106,5 @@ riscv-none-elf-objcopy -O verilog prog.elf prog.hex      # load with $readmemh, 
 ```
 
 Then [riscv-tests](https://github.com/riscv-software-src/riscv-tests) checks every instruction. Its standard
-setup code needs CSRs, so use a simpler `riscv_test.h` until the CSR unit exists.
+setup code needs traps, so use a simpler `riscv_test.h` until they exist. A program that uses CSRs needs
+`-march=rv32i_zicsr`.

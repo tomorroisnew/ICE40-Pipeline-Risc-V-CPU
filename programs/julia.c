@@ -6,7 +6,7 @@
 // The CPU can't multiply, so it looks squares up in a table. That is enough for a step:
 //     x * x - y * y    and    2 * x * y = (x + y) * (x + y) - x * x - y * y
 //
-// The CPU has no clock to look at either, but the UART is one: it sends 11520 letters per second.
+// The CPU has no clock to look at either, but the UART is one: it sends 100000 letters per second.
 // While the next picture is calculated, the UART always gets something to send, so the number of
 // letters is the time.
 #include "uart.h"
@@ -15,7 +15,7 @@
 #define HEIGHT  22
 #define STEPS   32                      // A point that is still here after 32 steps never leaves
 #define ONE     (1 << 11)               // Numbers have 11 bits behind the point: this is 1.0
-#define LETTERS_PER_SECOND 11520        // 115200 bits per second, 10 bits per letter
+#define LETTERS_PER_SECOND 100000       // 1 Mbit per second, 10 bits per letter
 
 // For each number of steps: the letter, and its colour (4 blue, 6 cyan, 2 green, 3 yellow, 1 red,
 // 5 pink, 7 white). The points that never leave stay black
@@ -41,14 +41,18 @@ static inline int square_of(int a) {
 }
 
 static inline int steps_of(int x, int y, int cx, int cy) {
-    int n;
-    for (n = 0; n < STEPS; n++) {
+    int n = 0;
+    while (1) {
         // Outside of -2.0 to 2.0? Then it flies away
         if ((unsigned)(x + 2 * ONE) > 4 * ONE || (unsigned)(y + 2 * ONE) > 4 * ONE) break;
         int xx = square_of(x), yy = square_of(y);
         if (xx + yy > 4 * ONE) break;
         y = square_of(x + y) - xx - yy + cy;
         x = xx - yy + cx;
+        if (++n % 4 == 0) {             // The UART only has room for 4 letters, so feed it often
+            if (n == STEPS) break;
+            feed_uart();
+        }
     }
     return n;
 }

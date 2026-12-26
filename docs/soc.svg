@@ -65,11 +65,14 @@ text{font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#000}
 <rect class="box d" x="690" y="195" width="110" height="50" rx="4"/>
 <text class="n" x="745" y="216.5" text-anchor="middle">RegFile</text>
 <text class="s" x="745" y="233.5" text-anchor="middle">40 registers</text>
-<rect class="box d" x="840" y="115" width="85" height="50" rx="4"/>
-<text class="n" x="882.5" y="145" text-anchor="middle">ALU</text>
-<rect class="box d" x="840" y="195" width="85" height="50" rx="4"/>
-<text class="n" x="882.5" y="216.5" text-anchor="middle">BRU</text>
-<text class="s" x="882.5" y="233.5" text-anchor="middle">branches</text>
+<rect class="box d" x="840" y="110" width="85" height="44" rx="4"/>
+<text class="n" x="882.5" y="137" text-anchor="middle">ALU</text>
+<rect class="box d" x="840" y="163" width="85" height="44" rx="4"/>
+<text class="n" x="882.5" y="182" text-anchor="middle">BRU</text>
+<text class="s" x="882.5" y="198" text-anchor="middle">branches</text>
+<rect class="box d" x="840" y="216" width="85" height="44" rx="4"/>
+<text class="n" x="882.5" y="235" text-anchor="middle">CSR</text>
+<text class="s" x="882.5" y="251" text-anchor="middle">control</text>
 <rect class="box d" x="840" y="270" width="85" height="50" rx="4"/>
 <text class="n" x="882.5" y="291.5" text-anchor="middle">LSU</text>
 <text class="s" x="882.5" y="308.5" text-anchor="middle">memory</text>
@@ -88,16 +91,22 @@ text{font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#000}
 <circle cx="674" cy="145" r="3"/>
 <path class="w" d="M674 145 V220 H688" marker-end="url(#a)"/>
 <path class="w" d="M800 140 H838" marker-end="url(#a)"/>
-<path class="w" d="M800 220 H838" marker-end="url(#a)"/>
+<path class="w" d="M800 220 H820"/>
+<path class="w" d="M820 185 H838" marker-end="url(#a)"/>
+<path class="w" d="M820 238 H838" marker-end="url(#a)"/>
+<circle cx="820" cy="185" r="3"/>
+<circle cx="820" cy="238" r="3"/>
 <circle cx="820" cy="140" r="3"/>
 <circle cx="820" cy="220" r="3"/>
 <path class="w" d="M820 140 V295 H838" marker-end="url(#a)"/>
 <path class="w" d="M580 245 V258 H820"/>
 <circle cx="820" cy="258" r="3"/>
 <path class="w" d="M925 140 H940 V360 H722" marker-end="url(#a)"/>
-<path class="w" d="M925 220 H940"/>
+<path class="w" d="M925 185 H940"/>
+<path class="w" d="M925 238 H940"/>
 <path class="w" d="M925 295 H940"/>
-<circle cx="940" cy="220" r="3"/>
+<circle cx="940" cy="185" r="3"/>
+<circle cx="940" cy="238" r="3"/>
 <circle cx="940" cy="295" r="3"/>
 <text class="s h" x="790" y="353" text-anchor="middle">results</text>
 <path class="w" d="M590 360 H360 V154 H368" marker-end="url(#a)"/>
@@ -191,7 +200,7 @@ text{font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#000}
 <text class="s" x="610" y="986" text-anchor="middle">serial port</text>
 <rect class="box b" x="745" y="945" width="90" height="55" rx="4"/>
 <text class="n" x="790" y="969" text-anchor="middle">PC</text>
-<text class="s" x="790" y="986" text-anchor="middle">115200 baud</text>
+<text class="s" x="790" y="986" text-anchor="middle">1 Mbaud</text>
 <path class="w" d="M692 972 H743" marker-start="url(#a)" marker-end="url(#a)"/>
 <rect class="box b" x="875" y="945" width="90" height="55" rx="4"/>
 <text class="n" x="920" y="969" text-anchor="middle">LED</text>

@@ -36,7 +36,7 @@ module tb_MemorySystem;
 
     // 156 clock cycles per bit, as in MemorySystem
     logic to_pc, from_pc;
-    UartTerminal #(.BIT_TIME(1560.0)) pc (.rx(to_pc), .tx(from_pc));
+    UartTerminal #(.BIT_TIME(180.0)) pc (.rx(to_pc), .tx(from_pc));
 
     MemorySystem dut (
         .uart_rx(from_pc), .uart_tx(to_pc),
