@@ -23,8 +23,8 @@ add x1, x6, x7     x1 → p38      a new place, so it doesn't have to wait for t
   can be in flight.
 
 **Throwing work away** is easy with this. The dispatcher keeps a second, *committed* copy of
-the RAT and free list, updated only at commit. A flush goes back to that copy, and the results
-of wrong instructions are never seen.
+the RAT, updated only at commit. A flush goes back to that copy, and the results of wrong
+instructions are never seen. The free list needs no copy: see [its ring](#prfdispatcherv3).
 
 ## Rules between modules
 
@@ -59,14 +59,14 @@ The tables below show the widths for a ROB of 8.
 Clocked modules also have `clk` and `rst`. Where two modules share a signal, it is listed at
 both.
 
-### PrfDispatcherV2
+### PrfDispatcherV3
 
 Takes the oldest instruction, renames its registers, and sends it to the issue queue, ROB and
 payload RAM. It works in two stages, with one instruction in each:
 
 1. **Rename** decodes `entry0` and reads its rows of the RAT.
 2. **Dispatch** picks the mapping, takes a free register and sends the instruction. It waits here when the issue queue or
-   ROB is full or no physical register is free, and then the rename stage waits too.
+   ROB is full, and then the rename stage waits too.
 
 **The bypass.** An instruction writes the RAT when it leaves dispatch. The next one reads the RAT on that same clock edge,
 so it gets the old row. The dispatcher therefore remembers the last register it renamed (`last_rd`, `last_pd`) and uses
@@ -75,8 +75,29 @@ that instead. A flush empties the dispatch stage and clears the bypass.
 The committed RAT needs no bypass: it is only used for registers that weren't renamed since the last flush, and such a
 register can't commit.
 
-The older `PrfDispatcher` does both stages in one cycle. It reads the RAT on the falling edge, so only half a cycle is
-left for the rest. A wrong guess costs one cycle less, but the clock is slower.
+**The free list is a ring.** 32 of the 40 registers always hold the committed `x0` to `x31`, so at most 8 are free. The
+ring holds the numbers of those 8:
+
+- **Rename** takes the register at `take`, and `take` moves on.
+- **Commit** puts `old_pd` at `give`, and `give` moves on. Instructions commit in the order they were renamed, so this is
+  the place the committing instruction took its own register from.
+- **A flush** sets `take` back to `give`. The registers of the wrong instructions are still in their places.
+
+With a ROB of 8 the ring never runs empty, because every instruction takes at most one register. For a bigger ROB the
+dispatcher checks it.
+
+**A reset is like a flush.** It empties the pipeline but keeps the committed RAT and the ring, because a block RAM can't be
+cleared in one cycle. After a reset `x1` may therefore be in any register, which no program can see. The RAT and the ring
+get their first values from the bitstream. Nothing repairs them later, so both must always change together: an instruction
+that commits in the cycle of a reset changes neither.
+
+**Older versions**, with the same ports:
+
+- `PrfDispatcherV2` has one bit per register instead of the ring, and a second copy for flushes. It also has one bit per
+  row of the committed RAT, which says if it was written since the reset. It is as fast in cycles, but takes about 360
+  LUTs more.
+- `PrfDispatcher` also does both stages in one cycle. It reads the RAT on the falling edge, so only half a cycle is left
+  for the rest. A wrong guess costs one cycle less, but the clock is slower.
 
 A **busy table** remembers which registers don't have their value yet, so it can tell the issue
 queue whether to wait. When an instruction commits, the register its `rd` had before

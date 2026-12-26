@@ -497,13 +497,13 @@ module tb_CorePrfV2;
         // start each program with the same power-on values in both copies.
         if (profile) begin
             stall_seed = 54321;
-            for (int r = 0; r < 32; r++) begin
+            for (int r = 0; r < 40; r++) begin
                 dut.back_end.prf.bram0[r] = 0;
                 dut.back_end.prf.bram1[r] = 0;
             end
         end
-        // The model starts with the values in the register file.
-        for (int r = 0; r < 32; r++) regs[r] = dut.back_end.prf.bram0[r];
+        // The model starts with the values in the register file. A reset keeps the mapping
+        for (int r = 0; r < 32; r++) regs[r] = dut.back_end.prf.bram0[dut.back_end.dispatcher.commited_rat_rs1[r]];
         for (int i = 0; i < MEM_WORDS; i++) model_mem[i] = mem[i];
         m_scratch = 0; m_tvec = 0; m_epc = 0; m_cause = 0; m_status = 32'h1800;
         rst = 0;
@@ -607,7 +607,6 @@ module tb_CorePrfV2;
         for (int r = 1; r < 32; r++) begin
             logic [5:0] p;
             p = dut.back_end.dispatcher.commited_rat_rs1[r];
-            if (!dut.back_end.dispatcher.old_pd_valid[r]) p = 6'(r);
             checks++;
             if (dut.back_end.prf.bram0[p] !== regs[r])
                 fail($sformatf("%s: at the end x%0d = %h, expected %h", name, r,

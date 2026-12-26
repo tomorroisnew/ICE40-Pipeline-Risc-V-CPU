@@ -71,7 +71,7 @@ module PrfBackEnd (
     logic [31:0] csr_redirect_pc, bru_redirect_pc;
     assign redirect_pc = csr_redirect_valid ? csr_redirect_pc : bru_redirect_pc;
 
-    PrfDispatcherV2 dispatcher (
+    PrfDispatcherV3 dispatcher (
         .clk(clk),
         .rst(rst),
         .entry0(entry0),

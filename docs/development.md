@@ -50,7 +50,8 @@ The iCE40 UP5K has 5,280 logic cells and 30 block RAMs.
 | `FrontEndV2` | 412 | 0 | |
 | `InstructionBuffer` (4 entries) | 689 | 0 | |
 | `InstructionBufferV2` (2 entries) | 72 | 0 | |
-| `PrfDispatcherV2` | 892 | 6 | |
+| `PrfDispatcherV3` | 535 | 6 | |
+| `PrfDispatcherV2` (not used) | 892 | 6 | |
 | `PrfDispatcher` (not used) | 857 | 6 | 19 |
 | `PrfIssueQueue` | 165 | 0 | |
 | `PrfReorderBuffer` | 107 | 2 | 59 |
@@ -73,26 +74,22 @@ The iCE40 UP5K has 5,280 logic cells and 30 block RAMs.
 | `spixpress` | 106 | 0 | |
 | `wbuart` (4-byte buffers, as used) | 316 | 0 | |
 | `MemorySystem` (RAM, flash and UART) | 480 | 0 (2 SPRAM) | |
-| **`CorePrfV1`** | **3,355** | **22** | |
-| **`CorePrfV2`** (with both caches) | **3,641** | **30** | |
+| **`CorePrfV1`** | **2,965** | **22** | |
+| **`CorePrfV2`** (with both caches) | **3,266** | **30** | |
 
 Both buffer rows give standalone sizes with both outputs available. The one-wide back end uses only
 the oldest output of the instruction buffer, so synthesis can remove the second read port.
 
-The whole chip (`Soc`) uses 4,129 LUTs and 4,970 of 5,280 logic cells (94.1%), all 30 block RAMs, 2 of the 4 SPRAMs
-and the PLL. That leaves 310 logic cells. The CPU runs at [18 MHz](memory.md#clock-and-reset). That is about the maximum: depending on
-the layout, the estimate is 18.0 to 18.6 MHz. If a layout says `FAIL`, try another one with `--seed 2` for `nextpnr`, or
+The whole chip (`Soc`) uses 3,759 LUTs and 4,606 of 5,280 logic cells (87.2%), all 30 block RAMs, 2 of the 4 SPRAMs
+and the PLL. That leaves 674 logic cells. The CPU runs at [18 MHz](memory.md#clock-and-reset). That is close to the maximum: depending on
+the layout, the estimate is 19.1 to 20.1 MHz. If a layout says `FAIL`, try another one with `--seed 2` for `nextpnr`, or
 `NEXTPNR="nextpnr-ice40 --seed 2"` for `make pnr`.
 
 **MHz alone** is one module placed between registers, its best case. Together they are slower, because a signal passes
-through several modules in one cycle. The slowest paths:
+through several modules in one cycle. The slowest path is almost always **payload RAM to write-back**, through the ALU.
+Next comes the LSU's result, which goes through write-back to the ALU.
 
-- **Payload RAM to write-back**, through the ALU.
-- **Free list to fetch:** is a register free, can the instruction leave, does the buffer have room, can fetch go on.
-- **RAT read to issue queue**, in dispatch.
-
-They are about equally slow, so a faster clock needs all three to be shorter. Two older modules have a slower path, which
-their new version cuts in two with a register, and both are needed for 18 MHz:
+Two older modules have a slower path, which their new version cuts in two with a register, and both are needed for 18 MHz:
 
 - **`PrfDispatcher`** reads the RAT on the falling edge, so the way to the issue queue has only half a cycle.
 - **`PrfLSU`** sends the memory's `ACK` through write-back and the ALU to the issue queue in one cycle.

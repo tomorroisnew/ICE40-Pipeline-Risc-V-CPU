@@ -341,7 +341,7 @@ module tb_CorePrfV1;
         repeat (2) @(posedge clk);
         #1;
         // The registers are undefined at reset: the model starts with what is there
-        for (int r = 0; r < 32; r++) regs[r] = dut.back_end.prf.bram0[r];
+        for (int r = 0; r < 32; r++) regs[r] = dut.back_end.prf.bram0[dut.back_end.dispatcher.commited_rat_rs1[r]];
         for (int i = 0; i < MEM_WORDS; i++) model_mem[i] = mem[i];
         rst = 0;
 
@@ -436,7 +436,6 @@ module tb_CorePrfV1;
         for (int r = 1; r < 32; r++) begin
             logic [5:0] p;
             p = dut.back_end.dispatcher.commited_rat_rs1[r];
-            if (!dut.back_end.dispatcher.old_pd_valid[r]) p = 6'(r);
             checks++;
             if (dut.back_end.prf.bram0[p] !== regs[r])
                 fail($sformatf("%s: at the end x%0d = %h, expected %h", name, r,

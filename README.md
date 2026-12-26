@@ -35,14 +35,13 @@ It runs programs with loops, function calls, loads and stores, through an instru
 - [x] **[Flash](docs/mmio.md#flash):** the CPU reads the board's flash chip and runs code from it, in simulation
 - [x] **[UART](docs/mmio.md#uart):** text to and from a PC, in simulation
 - [ ] **Devices:** VGA ([address map](docs/mmio.md#address-map)). *Goal: `rv32ui` tests*
-- [x] **Rename stage:** [`PrfDispatcherV2`](docs/backend.md#prfdispatcherv2) reads the RAT one cycle before dispatch, which allows a [faster clock](docs/development.md#sizes-and-speed)
+- [x] **Rename stage:** [`PrfDispatcherV3`](docs/backend.md#prfdispatcherv3) reads the RAT one cycle before dispatch, which allows a [faster clock](docs/development.md#sizes-and-speed), and keeps its free registers in a small ring
 - [x] **[CSR unit](docs/execution-units.md#csr-unit):** the CSR instructions, `mscratch`, `mtvec`, `mepc`, `mcause` and `mstatus`, and system calls (`ecall`, `mret`), in simulation
 - [ ] **System:** the other traps, a timer, MDU (multiply, divide). *Goal: `rv32um` tests*
 - [x] **FPGA:** the design [fits the chip](docs/development.md#sizes-and-speed) and runs on the real board at 18 MHz, a clock made by the [PLL](docs/memory.md#clock-and-reset)
 
 Later ideas: predicting `jal`, a faster LSU (early loads, store forwarding), forwarding results straight to
-the next instruction, a smaller free list (a queue of register numbers), interrupts, floating point, and
-other back ends behind the same front end (a simple in-order one, a 2-wide one).
+the next instruction, interrupts, floating point, and other back ends behind the same front end (a simple in-order one, a 2-wide one).
 
 ## Getting started
 
@@ -99,6 +98,7 @@ The examples are in [`programs/`](programs):
 | [`primes.c`](programs/primes.c) | Prints the prime numbers below 100 |
 | [`donut.c`](programs/donut.c) | Draws a spinning 3D donut. Needs a real terminal, such as PuTTY |
 | [`julia.c`](programs/julia.c) | Draws a moving fractal in colour and shows how fast the CPU calculates it. Needs a real terminal, and the board: it is too slow to simulate |
+| [`syscalls.c`](programs/syscalls.c) | Tests system calls with a tiny OS, and prints `PASS`. Compile it with `-march=rv32i_zicsr`; the simulation needs `CYCLES=150000` |
 | [`echo.c`](programs/echo.c) | Sends back everything you type. Only on the board |
 | [`start.S`](programs/start.S) | The boot loader, the first part of every program: it copies the program from the flash to the RAM and calls `main` |
 | [`uart.h`](programs/uart.h) | `print`, `print_char`, `print_number` and `read_char` |
