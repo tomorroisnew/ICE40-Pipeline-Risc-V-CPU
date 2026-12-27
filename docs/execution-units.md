@@ -163,7 +163,7 @@ have to move to flip-flops.
 
 ## CSR unit
 
-Works for the registers below, `ecall` and `mret`; 1 cycle. CSRs are the CPU's control registers. They are separate from
+Works for the registers below, `ecall`, `mret` and interrupts; 1 cycle. CSRs are the CPU's control registers. They are separate from
 `x0`–`x31`, and only the CSR instructions reach them. `rd` gets the old value, and the register changes in the same cycle:
 
 | `funct3[1:0]` | Instruction | New value |
@@ -189,6 +189,8 @@ Works for the registers below, `ecall` and `mret`; 1 cycle. CSRs are the CPU's c
 | `0x341` | `mepc` | `[31:2]` | Where the trap happened |
 | `0x342` | `mcause` | 31, `[3:0]` | Why it happened |
 | `0x300` | `mstatus` | 3 (`MIE`), 7 (`MPIE`) | Interrupts on or off, now and before the trap. `[12:11]` is always `11` |
+| `0x304` | `mie` | 7 (timer), 11 (UART) | Which interrupts may happen |
+| `0x344` | `mip` | 7 (timer), 11 (UART) | Which devices want one now. Read only: these are their wires |
 
 The other bits always read the same, so they need no flip-flops. Any other address reads 0, and writing it does nothing.
 
@@ -202,25 +204,74 @@ The other bits always read the same, so they need no flip-flops. Any other addre
 | `mret` | `MIE` = `MPIE`, `MPIE` = 1 | `mepc` |
 
 - **The jump is a flush**, like a wrong guess. The instructions behind an `ecall` are already in the CPU, so the result has
-  `flush` = 1, and the ROB throws them away when the `ecall` commits, one cycle later. A register keeps the address until then.
+  `flush` = 1, and the ROB throws them away when the `ecall` commits, two cycles later. A register keeps the address until then.
 - **Its address goes before the BRU's.** A branch behind the `ecall` may have run already and saved an address, but it is thrown
   away too. A wrong branch before the `ecall` has flushed long ago, or the `ecall` wouldn't be the oldest. `PrfBackEnd` chooses.
 - **`mepc` is the `ecall` itself**, so the OS adds 4 to it before `mret`. Otherwise the same `ecall` runs again.
 - **Set `mtvec` first.** It is 0 after a reset.
 
-`PrfCSRV2` has the interface above, plus:
+### Interrupts
+
+A device can stop the program at any moment, without the program asking. The CPU jumps to `mtvec`, and `mret` goes back as if
+nothing had happened. Two devices can do it, each with one wire that stays 1 as long as it wants something:
+
+| Wire | From | `mcause` | Until |
+|---|---|---|---|
+| `external_interrupt` | [UART](mmio.md#uart): a letter has arrived | `0x8000_000B` | The program has read every letter |
+| `timer_interrupt` | [Timer](mmio.md#timer): the time has come | `0x8000_0007` | The program moves `mtimecmp` into the future |
+
+It happens only if `MIE` is 1, and the device's bit in `mie` too. If both want one, the UART goes first.
+
+**The problem:** at any moment up to 9 instructions are half done, some of them out of order. The handler must see all
+instructions before one point as finished, and none after it as started.
+
+**The solution: the interrupt is an instruction.** `PrfInterrupt` sits between the front end and the dispatcher, and puts an
+interrupt in the place of the next instruction, with the same address. From there it travels like an `ecall`:
+
+1. It waits in the issue queue until it is the oldest. So everything before it finishes normally.
+2. The CSR unit saves `mepc` and `mcause`, copies `MIE` to `MPIE`, turns `MIE` off, and jumps to `mtvec` with a flush.
+3. The flush throws away everything behind it.
+
+- **`mepc` is the instruction that was replaced.** It didn't run, so the handler doesn't add 4, unlike for an `ecall`.
+- **It can be called off.** An older instruction may turn interrupts off while this one is on its way. So the CSR unit looks
+  again. If it isn't allowed anymore, no register changes, and the CPU restarts at the replaced instruction.
+- **Its mark is `pred_taken` = 1** on an instruction for the CSR unit. The front end sets that bit only for branches, so
+  no program can contain one.
+- **Another interrupt can't come in the handler**, because `MIE` is 0 until `mret`. A handler that turns it on must save
+  `mepc` and `mstatus` first.
+- **It takes 13 cycles** from the wire to the jump in a short loop, and longer if a slow load or store is before it. The
+  first instructions of the handler usually miss the ICache.
+
+In C, GCC writes a handler that saves the registers it uses and ends with `mret`:
+
+```c
+__attribute__((interrupt("machine"), aligned(4))) void handler(void) {
+    unsigned cause;
+    asm volatile("csrr %0, mcause" : "=r"(cause));
+    if (cause == 0x80000007) { /* move mtimecmp */ }
+    if (cause == 0x8000000B) { /* read UART[2] until bit 8 is 1 */ }
+}
+
+asm volatile("csrw mtvec, %0" :: "r"(handler));
+asm volatile("csrw mie, %0" :: "r"(1 << 7 | 1 << 11));   // the timer and the UART
+asm volatile("csrsi mstatus, 8");                        // on
+```
+
+`PrfCSRV3` has the interface above, plus:
 
 | Signal | Dir | Meaning |
 |---|---|---|
-| `redirect_valid` | out | This flush comes from an `ecall` or `mret` |
+| `timer_interrupt`, `external_interrupt` | in | The devices' wires |
+| `interrupt` | out | To `PrfInterrupt`: an interrupt that is allowed is waiting |
+| `redirect_valid` | out | This flush comes from an `ecall`, `mret` or interrupt |
 | `redirect_pc` [31:0] | out | Where to restart. Only valid with `redirect_valid` |
 
-The older `PrfCSR` has neither port, and `ecall` and `mret` do nothing in it.
+The older `PrfCSRV2` has no interrupts. `PrfCSR` has no `redirect` ports either, and `ecall` and `mret` do nothing in it.
 
 ### Other traps (planned)
 
 An illegal instruction or a bad address can use the same way: `mepc`, `mcause`, a flush, and a jump to `mtvec`. But that
-instruction must not commit. An interrupt comes between two instructions, if `MIE` is 1. `ebreak` does nothing yet.
+instruction must not commit. `ebreak` does nothing yet.
 
 ## MDU (planned)
 

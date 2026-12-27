@@ -24,6 +24,11 @@
 // 10. A hand-written system call, and what one costs.
 // 11. Random programs as in 8, with CSR instructions, ecall and mret, half of them with a
 //    slow bus. A handler behind the functions answers every ecall.
+// 12. A hand-written timer interrupt, and how long it takes to reach the handler.
+// 13. Random programs as in 11, with interrupts from two devices at random times, that sometimes
+//    stop by themselves. The program turns interrupts on and off all the time. An interrupt
+//    must come between two instructions, save the address of the second one, and be there
+//    within a few instructions when it is allowed.
 //
 // Add +profile for repeatable programs and per-program pipeline counters.
 // For a longer run, after make test: vvp build/CorePrfV2_sim.out +programs=20
@@ -113,6 +118,35 @@ module tb_CorePrfV2;
         end
     end
 
+    // Two devices with an interrupt. Each keeps its wire at 1 until the handler writes mcause to
+    // CLEAR, or, sometimes, until it changes its mind
+    localparam int CLEAR = DATA + 256;
+    logic use_interrupts = 0;
+    logic timer_interrupt = 0, external_interrupt = 0;
+    int raise_timer_at = 0;                // for the hand-written test: cycles after the reset
+    int cycles = 0, raised_at = 0;
+    always @(posedge clk) begin
+        cycles <= rst ? 0 : cycles + 1;
+        if (rst) begin
+            timer_interrupt <= 0; external_interrupt <= 0;
+        end else begin
+            if (use_interrupts) begin
+                if ($urandom % 150 == 0) timer_interrupt <= 1;
+                if ($urandom % 150 == 0) external_interrupt <= 1;
+                if ($urandom % 100 == 0) timer_interrupt <= 0;
+                if ($urandom % 100 == 0) external_interrupt <= 0;
+            end
+            if (raise_timer_at != 0 && cycles == raise_timer_at) begin
+                timer_interrupt <= 1;
+                raised_at <= cycles + 2;   // run() counts from 1, and this is the next cycle
+            end
+            if (CYC && STB && WE && !extra_stall && ADR[13:0] == CLEAR) begin
+                if (DAT_W == 32'h8000_0007) timer_interrupt <= 0;
+                if (DAT_W == 32'h8000_000B) external_interrupt <= 0;
+            end
+        end
+    end
+
     CorePrfV2 dut (.*);
 
     int errors = 0, checks = 0, total = 0, length = 0;
@@ -129,7 +163,10 @@ module tb_CorePrfV2;
 
     // The CSRs, and what an instruction with the opcode SYSTEM does to them
     localparam logic [31:0] ECALL = 32'h0000_0073, MRET = 32'h3020_0073;
-    logic [31:0] m_scratch, m_tvec, m_epc, m_cause, m_status;
+    logic [31:0] m_scratch, m_tvec, m_epc, m_cause, m_status, m_ie;
+    // mip two cycles ago, when the instruction that commits now was in the CSR unit: execute,
+    // write-back, commit
+    logic [31:0] pending = 0, pending_next = 0;
 
     function automatic logic [31:0] csr_read(input logic [11:0] number);
         case (number)
@@ -138,6 +175,8 @@ module tb_CorePrfV2;
             12'h341: return m_epc;
             12'h342: return m_cause;
             12'h300: return m_status;
+            12'h304: return m_ie;
+            12'h344: return pending;
             default: return 0;
         endcase
     endfunction
@@ -163,6 +202,7 @@ module tb_CorePrfV2;
             12'h341: m_epc     = value & 32'hFFFF_FFFC;
             12'h342: m_cause   = value & 32'h8000_000F;
             12'h300: m_status  = (value & 32'h0000_0088) | 32'h1800;
+            12'h304: m_ie      = value & 32'h0000_0880;
             default: ;
         endcase
     endtask
@@ -348,6 +388,14 @@ module tb_CorePrfV2;
             1: number = 'h300;
             default: number = 'h340;
         endcase
+        if (use_interrupts) case ($urandom % 6)
+            0: number = 'h304;
+            1: number = 'h344;
+            2: if (use_ecall) return csr(6, 0, 'h300, 8);  // csrsi mstatus, 8
+            default: ;
+        endcase
+        // The handler doesn't allow another interrupt: it would lose mepc
+        if (use_interrupts && !use_ecall && number == 'h300) number = 'h340;
         rd = pick_reg();
         if (rd >= 26) rd = 6;
         return csr(($urandom % 2) * 4 + 1 + $urandom % 3, rd, number, pick_reg());
@@ -399,7 +447,7 @@ module tb_CorePrfV2;
     endtask
 
     task automatic random_jump_program();
-        int start, functions [8], f;
+        int start, offset, functions [8], f;
         clear_memory();
 
         // Functions, behind the program: so the calls go forward, the returns back
@@ -413,6 +461,14 @@ module tb_CorePrfV2;
         if (use_system) begin              // The handler, behind them
             at = 3300;
             use_ecall = 0;
+            if (use_interrupts) begin
+                emit(csr(2, 5, 'h342, 0));     // x5 = mcause
+                offset = 2 + $urandom % 8;
+                emit(branch(5, 5, 0, offset + 2)); // bge x5, x0: an ecall
+                emit(sx(2, 5, 31, CLEAR - DATA));
+                emit_body(offset - 1);
+                emit(MRET);                    // Not mepc + 4: that instruction didn't run
+            end
             emit_body($urandom % 8);
             emit(csr(2, 5, 'h341, 0));     // x5 = mepc + 4: behind the ecall
             emit(addi(5, 5, 4));
@@ -432,7 +488,14 @@ module tb_CorePrfV2;
         emit(addi(26, 0, 0));
         emit(addi(27, 31, 0));
         while (at < 1500) begin
+            if (use_interrupts && $urandom % 3 == 0) begin            // allow both
+                emit(addi(5, 0, -1));
+                emit(csr(1, 0, 'h304, 5));
+                emit(csr(6, 0, 'h300, 8));
+            end
             if (use_system && $urandom % 8 == 0) begin                // mret as a jump
+                // An interrupt between the next instructions would change mepc
+                if (use_interrupts) emit(csr(7, 0, 'h300, 8));        // csrci mstatus, 8
                 emit_address(at + 4 + $urandom % 3);
                 emit(csr(1, 0, 'h341, 28));
                 emit(MRET);
@@ -469,6 +532,10 @@ module tb_CorePrfV2;
     // ---------------- Run ----------------
     logic [31:0] pcs [$];                  // PC of every instruction in the ROB
     logic        preds [$];                // and whether it was predicted taken
+    logic        injected [$];             // and whether it is an interrupt in the place of this instruction
+    int interrupts = 0, called_off = 0, waited = 0, longest_wait = 0;
+    int in_a_row = 0;                      // interrupts without an instruction between them
+    int handler_commit;                    // cycle of the last interrupt
     int wrong_guesses = 0, right_taken = 0, loads = 0, stores = 0, ecalls = 0, mrets = 0;
     int first_commit, last_commit;         // cycles, the first after reset is 1
     int skip = 0;                          // first_commit is the one after this many
@@ -488,7 +555,7 @@ module tb_CorePrfV2;
         logic [31:0] a;
         int done, idle, stored;
         int empty_cycles = 0, stall_cycles = 0, in_flight = 0;
-        pcs = {}; preds = {}; done = 0; idle = 0; stored = 0; model_pc = cpu_pkg::RESET_ADDRESS;
+        pcs = {}; preds = {}; injected = {}; waited = 0; pending = 0; pending_next = 0; in_a_row = 0; done = 0; idle = 0; stored = 0; model_pc = cpu_pkg::RESET_ADDRESS;
 
         rst = 1;
         repeat (2) @(posedge clk);
@@ -505,7 +572,7 @@ module tb_CorePrfV2;
         // The model starts with the values in the register file. A reset keeps the mapping
         for (int r = 0; r < 32; r++) regs[r] = dut.back_end.prf.bram0[dut.back_end.dispatcher.commited_rat_rs1[r]];
         for (int i = 0; i < MEM_WORDS; i++) model_mem[i] = mem[i];
-        m_scratch = 0; m_tvec = 0; m_epc = 0; m_cause = 0; m_status = 32'h1800;
+        m_scratch = 0; m_tvec = 0; m_epc = 0; m_cause = 0; m_status = 32'h1800; m_ie = 0;
         rst = 0;
 
         for (int cycle = 1; done < n; cycle++) begin
@@ -528,9 +595,40 @@ module tb_CorePrfV2;
                 last_commit = cycle;
                 checks++;
                 if (pcs.size() == 0) fail($sformatf("%s: a commit with an empty ROB", name));
-                else begin
+                else if (injected[0]) begin
+                    // An interrupt. It comes before the instruction at its address, or, when it
+                    // isn't allowed anymore, changes nothing
+                    pc = pcs.pop_front(); void'(preds.pop_front()); void'(injected.pop_front());
+                    checks += 4;
+                    if (pc !== model_pc) begin
+                        fail($sformatf("%s: interrupt at pc %h, expected %h", name, pc, model_pc));
+                        return;
+                    end
+                    if (m_status[3] && (m_ie & pending) != 0) begin
+                        m_epc = pc; m_status = 32'h1880;
+                        m_cause = (m_ie[11] && pending[11]) ? 32'h8000_000B : 32'h8000_0007;
+                        model_pc = m_tvec;
+                        interrupts++;
+                        handler_commit = cycle;
+                    end else called_off++;
+                    if (trace) $display("  cycle %2d  %h interrupt, to %h", cycle, pc, model_pc);
+                    e = dut.back_end.commit_entry;
+                    if (e.write !== 1'b0) fail($sformatf("%s: the interrupt at pc %h writes a register", name, pc));
+                    if (dut.back_end.flush !== 1'b1 || dut.redirect_pc !== model_pc)
+                        fail($sformatf("%s: interrupt at pc %h: flush = %b, redirect_pc = %h, expected %h", name, pc,
+                                       dut.back_end.flush, dut.redirect_pc, model_pc));
+                    if (writes !== stored) fail($sformatf("%s: a store ran before the interrupt at pc %h", name, pc));
+                    waited = 0;
+                    in_a_row++;
+                    if (in_a_row == 100) begin
+                        fail($sformatf("%s: pc %h: 100 interrupts without an instruction between them", name, pc));
+                        return;
+                    end
+                end else begin
+                    in_a_row = 0;
                     pc = pcs.pop_front();
                     pred = preds.pop_front();
+                    void'(injected.pop_front());
                     ins = mem[pc[13:2]];
                     e = dut.back_end.commit_entry;
                     a = data_address(ins);
@@ -560,7 +658,7 @@ module tb_CorePrfV2;
                     if (is_store(ins)) begin
                         stores++;
                         stored++;
-                        if (use_memory && (a < DATA - 32 || a >= DATA + 64))
+                        if (use_memory && (a < DATA - 32 || a >= DATA + 64) && !(use_interrupts && a == CLEAR))
                             fail($sformatf("%s: pc %h (%h): store to %h, outside the data", name, pc, ins, a));
                         store(ins);
                         checks++;
@@ -587,13 +685,22 @@ module tb_CorePrfV2;
                         else         $display("  cycle %2d  %h %h%s", cycle, pc, ins, !wrong ? "" : ins[6:0] == 7'h73 ? "  jumps" : "  wrong guess");
                     end
                     done++;
+
+                    // An allowed interrupt may let the instructions finish that are already in
+                    // the CPU: 8 in the ROB, 1 in dispatch, and 1 while the wire gets there
+                    waited = (m_status[3] && (m_ie & pending) != 0) ? waited + 1 : 0;
+                    if (waited > longest_wait) longest_wait = waited;
+                    if (waited == 12) fail($sformatf("%s: pc %h: an interrupt is waiting for 12 instructions", name, pc));
                 end
             end
+            pending = pending_next;
+            pending_next = {20'b0, external_interrupt, 3'b0, timer_interrupt, 7'b0};
             if (dut.back_end.flush) begin  // Everything younger is thrown away
-                pcs = {}; preds = {};
+                pcs = {}; preds = {}; injected = {};
             end else if (dut.pop0) begin
                 pcs.push_back(dut.entry0.address);
                 preds.push_back(dut.entry0.pred_taken);
+                injected.push_back(dut.back_end.interrupt);
             end
             @(posedge clk); #1;
 
@@ -866,6 +973,58 @@ module tb_CorePrfV2;
         $display("   ecalls %0d, mrets %0d, loads %0d, stores %0d, flushes %0d", ecalls, mrets, loads, stores, wrong_guesses);
         checks++;
         if (errors == 0 && (ecalls < 50 * programs || mrets < ecalls)) fail("random system: too few system calls");
+
+        // ------------------------------------------------------------
+        $dumpon;
+        bus_latency = 1; bus_stalls = 0; use_system = 0; use_memory = 0;
+        $display("-- a timer interrupt");
+        clear_memory();
+        at = 0;
+        emit_address(24);
+        emit(csr(1, 0, 'h305, 28));                               // csrw  mtvec, x28
+        emit({20'h00004, 5'd31, 7'h37});                          // x31 = DATA
+        emit(addi(31, 31, DATA - 'h4000));
+        emit(addi(5, 0, 'h80));                                   // csrw  mie, 0x80: the timer
+        emit(csr(1, 0, 'h304, 5));
+        emit(csr(6, 0, 'h300, 8));                                // csrsi mstatus, 8
+        emit(addi(10, 0, 0));
+        emit(addi(10, 10, 1));                                    // loop: x10 = x10 + 1
+        emit(addi(12, 10, 0));                                    //       x12 = x10
+        emit(branch(0, 0, 0, -2));                                //       and again
+        at = 24;                                                  // The handler
+        emit(csr(2, 11, 'h342, 0));                               // csrr  x11, mcause
+        emit(csr(2, 13, 'h341, 0));                               // csrr  x13, mepc
+        emit(csr(2, 14, 'h300, 0));                               // csrr  x14, mstatus
+        emit(sx(2, 11, 31, CLEAR - DATA));                        // The device is content
+        emit(MRET);
+        raise_timer_at = 90;
+        interrupts = 0;
+        run("timer interrupt", 60, 1);
+        raise_timer_at = 0;
+        $display("-- the timer's wire is 1 in cycle %0d, the interrupt commits in cycle %0d", raised_at, handler_commit);
+        checks++;
+        if (interrupts != 1 || regs[11] != 32'h8000_0007 || regs[14] != 32'h1880 || m_status != 32'h1888)
+            fail("timer interrupt: wrong final values");
+
+        $dumpoff;
+        use_system = 1; use_memory = 1; use_interrupts = 1;
+        length = 0; loads = 0; stores = 0; wrong_guesses = 0; ecalls = 0; mrets = 0; interrupts = 0; called_off = 0;
+        longest_wait = 0;
+        for (int p = 0; p < 4 * programs; p++) begin
+            start_program(6 * programs + p);
+            bus_latency = p < 2 * programs ? 1 : 1 + 2 * (p % 5);
+            bus_stalls  = p < 2 * programs ? 0 : 30;
+            random_jump_program();
+            run($sformatf("random interrupts %0d", p), LENGTH, 0);
+            length += last_commit;
+        end
+        use_interrupts = 0;
+        $display("-- %0d random programs with interrupts: %0d instructions in %0d cycles",
+                 4 * programs, 4 * programs * LENGTH, length);
+        $display("   interrupts %0d, called off %0d, ecalls %0d, mrets %0d, loads %0d, stores %0d, at most %0d instructions before an interrupt",
+                 interrupts, called_off, ecalls, mrets, loads, stores, longest_wait);
+        checks++;
+        if (errors == 0 && (interrupts < 50 * programs || called_off < programs)) fail("random interrupts: too few of them");
 
         $display("checks %0d, errors %0d, instructions committed %0d", checks, errors, total);
         if (errors == 0) $display("PASS");

@@ -23,7 +23,10 @@ module CorePrfV2 (
     output logic [31:0] dbus_DAT_O,
     input logic [31:0] dbus_DAT_I,
     input logic dbus_ACK_I,
-    input logic dbus_STALL_I
+    input logic dbus_STALL_I,
+
+    // From the devices: 1 as long as they want something
+    input logic timer_interrupt, external_interrupt
 );
 
     cpu_pkg::instruction_entry_t entry0, entry1;
@@ -118,7 +121,9 @@ module CorePrfV2 (
         .maskwren(maskwren),
         .data_read({data_read, data_read}),   // the LSU picks a half of 64 bits: both are the word
         .read_done(read_done),
-        .write_done(write_done)
+        .write_done(write_done),
+        .timer_interrupt(timer_interrupt),
+        .external_interrupt(external_interrupt)
     );
 
 endmodule

@@ -59,6 +59,17 @@ The tables below show the widths for a ROB of 8.
 Clocked modules also have `clk` and `rst`. Where two modules share a signal, it is listed at
 both.
 
+### PrfInterrupt
+
+Puts an interrupt in the place of the next instruction, before it reaches the dispatcher. It has no clock. Why this is
+enough: see [interrupts](execution-units.md#interrupts).
+
+| Signal | Dir | Meaning |
+|---|---|---|
+| `interrupt` | in | From the CSR unit: replace this instruction |
+| `entry0` | in | From the front end |
+| `entry` | out | To the dispatcher, as its `entry0`. The address is always the same |
+
 ### PrfDispatcherV3
 
 Takes the oldest instruction, renames its registers, and sends it to the issue queue, ROB and
@@ -179,7 +190,7 @@ same cycle, so everything reaches the unit together.
 
 ### Execution units
 
-`PrfALU_optimized`, `PrfBRU`, `PrfCSRV2` and `PrfLSUV2` today. All units have the same interface: see
+`PrfALU_optimized`, `PrfBRU`, `PrfCSRV3` and `PrfLSUV2` today. All units have the same interface: see
 [execution units](execution-units.md). The BRU and the CSR unit also give an address to restart at, and
 `PrfBackEnd` sends one of them to the front end as `redirect_pc`. The LSU has the data memory port and `fetch_blocked`.
 

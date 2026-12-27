@@ -1,7 +1,10 @@
 # Pipelined RISC-V CPU
 
 An out-of-order RISC-V (RV32I) CPU in SystemVerilog, built as a learning project. It is developed in
-simulation first and sized for the Lattice iCE40 UP5K FPGA (iCEBreaker board). Pretty slow and unoptimized
+simulation first and sized for the Lattice iCE40 UP5K FPGA (iCEBreaker board). It runs at 18 MHz, about 7 million
+instructions per second in a small C program, with 64 KB of RAM, 3 KB of cache, and programs in the board's flash chip. It
+has a 1 Mbit/s UART, a VGA output of 320 × 200 pixels in 256 colours, a timer, system calls and interrupts. There is no
+multiply, divide or `fence` instruction. It fills 99% of the FPGA. Pretty slow and unoptimized
 
 - **Front end:** fetches two instructions per cycle and predicts branches.
 - **Back end:** renames registers, runs instructions out of order and commits them in order.
@@ -12,7 +15,7 @@ simulation first and sized for the Lattice iCE40 UP5K FPGA (iCEBreaker board). P
 
 `Soc` is everything inside the FPGA: the CPU, the bus, and the devices. The gray boxes are parts of the board.
 
-![Soc: CorePrfV2 with FrontEndV2, PrfBackEnd, ICache and DCache. Both caches go through the Arbiter to MemorySystem, where the MemoryDecoder picks the RAM, the flash controller, the UART or the VGA. The flash controller connects to the flash chip, the UART to the USB chip and the PC.](docs/soc.svg)
+![Soc: CorePrfV2 with FrontEndV2, PrfBackEnd, ICache and DCache. Both caches go through the Arbiter to MemorySystem, where the MemoryDecoder picks the RAM, the flash controller, the UART, the VGA or the timer. The flash controller connects to the flash chip, the UART to the USB chip and the PC.](docs/soc.svg)
 
 Back-end modules have the prefix `Prf` in the code. Not drawn: the clock and reset inside the chip, and the signals that make
 a module wait or throw away wrong instructions. The [docs](docs/README.md) have every port.
@@ -20,7 +23,7 @@ a module wait or throw away wrong instructions. The [docs](docs/README.md) have 
 ## Status
 
 It runs programs with loops, function calls, loads and stores, through an instruction and a data cache, from a
-64 KB RAM on a Wishbone bus. It reads the board's flash chip and prints text through a UART.
+64 KB RAM on a Wishbone bus. It reads the board's flash chip, exchanges text with a PC, and draws on a monitor.
 
 - [x] **Front end:** fetcher, branch predictor, [two-entry instruction buffer](docs/frontend.md#instructionbuffer) in the cached core
 - [x] **Back end:** dispatcher, issue queue, register file, payload RAM, execute register, write-back, reorder buffer
@@ -35,13 +38,14 @@ It runs programs with loops, function calls, loads and stores, through an instru
 - [x] **[Flash](docs/mmio.md#flash):** the CPU reads the board's flash chip and runs code from it, on the real board
 - [x] **[UART](docs/mmio.md#uart):** text to and from a PC, on the real board
 - [x] **[VGA](docs/mmio.md#vga):** a picture of 320 × 200 pixels in 256 colours, on a real monitor
+- [x] **[Timer](docs/mmio.md#timer):** counts clock cycles, for programs that need a clock and for interrupts, on the real board
 - [x] **Rename stage:** [`PrfDispatcherV3`](docs/backend.md#prfdispatcherv3) reads the RAT one cycle before dispatch, which allows a [faster clock](docs/development.md#sizes-and-speed), and keeps its free registers in a small ring
 - [x] **[CSR unit](docs/execution-units.md#csr-unit):** the CSR instructions, `mscratch`, `mtvec`, `mepc`, `mcause` and `mstatus`, and system calls (`ecall`, `mret`), on the real board
-- [ ] **System:** the other traps, a timer, MDU (multiply, divide). *Goal: `rv32ui` and `rv32um` tests*
+- [x] **[Interrupts](docs/execution-units.md#interrupts):** the timer and the UART can interrupt a program, on the real board
 - [x] **FPGA:** the design [fits the chip](docs/development.md#sizes-and-speed) and runs on the real board at 18 MHz, a clock made by the [PLL](docs/memory.md#clock-and-reset)
 
 Later ideas: predicting `jal`, a faster LSU (early loads, store forwarding), forwarding results straight to
-the next instruction, interrupts, floating point, and other back ends behind the same front end (a simple in-order one, a 2-wide one).
+the next instruction, floating point, and other back ends behind the same front end (a simple in-order one, a 2-wide one).
 
 ## Getting started
 
@@ -241,6 +245,7 @@ src/core/                the CPU
 │   ├── MemorySystem.sv  the RAM and devices behind one bus, wrapped
 │   ├── MemoryDecoder.sv picks the device from the address
 │   ├── Spram.sv         64 KB RAM
+│   ├── Timer.sv         counts clock cycles
 │   ├── spixpress.sv     flash controller, by ZipCPU (LGPL v3)
 │   ├── wbuart/          UART, by ZipCPU (GPL v3)
 │   └── vga/             VGA, by Sylvain Munaut (CERN-OHL-P v2, BSD)

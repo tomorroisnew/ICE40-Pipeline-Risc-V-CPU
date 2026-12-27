@@ -60,6 +60,7 @@ own [Wishbone](memory.md#wishbone-bus) port; the [arbiter](memory.md#arbiter) ou
 | `ibus_DAT_I`, `ibus_ACK_I`, `ibus_STALL_I` | in | The answers |
 | `dbus_CYC_O`, `dbus_STB_O`, `dbus_WE_O`, `dbus_ADR_O`, `dbus_SEL_O`, `dbus_DAT_O` | out | The DCache reads a line or writes a store |
 | `dbus_DAT_I`, `dbus_ACK_I`, `dbus_STALL_I` | in | The answers |
+| `timer_interrupt`, `external_interrupt` | in | From the devices: 1 as long as they want to [interrupt](execution-units.md#interrupts) the program |
 
 **`CorePrfV1`** has no cache. It reads 8-byte blocks itself: the memory must answer every `instructionAddress` one
 cycle later on `fetchedInstruction`, except while `fetch_blocked` (its `mem_request`) is 1.

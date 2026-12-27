@@ -38,7 +38,7 @@ make targets) and [docs/README.md](docs/README.md) (design docs, module status).
 - `src/core/cache/`: `ICache`, `DCache`, and the `Arbiter` that joins their buses.
   The arbiter is not inside `CorePrfV2`; `Soc` connects the two.
 - `src/core/memory/`: `MemorySystem`, a wrapper around `MemoryDecoder`, which picks the
-  device, `Spram`, the 64 KB RAM, `spixpress`, the flash controller, `wbuart/`, the UART, and `vga/`, the VGA.
+  device, `Spram`, the 64 KB RAM, `spixpress`, the flash controller, `wbuart/`, the UART, `vga/`, the VGA, and `Timer`.
   Devices go inside it too. `spixpress.sv` (LGPL v3) and `wbuart/` (GPL v3) are ZipCPU's,
   `vga/` (CERN-OHL-P v2, BSD) is Sylvain Munaut's: keep their headers, and note every change at the top of the file, as in `wbuart.sv`.
   Code from someone else gets an entry under Credits in `README.md` and its license in `licenses/`.

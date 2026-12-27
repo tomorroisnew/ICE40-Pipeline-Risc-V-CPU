@@ -26,21 +26,24 @@ module MemorySystem (
 
     // To the monitor, through the VGA Pmod
     output logic vga_hs, vga_vs,
-    output logic [3:0] vga_r, vga_g, vga_b
-);
-    logic ram_STB, flash_STB, uart_STB, vga_STB;
+    output logic [3:0] vga_r, vga_g, vga_b,
 
-    logic [31:0] ram_DAT_I, flash_DAT_I, uart_DAT_I, vga_DAT_I;
-    logic ram_ACK_I, flash_ACK_I, uart_ACK_I, vga_ACK_I;
-    logic ram_STALL_I, flash_STALL_I, uart_STALL_I, vga_STALL_I;
+    // To the CPU: the time has come, and the UART has a letter from the PC
+    output logic timer_interrupt, external_interrupt
+);
+    logic ram_STB, flash_STB, uart_STB, vga_STB, timer_STB;
+
+    logic [31:0] ram_DAT_I, flash_DAT_I, uart_DAT_I, vga_DAT_I, timer_DAT_I;
+    logic ram_ACK_I, flash_ACK_I, uart_ACK_I, vga_ACK_I, timer_ACK_I;
+    logic ram_STALL_I, flash_STALL_I, uart_STALL_I, vga_STALL_I, timer_STALL_I;
 
     MemoryDecoder memory_decoder(
         .ADR_I, .STB_I,
         .DAT_O, .ACK_O, .STALL_O,
-        .ram_STB, .flash_STB, .uart_STB, .vga_STB,
-        .ram_DAT_I, .flash_DAT_I, .uart_DAT_I, .vga_DAT_I,
-        .ram_ACK_I, .flash_ACK_I, .uart_ACK_I, .vga_ACK_I,
-        .ram_STALL_I, .flash_STALL_I, .uart_STALL_I, .vga_STALL_I
+        .ram_STB, .flash_STB, .uart_STB, .vga_STB, .timer_STB,
+        .ram_DAT_I, .flash_DAT_I, .uart_DAT_I, .vga_DAT_I, .timer_DAT_I,
+        .ram_ACK_I, .flash_ACK_I, .uart_ACK_I, .vga_ACK_I, .timer_ACK_I,
+        .ram_STALL_I, .flash_STALL_I, .uart_STALL_I, .vga_STALL_I, .timer_STALL_I
     );
 
     Spram spram(
@@ -84,7 +87,8 @@ module MemorySystem (
         .o_wb_stall(uart_STALL_I),
         .i_uart_rx(uart_rx), .o_uart_tx(uart_tx),
         .i_cts_n(1'b0), .o_rts_n(),         // No flow control
-        .o_uart_rx_int(), .o_uart_tx_int(), .o_uart_rxfifo_int(), .o_uart_txfifo_int() // No interrupts yet
+        .o_uart_rx_int(external_interrupt), // 1 until the buffer is empty
+        .o_uart_tx_int(), .o_uart_rxfifo_int(), .o_uart_txfifo_int()
     );
 
     // The picture on the monitor, with its own 64 KB of memory. Written by Sylvain Munaut:
@@ -98,6 +102,18 @@ module MemorySystem (
         .DAT_O(vga_DAT_I),
         .STALL_O(vga_STALL_I),              // 1 while the screen reads the memory
         .vga_hs, .vga_vs, .vga_r, .vga_g, .vga_b
+    );
+
+    // Counts clock cycles
+    Timer timer(
+        .clk, .rst,
+        .ADR_I(ADR_I[3:2]),                 // Four registers
+        .DAT_I, .WE_I, .CYC_I,
+        .STB_I(timer_STB),
+        .ACK_O(timer_ACK_I),
+        .DAT_O(timer_DAT_I),
+        .STALL_O(timer_STALL_I),
+        .interrupt(timer_interrupt)
     );
 
 endmodule

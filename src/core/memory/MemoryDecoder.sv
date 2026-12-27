@@ -14,19 +14,19 @@ module MemoryDecoder (
     output logic STALL_O,
 
     // To Slaves
-    output logic ram_STB, flash_STB, uart_STB, vga_STB,
+    output logic ram_STB, flash_STB, uart_STB, vga_STB, timer_STB,
 
     // From slaves
-    input logic [31:0] ram_DAT_I, flash_DAT_I, uart_DAT_I, vga_DAT_I,
-    input logic ram_ACK_I, flash_ACK_I, uart_ACK_I, vga_ACK_I,
-    input logic ram_STALL_I, flash_STALL_I, uart_STALL_I, vga_STALL_I
+    input logic [31:0] ram_DAT_I, flash_DAT_I, uart_DAT_I, vga_DAT_I, timer_DAT_I,
+    input logic ram_ACK_I, flash_ACK_I, uart_ACK_I, vga_ACK_I, timer_ACK_I,
+    input logic ram_STALL_I, flash_STALL_I, uart_STALL_I, vga_STALL_I, timer_STALL_I
 );
     
     logic [3:0] base; 
     assign base = ADR_I[26:23];
 
     always_comb begin
-        ram_STB = 0; flash_STB = 0; uart_STB = 0; vga_STB = 0;
+        ram_STB = 0; flash_STB = 0; uart_STB = 0; vga_STB = 0; timer_STB = 0;
         DAT_O = '0;
         ACK_O = 0;
         STALL_O = 0;
@@ -56,6 +56,12 @@ module MemoryDecoder (
                 DAT_O = vga_DAT_I;
                 ACK_O = vga_ACK_I;
                 STALL_O = vga_STALL_I;
+            end 
+            cpu_pkg::TIMER_BASE: begin
+                timer_STB = STB_I;
+                DAT_O = timer_DAT_I;
+                ACK_O = timer_ACK_I;
+                STALL_O = timer_STALL_I;
             end 
             default: begin
                 ram_STB = STB_I;

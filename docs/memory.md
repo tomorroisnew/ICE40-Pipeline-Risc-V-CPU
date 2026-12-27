@@ -184,7 +184,7 @@ the cache that has the bus, and holds the other one back with `STALL`. The memor
 ### Memory system
 
 `MemorySystem` is everything behind the arbiter: the [address decoder](#address-decoder), the [RAM](#ram), the
-[flash](mmio.md#flash), the [UART](mmio.md#uart) and the [VGA](mmio.md#vga). It contains only connections. The CPU sees one Wishbone slave.
+[flash](mmio.md#flash), the [UART](mmio.md#uart), the [VGA](mmio.md#vga) and the [timer](mmio.md#timer). It contains only connections. The CPU sees one Wishbone slave.
 
 - **Every request signal except `STB` goes to all devices.** The decoder makes a separate `STB` for each.
 - **`INITIAL_SETUP(18)`** sets the UART's speed: 1 Mbit per second at 18 MHz. Change it together with the
@@ -199,6 +199,7 @@ the cache that has the bus, and holds the other one back with `STALL`. The memor
 | `spi_miso` | in | From the flash chip |
 | `uart_rx`, `uart_tx` | in, out | From and to the [PC](mmio.md#uart) |
 | `vga_hs`, `vga_vs`, `vga_r`, `vga_g`, `vga_b` [3:0] | out | To the [monitor](mmio.md#vga) |
+| `timer_interrupt`, `external_interrupt` | out | To the [CPU](execution-units.md#interrupts): from the timer and the UART |
 
 ### Address decoder
 
@@ -218,7 +219,7 @@ The other request signals go to every device: one without `STB` ignores them.
 |---|---|---|
 | `ADR_I` [26:0], `STB_I` | in | The arbiter's request |
 | `DAT_O` [31:0], `ACK_O`, `STALL_O` | out | The answer to the arbiter |
-| `ram_STB`, `flash_STB`, `uart_STB`, `vga_STB` | out | The request is for this device |
+| `ram_STB`, `flash_STB`, `uart_STB`, `vga_STB`, `timer_STB` | out | The request is for this device |
 | `ram_DAT_I` [31:0], `ram_ACK_I`, `ram_STALL_I`, and the same for the others | in | The device's answer. Tie `ACK` and `STALL` to 0 for a device that doesn't exist yet |
 
 ### RAM

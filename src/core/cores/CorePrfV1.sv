@@ -55,7 +55,9 @@ module CorePrfV1 (
         .maskwren(maskwren),
         .data_read(data_read),
         .read_done(read_done),
-        .write_done(write_done)
+        .write_done(write_done),
+        .timer_interrupt(1'b0),       // No interrupts in this version
+        .external_interrupt(1'b0)
     );
 
 endmodule

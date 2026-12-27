@@ -19,8 +19,15 @@ module PrfBackEnd (
     output logic write_enable,        // 1: store, 0: load
     output logic [3:0] maskwren,      // bytes to write
     input logic [63:0] data_read,     // the 8-byte block, one cycle later
-    input logic read_done, write_done
+    input logic read_done, write_done,
+
+    // From the devices: 1 as long as they want something
+    input logic timer_interrupt, external_interrupt
 );
+
+    // entry0, or an interrupt in its place
+    cpu_pkg::instruction_entry_t entry;
+    logic interrupt;
 
     // Dispatcher to issue queue, ROB and payload RAM
     cpu_pkg::prf_issue_entry_t issue_entry;
@@ -71,10 +78,16 @@ module PrfBackEnd (
     logic [31:0] csr_redirect_pc, bru_redirect_pc;
     assign redirect_pc = csr_redirect_valid ? csr_redirect_pc : bru_redirect_pc;
 
+    PrfInterrupt interrupts (
+        .interrupt(interrupt),
+        .entry0(entry0),
+        .entry(entry)
+    );
+
     PrfDispatcherV3 dispatcher (
         .clk(clk),
         .rst(rst),
-        .entry0(entry0),
+        .entry0(entry),
         .count(count),
         .pop0(pop0),
         .issue_entry(issue_entry),
@@ -213,7 +226,7 @@ module PrfBackEnd (
         .maskwren(maskwren)
     );
 
-    PrfCSRV2 csr (
+    PrfCSRV3 csr (
         .clk(clk),
         .rst(rst),
         .flush(flush),
@@ -226,6 +239,9 @@ module PrfBackEnd (
         .result(results[cpu_pkg::CSR]),
         .taken(taken),
         .unit_ready(unit_ready[cpu_pkg::CSR]),
+        .timer_interrupt(timer_interrupt),
+        .external_interrupt(external_interrupt),
+        .interrupt(interrupt),
         .redirect_valid(csr_redirect_valid),
         .redirect_pc(csr_redirect_pc)
     );

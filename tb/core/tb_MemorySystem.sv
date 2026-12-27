@@ -1,5 +1,5 @@
-// Self-checking testbench for MemorySystem: the RAM, the flash, the UART and the VGA behind
-// the address decoder.
+// Self-checking testbench for MemorySystem: the RAM, the flash, the UART, the VGA and the timer
+// behind the address decoder.
 //
 // The testbench is the bus master (tests 1 to 3), then the whole CPU is (test 4).
 //
@@ -8,12 +8,14 @@
 //    at: all of them end up in the same 64 KB.
 // 2. Nothing happens without CYC_I or without STB_I.
 // 3. A request to another device doesn't change the RAM. The VGA keeps what is written to it,
-//    also when the screen makes the bus wait (tb_vid_top checks the picture).
+//    also when the screen makes the bus wait (tb_vid_top checks the picture). The timer counts
+//    every cycle and keeps mtimecmp (tb_Timer checks the rest). Both interrupts come and go.
 // 4. CorePrfV2 and the Arbiter run a program from this RAM: a loop, a function call,
 //    and loads and stores of all sizes.
 // 5. It starts a boot loader in the flash, which copies a program to the RAM and jumps
 //    to it. The program reads the flash too.
 // 6. It prints a text through the UART and sends back what the PC types.
+// 7. It counts in a loop. A letter from the PC and the timer interrupt it, and a handler answers.
 //
 // In every cycle of 1 and 2: ACK_O is 1 exactly one cycle after each request, and
 // STALL_O is 0.
@@ -39,7 +41,9 @@ module tb_MemorySystem;
     logic to_pc, from_pc;
     UartTerminal #(.BIT_TIME(180.0)) pc (.rx(to_pc), .tx(from_pc));
 
+    logic timer_interrupt, external_interrupt;
     MemorySystem dut (
+        .timer_interrupt(timer_interrupt), .external_interrupt(external_interrupt),
         .uart_rx(from_pc), .uart_tx(to_pc),
         .spi_cs_n(spi_cs_n), .spi_sck_on(spi_sck_on), .spi_mosi(spi_mosi), .spi_miso(spi_miso),
         .clk(clk), .rst(rst),
@@ -82,7 +86,8 @@ module tb_MemorySystem;
     function automatic logic [31:0] ram_address();
         logic [31:0] a;
         do a = $urandom;
-        while (a[26:23] == cpu_pkg::FLASH_BASE || a[26:23] == cpu_pkg::UART_BASE || a[26:23] == cpu_pkg::VGA_BASE);
+        while (a[26:23] == cpu_pkg::FLASH_BASE || a[26:23] == cpu_pkg::UART_BASE || a[26:23] == cpu_pkg::VGA_BASE
+               || a[26:23] == cpu_pkg::TIMER_BASE);
         if ($urandom_range(1)) a[15:6] = 0;             // often the same few words
         return {a[31:2], 2'b00};
     endfunction
@@ -98,7 +103,8 @@ module tb_MemorySystem;
         .ibus_CYC_O(ibus_CYC), .ibus_STB_O(ibus_STB), .ibus_WE_O(ibus_WE), .ibus_ADR_O(ibus_ADR), .ibus_SEL_O(ibus_SEL),
         .ibus_DAT_I(ibus_DAT), .ibus_ACK_I(ibus_ACK), .ibus_STALL_I(ibus_STALL),
         .dbus_CYC_O(dbus_CYC), .dbus_STB_O(dbus_STB), .dbus_WE_O(dbus_WE), .dbus_ADR_O(dbus_ADR), .dbus_SEL_O(dbus_SEL),
-        .dbus_DAT_O(dbus_DAT_W), .dbus_DAT_I(dbus_DAT_R), .dbus_ACK_I(dbus_ACK), .dbus_STALL_I(dbus_STALL)
+        .dbus_DAT_O(dbus_DAT_W), .dbus_DAT_I(dbus_DAT_R), .dbus_ACK_I(dbus_ACK), .dbus_STALL_I(dbus_STALL),
+        .timer_interrupt(timer_interrupt), .external_interrupt(external_interrupt)
     );
 
     Arbiter arbiter (
@@ -181,8 +187,21 @@ module tb_MemorySystem;
         #1 CYC = 0;
     endtask
 
+    // One word of the timer. It takes a request every cycle and answers in the next one
+    task automatic timer_request(input logic write, input int word, input logic [31:0] data, output logic [31:0] got);
+        CYC = 1; STB = 1; WE = write; SEL = 4'b1111; DAT_W = data;
+        ADR = {5'b0, cpu_pkg::TIMER_BASE, 23'(4 * word)};
+        @(posedge clk);
+        #1 STB = 0;
+        @(negedge clk) got = DAT_R;
+        checks++;
+        if (ACK !== 1) fail("no ACK from the timer");
+        @(posedge clk);
+        #1 CYC = 0;
+    endtask
+
     int cycles;
-    logic [31:0] answer;
+    logic [31:0] answer, first;
     string text;
     initial begin
         for (int i = 0; i < 16384; i++) begin
@@ -199,9 +218,10 @@ module tb_MemorySystem;
 
         $display("3. A store to another device doesn't change the RAM");
         begin
-            logic [3:0] others [3];
+            logic [3:0] others [4];
             others[0] = cpu_pkg::FLASH_BASE; others[1] = cpu_pkg::UART_BASE; others[2] = cpu_pkg::VGA_BASE;
-            for (int d = 0; d < 3; d++) begin
+            others[3] = cpu_pkg::TIMER_BASE;
+            for (int d = 0; d < 4; d++) begin
                 CYC = 1; STB = 1; WE = 1; SEL = 4'b1111;
                 ADR = {5'b0, others[d], 23'h4};
                 DAT_W = ~model[1];
@@ -221,6 +241,39 @@ module tb_MemorySystem;
         end
         checks++;
         if (vga_waits < 50) fail("the screen never made the bus wait");
+        for (int i = 0; i < 20; i++) begin
+            timer_request(0, 0, 0, first);
+            repeat (10 * i) @(posedge clk);
+            #1 timer_request(0, 0, 0, answer);
+            checks++;
+            if (answer - first !== 10 * i + 2) fail($sformatf("the timer counted %0d in %0d cycles", answer - first, 10 * i + 2));
+            timer_request(1, 2 + i % 2, 32'(i) * 32'h0765_4321, answer);
+            timer_request(0, 2 + i % 2, 0, answer);
+            checks++;
+            if (answer !== 32'(i) * 32'h0765_4321) fail($sformatf("mtimecmp = %h", answer));
+        end
+        // The interrupts: the time has come, and a letter has arrived
+        timer_request(1, 3, 32'hFFFF_FFFF, answer);
+        repeat (2) @(posedge clk);
+        #1 checks++;
+        if (timer_interrupt !== 0 || external_interrupt !== 0) fail("an interrupt without a reason");
+        timer_request(1, 2, 0, answer);
+        timer_request(1, 3, 0, answer);
+        repeat (2) @(posedge clk);
+        #1 checks++;
+        if (timer_interrupt !== 1 || external_interrupt !== 0) fail("expected only the timer's interrupt");
+        timer_request(1, 3, 32'hFFFF_FFFF, answer);
+        pc.send("x");
+        repeat (5) @(posedge clk);
+        #1 checks++;
+        if (timer_interrupt !== 0 || external_interrupt !== 1) fail("expected only the UART's interrupt");
+        CYC = 1; STB = 1; WE = 0; ADR = 32'h0400_0008; SEL = 4'hF;   // read the letter
+        @(posedge clk); #1 STB = 0;
+        repeat (5) @(posedge clk);
+        #1 CYC = 0;
+        checks++;
+        if (external_interrupt !== 0) fail("the UART's interrupt stays after the letter was read");
+
         for (int i = 0; i < 16384; i++) expect_word(4 * i, model[i], "after tests 1 to 3");
 
         $display("4. The CPU runs a program from this RAM");
@@ -350,6 +403,57 @@ module tb_MemorySystem;
                 || pc.received[text.len() + 2] !== 8'hC3) fail("wrong letters came back");
         end
         if (pc.complaint != "") fail({"the PC complains: ", pc.complaint});
+
+        $display("7. The PC and the timer interrupt a loop");
+        cpu_on = 0;
+        repeat (3) @(posedge clk);
+        #1;
+        while (pc.received.size() > 0) void'(pc.received.pop_front());
+        start_in_ram();
+        at = 0;
+        emit({20'h04000, 5'd1, 7'h37});     // 00  x1 = 0x0400_0000, the UART
+        emit({20'h05800, 5'd8, 7'h37});     // 04  x8 = 0x0580_0000, the timer
+        emit(op_imm(0, 9, 0, 0));           // 08  x9 = 0
+        emit(op_imm(0, 10, 0, 0));          // 0C  x10 = 0, the letters
+        emit(op_imm(0, 5, 0, 'h80));        // 10  csrw mtvec, 0x80
+        emit({12'h305, 5'd5, 3'd1, 5'd0, 7'h73}); // 14
+        emit(op_imm(0, 5, 0, -1));          // 18  csrw mie, -1
+        emit({12'h304, 5'd5, 3'd1, 5'd0, 7'h73}); // 1C
+        emit(lx(2, 6, 8, 0));               // 20  the alarm: 1000 cycles from now
+        emit(op_imm(0, 6, 6, 1000));        // 24
+        emit(sx(2, 6, 8, 8));               // 28
+        emit(sx(2, 0, 8, 12));              // 2C
+        emit({12'h300, 5'd8, 3'd6, 5'd0, 7'h73}); // 30  csrsi mstatus, 8
+        emit(op_imm(0, 9, 9, 1));           // 34  the loop: count in x9 and x11
+        emit(op_imm(0, 11, 9, 0));          // 38
+        emit(jal(0, -2));                   // 3C
+        at = 'h80 / 4;                      // The handler
+        emit({12'h342, 5'd0, 3'd2, 5'd3, 7'h73}); // 80  x3 = mcause
+        emit(op_imm(7, 3, 3, 8));           // 84  bit 3: 11, the UART. The timer is 7
+        emit(beq(3, 0, 6));                 // 88  the timer: go to A0
+        emit(lx(2, 3, 1, 8));               // 8C  read the letter
+        emit(sx(2, 3, 1, 12));              // 90  send it back
+        emit(op_imm(0, 10, 10, 1));         // 94
+        emit(sx(2, 10, 0, 'h508));          // 98  how many letters
+        emit(32'h3020_0073);                // 9C  mret
+        emit(op_imm(0, 3, 0, -1));          // A0  no other alarm
+        emit(sx(2, 3, 8, 12));              // A4
+        emit(sx(2, 9, 0, 'h50C));           // A8  where the loop was
+        emit(32'h3020_0073);                // AC  mret
+        dut.spram.mem['h508 / 4] = 0;
+        dut.spram.mem['h50C / 4] = 0;
+        cpu_on = 1;
+        cycles = 0;
+        while (dut.spram.mem['h50C / 4] === 0 && cycles < 3000) begin @(posedge clk); #1 cycles++; end
+        checks++;
+        if (cycles < 1000 || cycles >= 3000) fail($sformatf("the timer's interrupt came after %0d cycles", cycles));
+        else $display("   the timer after %0d cycles, the loop was at %0d", cycles, dut.spram.mem['h50C / 4]);
+        pc.send("G"); pc.send("o"); pc.send("!");
+        while (pc.received.size() < 3 && cycles < 6000) begin @(posedge clk); #1 cycles++; end
+        expect_word('h508, 3, "letters in the handler");
+        checks++;
+        if (pc.received.size() != 3 || pc.received[0] !== "G" || pc.received[1] !== "o" || pc.received[2] !== "!")
+            fail("wrong letters came back from the handler");
 
         $display("checks %0d, errors %0d", checks, errors);
         if (errors == 0) $display("PASS");

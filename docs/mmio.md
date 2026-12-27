@@ -49,6 +49,7 @@ uncached.
 | `0x0400_0000` | [UART](#uart): text to and from a PC | no | yes |
 | `0x0480_0000` | [VGA](#vga): the picture on a monitor | no | yes |
 | `0x0500_0000` | `TOHOST`, for simulation: writing 1 ends a test as passed, any other odd value as failed | no | no |
+| `0x0580_0000` | [Timer](#timer): counts clock cycles | no | yes |
 | an empty place | The RAM answers. Later: `ERR` on the bus, which causes a trap | | |
 
 ## Rules for a device
@@ -149,7 +150,8 @@ int read_char(void) {
 - **Bytes can get lost silently.** One that is sent without room, or arrives while the buffer is full, is dropped. When
   the PC sends without a pause, the buffer is full after 540 cycles.
 - **It never stalls** and answers after two cycles.
-- **Its interrupt outputs are open**, because the CPU has no interrupts yet.
+- **It can [interrupt](execution-units.md#interrupts) the CPU** as long as a byte is waiting, so a program doesn't have to
+  keep asking. The handler reads until bit 8 is 1. It has 540 cycles before a byte can get lost.
 
 | Port | Dir | Meaning |
 |---|---|---|
@@ -159,7 +161,8 @@ int read_char(void) {
 | `o_wb_data` [31:0], `o_wb_ack`, `o_wb_stall` | out | The answer |
 | `i_uart_rx`, `o_uart_tx` | in, out | The wires from and to the PC |
 | `i_cts_n`, `o_rts_n` | in, out | Flow control. Not used |
-| `o_uart_rx_int`, `o_uart_tx_int`, `o_uart_rxfifo_int`, `o_uart_txfifo_int` | out | Interrupts. Not used |
+| `o_uart_rx_int` | out | A byte is waiting. To the CPU, as `external_interrupt` |
+| `o_uart_tx_int`, `o_uart_rxfifo_int`, `o_uart_txfifo_int` | out | Other interrupts. Not used |
 
 ### VGA
 
@@ -203,3 +206,39 @@ Good to know:
 | `STALL_O` | out | 1 while the screen reads the memory |
 | `vga_hs`, `vga_vs` | out | To the monitor: the end of a line, and of a picture |
 | `vga_r`, `vga_g`, `vga_b` [3:0] | out | The colour. 0 outside the picture |
+
+### Timer
+
+`Timer` is the machine timer of the RISC-V specification. `mtime` counts clock cycles, and `interrupt` is 1 while `mtime` is
+at least `mtimecmp`. That [interrupts](execution-units.md#interrupts) the CPU: an OS uses it to take the CPU back from a
+program. It is also a clock that programs read.
+
+| Address | Register | Read | Write |
+|---|---|---|---|
+| `0x0580_0000`, `0x0580_0004` | `mtime`, lower and upper half | Cycles since the reset | Nothing |
+| `0x0580_0008`, `0x0580_000C` | `mtimecmp`, lower and upper half | The time of the interrupt | The same |
+
+```c
+#define TIMER ((volatile unsigned *)0x05800000)
+unsigned start = TIMER[0];
+work();
+unsigned cycles = TIMER[0] - start;     // right up to 2^32 cycles, 4 minutes at 18 MHz
+```
+
+- **One second is 18,000,000 cycles.**
+- **The bus has 32 bits, the registers 64.** To read all of `mtime`, read the upper half, the lower half, and the upper half
+  again. If it changed, the lower half overflowed in between: start again.
+- **`mtimecmp` starts at the highest number**, so nothing happens until a program sets it. To change it without an early
+  interrupt, write `0xFFFF_FFFF` to the lower half, then the new upper half, then the new lower half.
+- **There is no bit to clear.** `interrupt` goes back to 0 when a program moves `mtimecmp` into the future.
+- **Whole words only:** it has no `SEL_I`, so an `sb` or `sh` writes the other bytes too.
+- **It differs from the specification in one point:** there, `mtime` can be written. Here it can't, which saves logic cells.
+
+| Port | Dir | Meaning |
+|---|---|---|
+| `clk`, `rst` | in | Clock and reset |
+| `CYC_I`, `STB_I`, `WE_I`, `DAT_I` [31:0] | in | The [request](memory.md#wishbone-bus) |
+| `ADR_I` [3:2] | in | Which of the four words |
+| `DAT_O` [31:0], `ACK_O` | out | The answer, one cycle after the request |
+| `STALL_O` | out | Always 0 |
+| `interrupt` | out | `mtime` ≥ `mtimecmp`, one cycle later. To the CPU, as `timer_interrupt` |

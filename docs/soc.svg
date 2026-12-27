@@ -147,12 +147,13 @@ text{font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#000}
 <text class="n" x="500" y="651.5" text-anchor="middle">MemoryDecoder</text>
 <text class="s" x="500" y="668.5" text-anchor="middle">picks a device</text>
 <path class="w" d="M500 680 V710"/>
-<path d="M100 710 H880" stroke="#000" stroke-width="4"/>
+<path d="M100 710 H902" stroke="#000" stroke-width="4"/>
 <text class="s h" x="880" y="700" text-anchor="end">Wishbone, 32 bits</text>
 <path class="w" d="M135 710 V738" marker-end="url(#a)"/>
 <path class="w" d="M360 710 V738" marker-end="url(#a)"/>
 <path class="w" d="M610 710 V738" marker-end="url(#a)"/>
-<path class="w l" d="M860 710 V738" marker-end="url(#a)"/>
+<path class="w" d="M770 710 V738" marker-end="url(#a)"/>
+<path class="w" d="M900 710 V738" marker-end="url(#a)"/>
 <rect class="box m" x="55" y="740" width="160" height="72" rx="4"/>
 <text class="n" x="135" y="764" text-anchor="middle">Spram</text>
 <text class="s" x="135" y="781" text-anchor="middle">64 KB RAM</text>
@@ -165,10 +166,14 @@ text{font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#000}
 <text class="n" x="610" y="764" text-anchor="middle">wbuart</text>
 <text class="s" x="610" y="781" text-anchor="middle">UART</text>
 <text class="s" x="610" y="798" text-anchor="middle">0x0400_0000</text>
-<rect class="box m" x="780" y="740" width="160" height="72" rx="4"/>
-<text class="n" x="860" y="764" text-anchor="middle">vid_top</text>
-<text class="s" x="860" y="781" text-anchor="middle">VGA, to the monitor</text>
-<text class="s" x="860" y="798" text-anchor="middle">0x0480_0000</text>
+<rect class="box m" x="705" y="740" width="130" height="72" rx="4"/>
+<text class="n" x="770" y="764" text-anchor="middle">vid_top</text>
+<text class="s" x="770" y="781" text-anchor="middle">VGA, to the monitor</text>
+<text class="s" x="770" y="798" text-anchor="middle">0x0480_0000</text>
+<rect class="box m" x="850" y="740" width="100" height="72" rx="4"/>
+<text class="n" x="900" y="764" text-anchor="middle">Timer</text>
+<text class="s" x="900" y="781" text-anchor="middle">counts cycles</text>
+<text class="s" x="900" y="798" text-anchor="middle">0x0580_0000</text>
 
 <!-- pins -->
 <rect class="box x" x="385" y="846" width="60" height="34" rx="4"/>

@@ -50,6 +50,7 @@ The iCE40 UP5K has 5,280 logic cells and 30 block RAMs.
 | `FrontEndV2` | 412 | 0 | |
 | `InstructionBuffer` (4 entries) | 689 | 0 | |
 | `InstructionBufferV2` (2 entries) | 72 | 0 | |
+| `PrfInterrupt` | 11 | 0 | |
 | `PrfDispatcherV3` | 535 | 6 | |
 | `PrfDispatcherV2` (not used) | 892 | 6 | |
 | `PrfDispatcher` (not used) | 857 | 6 | 19 |
@@ -63,28 +64,33 @@ The iCE40 UP5K has 5,280 logic cells and 30 block RAMs.
 | `PrfBRU` | 260 | 0 | 21 |
 | `PrfLSUV2` | 345 | 5 | |
 | `PrfLSU` (not used) | 366 | 5 | 38 |
-| `PrfCSRV2` | 327 | 0 | |
+| `PrfCSRV3` | 371 | 0 | |
+| `PrfCSRV2` (not used) | 327 | 0 | |
 | `PrfCSR` (not used) | 210 | 0 | |
 | `PrfWriteBack` (4 units connected) | 131 | 0 | |
 | `ICache` | 268 | 5 | 39 |
 | `DCache` | 364 | 3 | 40 |
 | `Arbiter` | 45 | 0 | 107 |
-| `MemoryDecoder` | 110 | 0 | 85 |
+| `MemoryDecoder` | 179 | 0 | |
 | `Spram` | 8 | 0 (2 SPRAM) | 74 |
 | `spixpress` | 106 | 0 | |
 | `wbuart` (4-byte buffers, as used) | 316 | 0 | |
 | `vid_top` (the VGA) | 187 | 0 (2 SPRAM) | |
-| `MemorySystem` (RAM, flash, UART and VGA) | 662 | 0 (4 SPRAM) | |
-| **`CorePrfV1`** | **2,965** | **22** | |
-| **`CorePrfV2`** (with both caches) | **3,266** | **30** | |
+| `Timer` | 228 | 0 | |
+| `MemorySystem` (RAM, flash, UART, VGA and timer) | 911 | 0 (4 SPRAM) | |
+| **`CorePrfV1`** | **3,010** | **22** | |
+| **`CorePrfV2`** (with both caches) | **3,332** | **30** | |
 
 Both buffer rows give standalone sizes with both outputs available. The one-wide back end uses only
 the oldest output of the instruction buffer, so synthesis can remove the second read port.
 
-The whole chip (`Soc`) uses 3,944 LUTs and 4,829 of 5,280 logic cells (91.5%), all 30 block RAMs, all 4 SPRAMs
-and the PLL. That leaves 451 logic cells. The CPU runs at [18 MHz](memory.md#clock-and-reset). That is close to the maximum: depending on
-the layout, the estimate is 18.6 to 20.0 MHz. If a layout says `FAIL`, try another one with `--seed 2` for `nextpnr`, or
+The whole chip (`Soc`) uses 4,260 LUTs and 5,217 of 5,280 logic cells (98.8%), all 30 block RAMs, all 4 SPRAMs
+and the PLL. That leaves 63 logic cells. The CPU runs at [18 MHz](memory.md#clock-and-reset). That is close to the maximum: depending on
+the layout, the estimate is 18.9 to 19.5 MHz. If a layout says `FAIL`, try another one with `--seed 2` for `nextpnr`, or
 `NEXTPNR="nextpnr-ice40 --seed 2"` for `make pnr`.
+
+**The chip is almost full, so `nextpnr` needs patience:** 4 to 8 minutes, and with some seeds longer, because it hardly
+finds free wires. The speed that it shows first is only an estimate. The one at the end counts.
 
 **MHz alone** is one module placed between registers, its best case. Together they are slower, because a signal passes
 through several modules in one cycle. The slowest path is almost always **payload RAM to write-back**, through the ALU.

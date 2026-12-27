@@ -56,6 +56,9 @@ module Soc (
     logic [31:0] bus_ADR, bus_DAT_W, bus_DAT_R;
     logic [3:0]  bus_SEL;
 
+    // From the timer and the UART to the CPU
+    logic        timer_interrupt, external_interrupt;
+
     // From the flash controller to the clock pin
     logic        spi_sck_on;
 
@@ -68,7 +71,9 @@ module Soc (
 
         .dbus_CYC_O(dbus_CYC), .dbus_STB_O(dbus_STB), .dbus_ADR_O(dbus_ADR),
         .dbus_WE_O(dbus_WE), .dbus_SEL_O(dbus_SEL), .dbus_DAT_O(dbus_DAT_W),
-        .dbus_DAT_I(dbus_DAT_R), .dbus_ACK_I(dbus_ACK), .dbus_STALL_I(dbus_STALL)
+        .dbus_DAT_I(dbus_DAT_R), .dbus_ACK_I(dbus_ACK), .dbus_STALL_I(dbus_STALL),
+
+        .timer_interrupt(timer_interrupt), .external_interrupt(external_interrupt)
     );
 
     Arbiter arbiter (
@@ -95,7 +100,8 @@ module Soc (
 
         .spi_cs_n(flash_cs_n), .spi_sck_on(spi_sck_on), .spi_mosi(flash_mosi), .spi_miso(flash_miso),
         .uart_rx(uart_rx), .uart_tx(uart_tx),
-        .vga_hs(vga_hs), .vga_vs(vga_vs), .vga_r(vga_r), .vga_g(vga_g), .vga_b(vga_b)
+        .vga_hs(vga_hs), .vga_vs(vga_vs), .vga_r(vga_r), .vga_g(vga_g), .vga_b(vga_b),
+        .timer_interrupt(timer_interrupt), .external_interrupt(external_interrupt)
     );
 
     // The flash's clock runs as fast as cpu_clk, so its pin must change on both edges.
