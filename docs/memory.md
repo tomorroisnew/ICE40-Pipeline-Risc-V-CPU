@@ -184,10 +184,9 @@ the cache that has the bus, and holds the other one back with `STALL`. The memor
 ### Memory system
 
 `MemorySystem` is everything behind the arbiter: the [address decoder](#address-decoder), the [RAM](#ram), the
-[flash](mmio.md#flash), the [UART](mmio.md#uart) and later the other [devices](mmio.md). It contains only connections. The CPU sees one Wishbone slave.
+[flash](mmio.md#flash), the [UART](mmio.md#uart) and the [VGA](mmio.md#vga). It contains only connections. The CPU sees one Wishbone slave.
 
 - **Every request signal except `STB` goes to all devices.** The decoder makes a separate `STB` for each.
-- **The VGA doesn't exist yet.** It answers 0 at once.
 - **`INITIAL_SETUP(18)`** sets the UART's speed: 1 Mbit per second at 18 MHz. Change it together with the
   [clock](#clock-and-reset).
 
@@ -195,10 +194,11 @@ the cache that has the bus, and holds the other one back with `STALL`. The memor
 |---|---|---|
 | `clk`, `rst` | in | `rst` is for the devices: the RAM has no reset |
 | `CYC_I`, `STB_I`, `WE_I`, `ADR_I` [31:0], `SEL_I` [3:0], `DAT_I` [31:0] | in | The arbiter's [request](#wishbone-bus) |
-| `DAT_O` [31:0], `ACK_O`, `STALL_O` | out | The answer. From the RAM: one cycle later, and `STALL_O` is 0. The [flash](mmio.md#flash) is slower and stalls |
+| `DAT_O` [31:0], `ACK_O`, `STALL_O` | out | The answer. From the RAM: one cycle later, and `STALL_O` is 0. The [flash](mmio.md#flash) is slower and stalls, the [VGA](mmio.md#vga) stalls while the screen reads |
 | `spi_cs_n`, `spi_sck_on`, `spi_mosi` | out | To the [flash chip](mmio.md#flash). `spi_sck_on` asks for a clock pulse; `Soc` makes it |
 | `spi_miso` | in | From the flash chip |
 | `uart_rx`, `uart_tx` | in, out | From and to the [PC](mmio.md#uart) |
+| `vga_hs`, `vga_vs`, `vga_r`, `vga_g`, `vga_b` [3:0] | out | To the [monitor](mmio.md#vga) |
 
 ### Address decoder
 
@@ -246,6 +246,7 @@ The other request signals go to every device: one without `STB` ignores them.
 
 The iCE40 UP5K has 128 KB of SPRAM in four blocks of 16K × 16 bits.
 
+- **The other two blocks hold the [VGA](mmio.md#vga)'s picture.**
 - **Two blocks side by side make the RAM**: one 32-bit Wishbone slave of 64 KB. It answers one cycle after the
   address and never stalls.
 - **It has one port.** The arbiter shares it; the caches mean that happens only on misses.

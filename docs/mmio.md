@@ -47,7 +47,7 @@ uncached.
 | `0x0000_0000` | [RAM](memory.md#ram), 64 KB: code, data and stack together, as GCC produces them | yes | yes |
 | `0x0080_0000` | [Flash](#flash), the first 8 MB. Read only | yes | yes |
 | `0x0400_0000` | [UART](#uart): text to and from a PC | no | yes |
-| `0x0480_0000` | VGA | no | no |
+| `0x0480_0000` | [VGA](#vga): the picture on a monitor | no | yes |
 | `0x0500_0000` | `TOHOST`, for simulation: writing 1 ends a test as passed, any other odd value as failed | no | no |
 | an empty place | The RAM answers. Later: `ERR` on the bus, which causes a trap | | |
 
@@ -79,8 +79,7 @@ A finished Wishbone core (a UART, for example) may differ from this bus:
 
 ## The devices
 
-Each device gets a section here: what it does, its registers and its ports. The VGA isn't built yet: its
-addresses take every write and read as 0.
+Each device gets a section here: what it does, its registers and its ports.
 
 ### Flash
 
@@ -161,3 +160,46 @@ int read_char(void) {
 | `i_uart_rx`, `o_uart_tx` | in, out | The wires from and to the PC |
 | `i_cts_n`, `o_rts_n` | in, out | Flow control. Not used |
 | `o_uart_rx_int`, `o_uart_tx_int`, `o_uart_rxfifo_int`, `o_uart_txfifo_int` | out | Interrupts. Not used |
+
+### VGA
+
+A picture of 320 × 200 pixels on a monitor, through the Digilent VGA Pmod. It is `vid_top`, written by Sylvain Munaut for
+[ice40-playground](https://github.com/smunaut/ice40-playground) and adapted to this bus and clock
+([credits](../README.md#credits)).
+
+| Address | What | Read | Write |
+|---|---|---|---|
+| `0x0480_0000` + 320 × y + x | One pixel | Its colour | Its colour: bits `[7:5]` red, `[4:2]` green, `[1:0]` blue |
+| `0x0481_0000` | Status | Bits `[15:0]` count the pictures. Bit 16: 1 between two pictures | Nothing |
+
+```c
+#define SCREEN ((volatile unsigned char *)0x04800000)
+SCREEN[320 * 100 + 160] = 0xE0;     // a red pixel in the middle
+```
+
+A monitor has no memory. It draws line after line, 56 times per second, and needs every colour at exactly the right moment.
+So the picture has its own memory, the two SPRAMs that the RAM leaves free, and three parts work on it:
+
+- **`vid_tgen` counts** where the monitor is, and makes the two sync signals: a pulse after every line (`vga_hs`) and after
+  every picture (`vga_vs`).
+- **`vid_framebuf` is the memory**, 64 KB. It has one port, for the screen and the CPU.
+- **`vid_top` sends the colours.** One word holds four pixels, so the screen reads only every fourth cycle.
+
+Good to know:
+
+- **The screen goes first.** It can't wait, so `STALL_O` makes the CPU wait for one cycle.
+- **The monitor sees 800 × 600 at 56 Hz.** That mode sends 36 million pixels per second, exactly twice the 18 MHz clock.
+  Each pixel is 2 wide and 3 high, with a black border of 80 on the left and right. With another clock, the timing in
+  `vid_top` must change.
+- **The picture starts with unknown contents.** A program clears it first.
+- **Draw between two pictures** if a moving thing flickers: wait until the picture counter changes.
+
+| Port | Dir | Meaning |
+|---|---|---|
+| `clk`, `rst` | in | Clock and reset. The picture stays after a reset |
+| `CYC_I`, `STB_I`, `WE_I`, `SEL_I`, `DAT_I` | in | The [request](memory.md#wishbone-bus) |
+| `ADR_I` [16:0] | in | Byte address. Bit 16: 0 the picture, 1 the status |
+| `DAT_O`, `ACK_O` | out | The answer, one cycle after the request is taken |
+| `STALL_O` | out | 1 while the screen reads the memory |
+| `vga_hs`, `vga_vs` | out | To the monitor: the end of a line, and of a picture |
+| `vga_r`, `vga_g`, `vga_b` [3:0] | out | The colour. 0 outside the picture |

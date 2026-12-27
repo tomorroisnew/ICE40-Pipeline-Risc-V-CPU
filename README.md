@@ -12,7 +12,7 @@ simulation first and sized for the Lattice iCE40 UP5K FPGA (iCEBreaker board). P
 
 `Soc` is everything inside the FPGA: the CPU, the bus, and the devices. The gray boxes are parts of the board.
 
-![Soc: CorePrfV2 with FrontEndV2, PrfBackEnd, ICache and DCache. Both caches go through the Arbiter to MemorySystem, where the MemoryDecoder picks the RAM, the flash controller, the UART or, later, the VGA. The flash controller connects to the flash chip, the UART to the USB chip and the PC.](docs/soc.svg)
+![Soc: CorePrfV2 with FrontEndV2, PrfBackEnd, ICache and DCache. Both caches go through the Arbiter to MemorySystem, where the MemoryDecoder picks the RAM, the flash controller, the UART or the VGA. The flash controller connects to the flash chip, the UART to the USB chip and the PC.](docs/soc.svg)
 
 Back-end modules have the prefix `Prf` in the code. Not drawn: the clock and reset inside the chip, and the signals that make
 a module wait or throw away wrong instructions. The [docs](docs/README.md) have every port.
@@ -31,13 +31,13 @@ It runs programs with loops, function calls, loads and stores, through an instru
 - [x] **[DCache](docs/memory.md#dcache):** 1 KB, write-through; device addresses go around it
 - [x] **[Arbiter](docs/memory.md#arbiter):** joins the two caches' buses into one
 - [x] **[RAM](docs/memory.md#ram):** 64 KB of SPRAM on the bus
-- [x] **[Memory system](docs/memory.md#memory-system):** address decoder and RAM behind the arbiter; compiled C programs run on it in simulation
-- [x] **[Flash](docs/mmio.md#flash):** the CPU reads the board's flash chip and runs code from it, in simulation
-- [x] **[UART](docs/mmio.md#uart):** text to and from a PC, in simulation
-- [ ] **Devices:** VGA ([address map](docs/mmio.md#address-map)). *Goal: `rv32ui` tests*
+- [x] **[Memory system](docs/memory.md#memory-system):** address decoder and RAM behind the arbiter; compiled C programs run on it on the real board
+- [x] **[Flash](docs/mmio.md#flash):** the CPU reads the board's flash chip and runs code from it, on the real board
+- [x] **[UART](docs/mmio.md#uart):** text to and from a PC, on the real board
+- [x] **[VGA](docs/mmio.md#vga):** a picture of 320 × 200 pixels in 256 colours, on a real monitor
 - [x] **Rename stage:** [`PrfDispatcherV3`](docs/backend.md#prfdispatcherv3) reads the RAT one cycle before dispatch, which allows a [faster clock](docs/development.md#sizes-and-speed), and keeps its free registers in a small ring
 - [x] **[CSR unit](docs/execution-units.md#csr-unit):** the CSR instructions, `mscratch`, `mtvec`, `mepc`, `mcause` and `mstatus`, and system calls (`ecall`, `mret`), on the real board
-- [ ] **System:** the other traps, a timer, MDU (multiply, divide). *Goal: `rv32um` tests*
+- [ ] **System:** the other traps, a timer, MDU (multiply, divide). *Goal: `rv32ui` and `rv32um` tests*
 - [x] **FPGA:** the design [fits the chip](docs/development.md#sizes-and-speed) and runs on the real board at 18 MHz, a clock made by the [PLL](docs/memory.md#clock-and-reset)
 
 Later ideas: predicting `jal`, a faster LSU (early loads, store forwarding), forwarding results straight to
@@ -99,6 +99,7 @@ The examples are in [`programs/`](programs):
 | [`donut.c`](programs/donut.c) | Draws a spinning 3D donut. Needs a real terminal, such as PuTTY |
 | [`julia.c`](programs/julia.c) | Draws a moving fractal in colour and shows how fast the CPU calculates it. Needs a real terminal, and the board: it is too slow to simulate |
 | [`syscalls.c`](programs/syscalls.c) | Tests system calls with a tiny OS, and prints `PASS`. Compile it with `-march=rv32i_zicsr`; the simulation needs `CYCLES=150000` |
+| [`sunset.c`](programs/sunset.c) | Draws a calm sunset over the sea on the [VGA](docs/mmio.md#vga), with slow waves and a boat. Only on the board |
 | [`echo.c`](programs/echo.c) | Sends back everything you type. Only on the board |
 | [`start.S`](programs/start.S) | The boot loader, the first part of every program: it copies the program from the flash to the RAM and calls `main` |
 | [`uart.h`](programs/uart.h) | `print`, `print_char`, `print_number` and `read_char` |
@@ -113,7 +114,8 @@ riscv-none-elf-objcopy -O binary build/hello.elf build/hello.bin
 `hello.bin` is what goes into the flash chip. `rv32i` matters: the CPU has no multiply or divide instructions. A program that uses CSRs needs `rv32i_zicsr`. Code, data and
 stack share 64 KB of RAM. The `build` folder comes from step 2.
 
-**Your own program** is a `.c` file with a `main`: put its name in place of `hello`.
+**Your own program** is a `.c` file with a `main`: put its name in place of `hello`. The C library that comes with GCC works
+too, for example `memcpy` and `memset` from `<string.h>`. `printf` doesn't: it needs functions of an operating system.
 
 ### 4. Simulate it
 
@@ -130,38 +132,20 @@ program, add `CYCLES=500000`.
 
 For the [iCEBreaker](https://github.com/icebreaker-fpga/icebreaker). First, once:
 
-- **The pins.** Save this as `pins.pcf`, next to the Makefile. It says which pin of the chip each port of
-  [`Soc`](src/fpga/Soc.sv) uses:
-
-  <details>
-  <summary><b>pins.pcf</b> (click to open)</summary>
+- **The pins.** Which pin does what depends on your board, so you supply your own pin file, `pins.pcf`, next to the Makefile.
+  It has one line for every port of [`Soc`](src/fpga/Soc.sv):
 
   ```
-  set_io clk         35
-  set_frequency clk  12
-
-  # BTN2, on the part of the board that can break off: 1 while it is pressed
-  set_io reset       19
-
-  # The green LED: on while the pin is 0
-  set_io led         37
-
-  # The flash chip
-  set_io flash_cs_n  16
-  set_io flash_sck   15
-  set_io flash_mosi  14
-  set_io flash_miso  17
-
-  # The USB chip, for text to and from the PC
-  set_io uart_rx     6
-  set_io uart_tx     9
+  set_io <port> <pin>
+  set_io <port>[0] <pin>        # a port with several bits: one line per bit
+  set_frequency clk <MHz>       # the board's clock
   ```
 
-  For another port, take its pin from
-  [icebreaker.pcf](https://github.com/icebreaker-fpga/icebreaker-verilog-examples/blob/main/icebreaker/icebreaker.pcf).
-  With this file in place, `make pnr` only works for `Soc`. Without it, `Soc` doesn't work: the PLL needs the clock's pin.
+  The names must be the same as in `Soc`, and a port without a line stops `nextpnr`. The pin numbers are in your board's
+  schematic, or in the `.pcf` file its maker publishes. To move something to another pin, change its number and repeat
+  from step 2 below.
 
-  </details>
+  The file can have any name and place: pass it with `--pcf <file>` to `nextpnr-ice40`, or with `PCF=<file>` to `make pnr`.
 
 - **Windows: the USB driver.** In [Zadig](https://zadig.akeo.ie), turn on *Options → List All Devices*, pick the board's
   **Interface 0** and install **WinUSB**. Leave Interface 1 alone: it is the serial port.
@@ -258,7 +242,8 @@ src/core/                the CPU
 │   ├── MemoryDecoder.sv picks the device from the address
 │   ├── Spram.sv         64 KB RAM
 │   ├── spixpress.sv     flash controller, by ZipCPU (LGPL v3)
-│   └── wbuart/          UART, by ZipCPU (GPL v3)
+│   ├── wbuart/          UART, by ZipCPU (GPL v3)
+│   └── vga/             VGA, by Sylvain Munaut (CERN-OHL-P v2, BSD)
 ├── frontend/
 │   ├── FrontEndV1.sv    front end, wrapped (V2: waits for each fetch answer)
 │   └── ...              modules inside them
@@ -285,7 +270,7 @@ but what you publish with it must be under the same license. It comes without an
 ## Credits
 
 The flash controller and the UART were written by **Dan Gisselquist, Ph.D.** ([ZipCPU](https://zipcpu.com), Gisselquist
-Technology, LLC).
+Technology, LLC). The VGA was written by **Sylvain Munaut** ([smunaut](https://github.com/smunaut)).
 
 **Flash controller**, [`spixpress.sv`](src/core/memory/spixpress.sv). It comes from the project
 [A Set of Wishbone Controlled SPI Flash Controllers](https://github.com/ZipCPU/qspiflash), and
@@ -305,3 +290,13 @@ Technology, LLC).
   published under the GPL v3
 - `wbuart.sv` is changed: it uses the smaller transmitter and receiver, and their reset is connected. The other files are
   unchanged, except for their names (`.v`)
+
+**VGA**, the three files in [`vga/`](src/core/memory/vga). They come from the project
+[ice40-playground](https://github.com/smunaut/ice40-playground), commit
+[`d2fa005`](https://github.com/smunaut/ice40-playground/tree/d2fa0050129c14a7fc42f64f115366f6f2a51669/projects/riscv_doom/rtl).
+
+- Copyright (C) 2019-2021, Sylvain Munaut
+- License: `vid_top.sv` and `vid_framebuf.sv` [CERN-OHL-P v2](licenses/CERN-OHL-P-2.0.txt), `vid_tgen.sv` the BSD 3-clause
+  license at the top of the file
+- All three are changed: another screen mode, no palette, and this project's Wishbone bus. Each file lists its changes at
+  the top

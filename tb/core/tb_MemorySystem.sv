@@ -1,5 +1,5 @@
-// Self-checking testbench for MemorySystem: the RAM, the flash and the UART behind the
-// address decoder.
+// Self-checking testbench for MemorySystem: the RAM, the flash, the UART and the VGA behind
+// the address decoder.
 //
 // The testbench is the bus master (tests 1 to 3), then the whole CPU is (test 4).
 //
@@ -7,7 +7,8 @@
 //    model. The addresses also use the empty places and the bits the RAM doesn't look
 //    at: all of them end up in the same 64 KB.
 // 2. Nothing happens without CYC_I or without STB_I.
-// 3. A request to another device doesn't change the RAM.
+// 3. A request to another device doesn't change the RAM. The VGA keeps what is written to it,
+//    also when the screen makes the bus wait (tb_vid_top checks the picture).
 // 4. CorePrfV2 and the Arbiter run a program from this RAM: a loop, a function call,
 //    and loads and stores of all sizes.
 // 5. It starts a boot loader in the flash, which copies a program to the RAM and jumps
@@ -15,7 +16,7 @@
 // 6. It prints a text through the UART and sends back what the PC types.
 //
 // In every cycle of 1 and 2: ACK_O is 1 exactly one cycle after each request, and
-// STALL_O is 0. The VGA doesn't exist yet, so nothing checks its answers.
+// STALL_O is 0.
 `include "tb/core/flash_chip.svh"
 `include "tb/core/uart_terminal.svh"
 module tb_MemorySystem;
@@ -160,7 +161,28 @@ module tb_MemorySystem;
             fail($sformatf("%s: RAM[%h] = %h, expected %h", what, addr, dut.spram.mem[addr / 4], want));
     endtask
 
+    // One word of the picture. The request stays until STALL is 0, the answer comes one cycle later
+    int vga_waits = 0;
+    task automatic vga_request(input logic write, input int word, input logic [31:0] data, output logic [31:0] got);
+        logic taken;
+        CYC = 1; STB = 1; WE = write; SEL = 4'b1111; DAT_W = data;
+        ADR = {5'b0, cpu_pkg::VGA_BASE, 23'(4 * word)};
+        do begin
+            @(negedge clk) taken = !STALL;
+            if (!taken) vga_waits++;
+            @(posedge clk);
+            #1;
+        end while (!taken);
+        STB = 0;
+        @(negedge clk) got = DAT_R;
+        checks++;
+        if (ACK !== 1) fail("no ACK from the VGA");
+        repeat (1 + $urandom_range(2)) @(posedge clk);  // Pauses, or it never meets the screen
+        #1 CYC = 0;
+    endtask
+
     int cycles;
+    logic [31:0] answer;
     string text;
     initial begin
         for (int i = 0; i < 16384; i++) begin
@@ -189,6 +211,16 @@ module tb_MemorySystem;
                 #1;
             end
         end
+        while (!dut.vga.fb_v_re_0) @(posedge clk);      // The screen has started to read
+        #1;
+        for (int i = 0; i < 400; i++) vga_request(1, i, 32'(i) * 32'h0123_4567, answer);
+        for (int i = 0; i < 400; i++) begin
+            vga_request(0, i, 0, answer);
+            checks++;
+            if (answer !== 32'(i) * 32'h0123_4567) fail($sformatf("VGA word %0d = %h", i, answer));
+        end
+        checks++;
+        if (vga_waits < 50) fail("the screen never made the bus wait");
         for (int i = 0; i < 16384; i++) expect_word(4 * i, model[i], "after tests 1 to 3");
 
         $display("4. The CPU runs a program from this RAM");

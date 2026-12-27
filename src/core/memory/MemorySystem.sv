@@ -22,7 +22,11 @@ module MemorySystem (
 
     // To the PC, through the board's USB chip
     input logic uart_rx,        // From the PC
-    output logic uart_tx        // To the PC
+    output logic uart_tx,       // To the PC
+
+    // To the monitor, through the VGA Pmod
+    output logic vga_hs, vga_vs,
+    output logic [3:0] vga_r, vga_g, vga_b
 );
     logic ram_STB, flash_STB, uart_STB, vga_STB;
 
@@ -83,9 +87,17 @@ module MemorySystem (
         .o_uart_rx_int(), .o_uart_tx_int(), .o_uart_rxfifo_int(), .o_uart_txfifo_int() // No interrupts yet
     );
 
-    // Not built yet: answers 0 at once
-    assign vga_ACK_I   = vga_STB;
-    assign vga_DAT_I   = 0;
-    assign vga_STALL_I = 0;
+    // The picture on the monitor, with its own 64 KB of memory. Written by Sylvain Munaut:
+    // github.com/smunaut/ice40-playground (CERN-OHL-P v2). Its timing needs an 18 MHz clock
+    vid_top vga(
+        .clk, .rst,
+        .ADR_I(ADR_I[16:0]),                // Bit 16: the picture or the status
+        .DAT_I, .SEL_I, .WE_I, .CYC_I,
+        .STB_I(vga_STB),
+        .ACK_O(vga_ACK_I),
+        .DAT_O(vga_DAT_I),
+        .STALL_O(vga_STALL_I),              // 1 while the screen reads the memory
+        .vga_hs, .vga_vs, .vga_r, .vga_g, .vga_b
+    );
 
 endmodule

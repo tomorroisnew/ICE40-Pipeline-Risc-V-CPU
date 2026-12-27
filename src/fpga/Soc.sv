@@ -16,11 +16,16 @@ module Soc (
 
     // The USB chip, for text to and from a PC
     input  logic uart_rx,
-    output logic uart_tx
+    output logic uart_tx,
+
+    // The VGA Pmod
+    output logic vga_hs, vga_vs,
+    output logic [3:0] vga_r, vga_g, vga_b
 );
     // The PLL makes the CPU's clock, 18 MHz, from the board's 12 MHz:
     // 12 * (DIVF + 1) / 2^DIVQ = 36 MHz, and GENCLK_HALF halves it, so both halves of
-    // the cycle are equally long. INITIAL_SETUP in MemorySystem must match the clock
+    // the cycle are equally long. INITIAL_SETUP in MemorySystem and the
+    // VGA's timing must match the clock
     logic cpu_clk, locked;
     SB_PLL40_PAD #(
         .FEEDBACK_PATH("SIMPLE"), .PLLOUT_SELECT("GENCLK_HALF"),
@@ -89,7 +94,8 @@ module Soc (
         .DAT_O(bus_DAT_R), .ACK_O(bus_ACK), .STALL_O(bus_STALL),
 
         .spi_cs_n(flash_cs_n), .spi_sck_on(spi_sck_on), .spi_mosi(flash_mosi), .spi_miso(flash_miso),
-        .uart_rx(uart_rx), .uart_tx(uart_tx)
+        .uart_rx(uart_rx), .uart_tx(uart_tx),
+        .vga_hs(vga_hs), .vga_vs(vga_vs), .vga_r(vga_r), .vga_g(vga_g), .vga_b(vga_b)
     );
 
     // The flash's clock runs as fast as cpu_clk, so its pin must change on both edges.

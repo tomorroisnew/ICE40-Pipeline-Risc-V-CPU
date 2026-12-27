@@ -16,3 +16,19 @@ set_io flash_miso  17
 # The USB chip, for text to and from the PC
 set_io uart_rx     6
 set_io uart_tx     9
+
+# The Digilent VGA Pmod, on Pmod 1A (red, blue) and 1B (green, sync)
+set_io vga_r[0]    4
+set_io vga_r[1]    2
+set_io vga_r[2]    47
+set_io vga_r[3]    45
+set_io vga_b[0]    3
+set_io vga_b[1]    48
+set_io vga_b[2]    46
+set_io vga_b[3]    44
+set_io vga_g[0]    43
+set_io vga_g[1]    38
+set_io vga_g[2]    34
+set_io vga_g[3]    31
+set_io vga_hs      42
+set_io vga_vs      36

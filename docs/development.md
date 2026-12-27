@@ -73,16 +73,17 @@ The iCE40 UP5K has 5,280 logic cells and 30 block RAMs.
 | `Spram` | 8 | 0 (2 SPRAM) | 74 |
 | `spixpress` | 106 | 0 | |
 | `wbuart` (4-byte buffers, as used) | 316 | 0 | |
-| `MemorySystem` (RAM, flash and UART) | 480 | 0 (2 SPRAM) | |
+| `vid_top` (the VGA) | 187 | 0 (2 SPRAM) | |
+| `MemorySystem` (RAM, flash, UART and VGA) | 662 | 0 (4 SPRAM) | |
 | **`CorePrfV1`** | **2,965** | **22** | |
 | **`CorePrfV2`** (with both caches) | **3,266** | **30** | |
 
 Both buffer rows give standalone sizes with both outputs available. The one-wide back end uses only
 the oldest output of the instruction buffer, so synthesis can remove the second read port.
 
-The whole chip (`Soc`) uses 3,759 LUTs and 4,606 of 5,280 logic cells (87.2%), all 30 block RAMs, 2 of the 4 SPRAMs
-and the PLL. That leaves 674 logic cells. The CPU runs at [18 MHz](memory.md#clock-and-reset). That is close to the maximum: depending on
-the layout, the estimate is 19.1 to 20.1 MHz. If a layout says `FAIL`, try another one with `--seed 2` for `nextpnr`, or
+The whole chip (`Soc`) uses 3,944 LUTs and 4,829 of 5,280 logic cells (91.5%), all 30 block RAMs, all 4 SPRAMs
+and the PLL. That leaves 451 logic cells. The CPU runs at [18 MHz](memory.md#clock-and-reset). That is close to the maximum: depending on
+the layout, the estimate is 18.6 to 20.0 MHz. If a layout says `FAIL`, try another one with `--seed 2` for `nextpnr`, or
 `NEXTPNR="nextpnr-ice40 --seed 2"` for `make pnr`.
 
 **MHz alone** is one module placed between registers, its best case. Together they are slower, because a signal passes

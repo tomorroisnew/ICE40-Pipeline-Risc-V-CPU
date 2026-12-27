@@ -165,9 +165,9 @@ text{font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#000}
 <text class="n" x="610" y="764" text-anchor="middle">wbuart</text>
 <text class="s" x="610" y="781" text-anchor="middle">UART</text>
 <text class="s" x="610" y="798" text-anchor="middle">0x0400_0000</text>
-<rect class="later" x="780" y="740" width="160" height="72" rx="4"/>
-<text class="n" x="860" y="764" text-anchor="middle">VGA</text>
-<text class="s" x="860" y="781" text-anchor="middle">later</text>
+<rect class="box m" x="780" y="740" width="160" height="72" rx="4"/>
+<text class="n" x="860" y="764" text-anchor="middle">vid_top</text>
+<text class="s" x="860" y="781" text-anchor="middle">VGA, to the monitor</text>
 <text class="s" x="860" y="798" text-anchor="middle">0x0480_0000</text>
 
 <!-- pins -->

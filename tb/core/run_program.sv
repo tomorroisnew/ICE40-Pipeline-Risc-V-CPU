@@ -37,6 +37,8 @@ module run_program;
     logic clk = 0, reset = 1;
     always #5 clk = ~clk;
 
+    logic vga_hs, vga_vs;
+    logic [3:0] vga_r, vga_g, vga_b;       // Not shown
     logic led, flash_cs_n, flash_mosi, flash_miso, to_pc, from_pc;
     wire  flash_sck;
     FlashChip chip (.cs_n(flash_cs_n), .sck(flash_sck), .mosi(flash_mosi), .miso(flash_miso));
