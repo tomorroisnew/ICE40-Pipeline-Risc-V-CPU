@@ -8,7 +8,10 @@
  * Copyright (C) 2021  Sylvain Munaut <tnt@246tNt.com>
  * SPDX-License-Identifier: CERN-OHL-P-2.0
  *
- * Changes for this project:
+ * MODIFIED on 2026-12-27 for https://github.com/tomorroisnew/ICE40-Pipeline-Risc-V-CPU
+ * The original is projects/riscv_doom/rtl/vid_top.v
+ * in https://github.com/smunaut/ice40-playground
+ * Changes:
  * - 800x600 at 56 Hz, made with an 18 MHz clock: half the pixel clock. Each of the 320x200
  *   pixels is 2 wide and 3 high, with a black border left and right
  * - No palette and no dithering: a byte is a colour, 3 bits red, 3 green, 2 blue

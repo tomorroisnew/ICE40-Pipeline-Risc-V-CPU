@@ -32,7 +32,10 @@
  * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
  * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  *
- * Changes for this project: FORCE_REG is off, so v_cnt is an ordinary register, and
+ * MODIFIED on 2026-12-27 for https://github.com/tomorroisnew/ICE40-Pipeline-Risc-V-CPU
+ * The original is cores/video/rtl/vid_tgen.v
+ * in https://github.com/smunaut/ice40-playground
+ * Changes: FORCE_REG is off, so v_cnt is an ordinary register, and
  * default_nettype is set back at the end, for the files after this one.
  */
 

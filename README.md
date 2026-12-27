@@ -293,10 +293,12 @@ Technology, LLC). The VGA was written by **Sylvain Munaut** ([smunaut](https://g
 
 **VGA**, the three files in [`vga/`](src/core/memory/vga). They come from the project
 [ice40-playground](https://github.com/smunaut/ice40-playground), commit
-[`d2fa005`](https://github.com/smunaut/ice40-playground/tree/d2fa0050129c14a7fc42f64f115366f6f2a51669/projects/riscv_doom/rtl).
+[`d2fa005`](https://github.com/smunaut/ice40-playground/tree/d2fa0050129c14a7fc42f64f115366f6f2a51669): `vid_top` and `vid_framebuf` from
+[`projects/riscv_doom/rtl`](https://github.com/smunaut/ice40-playground/tree/d2fa0050129c14a7fc42f64f115366f6f2a51669/projects/riscv_doom/rtl), `vid_tgen` from
+[`cores/video/rtl`](https://github.com/smunaut/ice40-playground/tree/d2fa0050129c14a7fc42f64f115366f6f2a51669/cores/video/rtl).
 
 - Copyright (C) 2019-2021, Sylvain Munaut
 - License: `vid_top.sv` and `vid_framebuf.sv` [CERN-OHL-P v2](licenses/CERN-OHL-P-2.0.txt), `vid_tgen.sv` the BSD 3-clause
   license at the top of the file
-- All three are changed: another screen mode, no palette, and this project's Wishbone bus. Each file lists its changes at
-  the top
+- All three are changed. `vid_top` has another screen mode, no palette, and this project's Wishbone bus; the other two
+  have smaller changes. Each file lists its changes at the top

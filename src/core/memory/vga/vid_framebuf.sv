@@ -8,7 +8,10 @@
  * Copyright (C) 2021  Sylvain Munaut <tnt@246tNt.com>
  * SPDX-License-Identifier: CERN-OHL-P-2.0
  *
- * Changes for this project: the memory is written so that Yosys makes the two SPRAMs itself,
+ * MODIFIED on 2026-12-27 for https://github.com/tomorroisnew/ICE40-Pipeline-Risc-V-CPU
+ * The original is projects/riscv_doom/rtl/vid_framebuf.v
+ * in https://github.com/smunaut/ice40-playground
+ * Changes: the memory is written so that Yosys makes the two SPRAMs itself,
  * as in Spram.sv, and it also works in simulation. a_wmsk_0 is now 1 for a byte to write, like
  * SEL_I. default_nettype is set back at the end, for the files after this one.
  */
