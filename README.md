@@ -104,6 +104,7 @@ The examples are in [`programs/`](programs):
 | [`julia.c`](programs/julia.c) | Draws a moving fractal in colour and shows how fast the CPU calculates it. Needs a real terminal, and the board: it is too slow to simulate |
 | [`syscalls.c`](programs/syscalls.c) | Tests system calls with a tiny OS, and prints `PASS`. Compile it with `-march=rv32i_zicsr`; the simulation needs `CYCLES=150000` |
 | [`sunset.c`](programs/sunset.c) | Draws a calm sunset over the sea on the [VGA](docs/mmio.md#vga), with slow waves and a boat. Only on the board |
+| [`snake.c`](programs/snake.c) | The game Snake, on the [VGA](docs/mmio.md#vga). Steer with the arrow keys or WASD in the terminal. The timer and the keys [interrupt](docs/execution-units.md#interrupts) it. Compile it with `-march=rv32i_zicsr`. Only on the board |
 | [`echo.c`](programs/echo.c) | Sends back everything you type. Only on the board |
 | [`start.S`](programs/start.S) | The boot loader, the first part of every program: it copies the program from the flash to the RAM and calls `main` |
 | [`uart.h`](programs/uart.h) | `print`, `print_char`, `print_number` and `read_char` |
